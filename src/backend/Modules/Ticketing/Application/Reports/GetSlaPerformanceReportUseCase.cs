@@ -20,30 +20,10 @@ internal sealed class GetSlaPerformanceReportUseCase(
 {
     public async Task<SlaPerformanceReportDto> ExecuteAsync(GetReportQuery query, CancellationToken cancellationToken = default)
     {
-        var actorId = TicketActor.RequireId(currentUser);
-        if (!TicketPermissions.IsStaff(currentUser))
-        {
-            throw new UnauthorizedAccessException("Chỉ nhân viên hỗ trợ hoặc quản trị viên mới có quyền xem báo cáo hiệu suất.");
-        }
+        var scope = await ReportAccess.RequireScopeAsync(currentUser, membershipReader, query.TeamId,
+            "Chỉ nhân viên hỗ trợ hoặc quản trị viên mới có quyền xem báo cáo hiệu suất.", cancellationToken);
+        var (from, to) = ReportAccess.UtcRange(query.From, query.To);
 
-        TicketReadScope scope;
-        if (TicketPermissions.IsAdmin(currentUser))
-        {
-            scope = new TicketReadScope.AllTickets();
-        }
-        else
-        {
-            if (query.TeamId.HasValue)
-            {
-                var activeTeams = await membershipReader.GetTeamIdsAsync(actorId, cancellationToken);
-                if (!activeTeams.Contains(query.TeamId.Value))
-                {
-                    throw new UnauthorizedAccessException("Bạn không có quyền xem báo cáo của nhóm hỗ trợ này.");
-                }
-            }
-            scope = new TicketReadScope.AgentTickets(actorId);
-        }
-
-        return await reportQueries.GetSlaPerformanceAsync(scope, query.From, query.To, query.TeamId, cancellationToken);
+        return await reportQueries.GetSlaPerformanceAsync(scope, from, to, query.TeamId, cancellationToken);
     }
 }

@@ -85,27 +85,9 @@ public static class SlaEvaluator
         var remaining = target - elapsed;
         var deadline = ticket.CreatedAt.AddMinutes(target);
 
-        bool isBreached;
-        if (ticket.FirstResponseBreached)
-        {
-            isBreached = true;
-        }
-        else if (ticket.FirstRespondedAt.HasValue)
-        {
-            isBreached = elapsed > target;
-        }
-        else if (ticket.Status == TicketStatus.Cancelled)
-        {
-            isBreached = elapsed > target;
-        }
-        else if (ticket.Status == TicketStatus.Closed)
-        {
-            isBreached = false;
-        }
-        else
-        {
-            isBreached = elapsed > target;
-        }
+        // Phiếu đã đóng mà chưa từng phản hồi chỉ tính vi phạm theo marker đã lưu.
+        var closedWithoutResponse = ticket.Status == TicketStatus.Closed && !ticket.FirstRespondedAt.HasValue;
+        var isBreached = ticket.FirstResponseBreached || (!closedWithoutResponse && elapsed > target);
 
         string state;
         if (ticket.FirstRespondedAt.HasValue)
@@ -172,23 +154,7 @@ public static class SlaEvaluator
 
         var remaining = target - elapsed;
 
-        bool isBreached;
-        if (ticket.ResolutionBreached)
-        {
-            isBreached = true;
-        }
-        else if (ticket.Status == TicketStatus.Resolved || ticket.Status == TicketStatus.Closed)
-        {
-            isBreached = elapsed > target;
-        }
-        else if (ticket.Status == TicketStatus.Cancelled)
-        {
-            isBreached = elapsed > target;
-        }
-        else
-        {
-            isBreached = elapsed > target;
-        }
+        var isBreached = ticket.ResolutionBreached || elapsed > target;
 
         string state;
         if (ticket.Status == TicketStatus.Resolved || ticket.Status == TicketStatus.Closed)

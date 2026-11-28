@@ -33,4 +33,16 @@ internal sealed class IdentityUserDirectory(DbContext context) : IUserDirectory
             .Select(c => c.ClaimValue)
             .FirstOrDefaultAsync(cancellationToken);
     }
+
+    public async Task<IReadOnlyDictionary<Guid, string>> FindDisplayNamesAsync(IReadOnlyCollection<Guid> userIds, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(userIds);
+        if (userIds.Count == 0) return new Dictionary<Guid, string>();
+        var ids = userIds.Select(id => id.ToString()).Distinct().ToArray();
+        var claims = await context.Set<IdentityUserClaim<string>>().AsNoTracking()
+            .Where(c => ids.Contains(c.UserId) && c.ClaimType == ClaimTypes.Name && c.ClaimValue != null)
+            .Select(c => new { c.UserId, c.ClaimValue })
+            .ToListAsync(cancellationToken);
+        return claims.GroupBy(c => c.UserId).ToDictionary(g => Guid.Parse(g.Key), g => g.First().ClaimValue!);
+    }
 }

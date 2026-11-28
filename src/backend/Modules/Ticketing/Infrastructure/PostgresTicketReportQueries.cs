@@ -55,33 +55,34 @@ internal sealed class PostgresTicketReportQueries(
             t => t.Status == TicketStatus.Resolved || t.Status == TicketStatus.Closed,
             cancellationToken);
 
-        var firstBreached = await query.CountAsync(t => t.FirstResponseBreached, cancellationToken);
-        var resolutionBreached = await query.CountAsync(t => t.ResolutionBreached, cancellationToken);
+        // Tỷ lệ tuân thủ chỉ tính trên phiếu có áp dụng SLA; phiếu legacy không được coi là "đạt".
+        var slaQuery = query.Where(t => t.IsSlaApplicable);
+        var applicable = await slaQuery.CountAsync(cancellationToken);
+        var firstBreached = await slaQuery.CountAsync(t => t.FirstResponseBreached, cancellationToken);
+        var resolutionBreached = await slaQuery.CountAsync(t => t.ResolutionBreached, cancellationToken);
 
-        var firstComplianceRate = Math.Round((total - firstBreached) / (double)total * 100.0, 1);
-        var resolutionComplianceRate = Math.Round((total - resolutionBreached) / (double)total * 100.0, 1);
+        double ComplianceRate(int breached) =>
+            applicable == 0 ? 100.0 : Math.Round((applicable - breached) / (double)applicable * 100.0, 1);
 
-        var mttaDiffs = await query
+        // Trung bình tính trong PostgreSQL, không tải từng phiếu về bộ nhớ.
+        var mttaMinutes = await query
             .Where(t => t.FirstRespondedAt != null)
-            .Select(t => new { t.CreatedAt, t.FirstRespondedAt })
-            .ToListAsync(cancellationToken);
+            .Select(t => (double?)(t.FirstRespondedAt!.Value - t.CreatedAt).TotalMinutes)
+            .AverageAsync(cancellationToken) ?? 0;
 
-        var mttaMinutes = mttaDiffs.Count == 0 ? 0 : mttaDiffs.Average(t => (t.FirstRespondedAt!.Value - t.CreatedAt).TotalMinutes);
-
-        var mttrDiffs = await query
-            .Where(t => t.ResolvedAt != null)
-            .Select(t => new { t.CreatedAt, t.ResolvedAt })
-            .ToListAsync(cancellationToken);
-
-        var mttrMinutes = mttrDiffs.Count == 0 ? 0 : mttrDiffs.Average(t => (t.ResolvedAt!.Value - t.CreatedAt).TotalMinutes);
+        // Phiếu đã mở lại còn giữ ResolvedAt cũ nên chỉ tính phiếu hiện đang Resolved/Closed.
+        var mttrMinutes = await query
+            .Where(t => t.ResolvedAt != null && (t.Status == TicketStatus.Resolved || t.Status == TicketStatus.Closed))
+            .Select(t => (double?)(t.ResolvedAt!.Value - t.CreatedAt).TotalMinutes)
+            .AverageAsync(cancellationToken) ?? 0;
 
         return new SlaPerformanceReportDto(
             total,
             resolved,
             firstBreached,
-            firstComplianceRate,
+            ComplianceRate(firstBreached),
             resolutionBreached,
-            resolutionComplianceRate,
+            ComplianceRate(resolutionBreached),
             Math.Round(mttaMinutes, 1),
             Math.Round(mttrMinutes, 1));
     }
@@ -133,12 +134,10 @@ internal sealed class PostgresTicketReportQueries(
             })
             .ToListAsync(cancellationToken);
 
-        var workloads = new List<AgentWorkloadDto>(assigneeGroups.Count);
-        foreach (var group in assigneeGroups)
-        {
-            var name = await agentDirectory.GetDisplayNameAsync(group.AgentId, cancellationToken);
-            workloads.Add(new AgentWorkloadDto(group.AgentId, name, group.ActiveCount, group.ResolvedCount));
-        }
+        var names = await agentDirectory.GetDisplayNamesAsync(assigneeGroups.Select(g => g.AgentId).ToArray(), cancellationToken);
+        var workloads = assigneeGroups
+            .Select(g => new AgentWorkloadDto(g.AgentId, names[g.AgentId], g.ActiveCount, g.ResolvedCount))
+            .ToList();
 
         return new TicketDistributionReportDto(byStatus, byPriority, byCategory, workloads);
     }

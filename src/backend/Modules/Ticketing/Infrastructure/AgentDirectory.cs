@@ -23,4 +23,11 @@ internal sealed class AgentDirectory(IUserDirectory users) : IAgentDirectory
         var name = await users.FindDisplayNameAsync(userId, cancellationToken);
         return !string.IsNullOrWhiteSpace(name) ? name : UnknownUserName;
     }
+
+    public async Task<IReadOnlyDictionary<Guid, string>> GetDisplayNamesAsync(IReadOnlyCollection<Guid> userIds, CancellationToken cancellationToken = default)
+    {
+        var names = await users.FindDisplayNamesAsync(userIds, cancellationToken);
+        return userIds.Distinct().ToDictionary(id => id,
+            id => names.TryGetValue(id, out var name) && !string.IsNullOrWhiteSpace(name) ? name : UnknownUserName);
+    }
 }
