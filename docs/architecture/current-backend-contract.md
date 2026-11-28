@@ -48,6 +48,17 @@ Nguồn: [AuthEndpoints](../../src/backend/Modules/Identity/Presentation/AuthEnd
 
 API và Worker dừng ngay khi khởi động nếu `Database:ConnectionString` thiếu, sai cú pháp hoặc không có `Host`. Storage R2 chỉ hợp lệ khi tắt hẳn (không có `Endpoint`, `AccessKeyId`, `SecretAccessKey`) hoặc đủ cả ba cùng `Bucket`, với `Endpoint` là origin HTTP(S) không kèm userinfo, đường dẫn, query hay fragment; cấu hình dở dang bị từ chối. Thông báo lỗi không chứa giá trị cấu hình. Kiểm tra này không kết nối dependency; dependency gián đoạn khi chạy không phải lỗi cấu hình. Migrator không start host nên kiểm database khi dùng cấu hình lần đầu.
 
+Ở Production, API cũng dừng khi thiếu `Email:Smtp:Host`. Ngoài Production, thiếu Host vẫn khởi động được và job gửi mã kết thúc thất bại.
+
+## Bình luận, mô tả phiếu và báo cáo
+
+- Bình luận và ghi chú nội bộ kiểm nội dung trước mọi truy vấn trùng; thiếu `content` trả `400`.
+- Chống gửi trùng trong 30 giây chỉ so trong cùng loại hiển thị (công khai hoặc nội bộ) và không so với audit hệ thống. Đây là mức cố gắng: hai request đồng thời vẫn có thể tạo hai bản ghi.
+- Vai trò hiển thị của người viết lấy vai trò cao nhất: Admin, Agent, rồi Requester.
+- Mô tả phiếu tối đa 10.000 ký tự sau khi cắt khoảng trắng, kiểm khi tạo và sửa; quá giới hạn trả `400`. Không đổi schema và không cắt dữ liệu cũ; phiếu cũ dài hơn chỉ sửa được khi rút ngắn mô tả.
+- `from`/`to` của báo cáo không kèm múi giờ được hiểu là **UTC**. `to` không kèm múi giờ và đúng 00:00 (dạng chỉ có ngày) bao trọn ngày đó. Giá trị có múi giờ được quy về UTC và giữ đúng mốc. Chưa có quyết định tính ngày theo múi giờ địa phương.
+- Tỷ lệ tuân thủ SLA chỉ tính trên phiếu có áp dụng SLA, gồm cả phiếu đã hủy và đang xử lý; không có phiếu nào áp dụng thì trả 100. `totalTickets` vẫn đếm mọi phiếu. Thời gian giải quyết trung bình chỉ tính phiếu đang Resolved hoặc Closed, nên phiếu đã mở lại không mang giờ giải quyết cũ vào số liệu.
+
 ## Triage AI
 
 - Quyền do Ticketing quyết định qua `ITicketTriageBridge`, ở cả use case chứ không chỉ ở endpoint. Hai POST yêu cầu quyền xử lý phiếu; quyền của chủ phiếu không đủ (403). Phiếu ngoài phạm vi đọc trả `404`.
