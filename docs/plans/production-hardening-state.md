@@ -4,6 +4,15 @@ Tệp trạng thái duy nhất của [kế hoạch củng cố production](produ
 
 Trạng thái hợp lệ: Pending, In Progress, Implemented, Verified, Blocked, Not Applicable. `Implemented` không đồng nghĩa `Verified`.
 
+## Tiếp tục ưu tiên production — 29/11/2026
+
+- Người dùng giao dọn tệp không cần và thực hiện các gate theo ưu tiên đã đối chiếu: R2, scanner, retention, AI/caller, G6, release liên kho. Tiếp tục trên `Refactor-2@f684b1a`; giữ `.serena/`, bằng chứng cache, venv, migration và dữ liệu. Chỉ dọn thư mục sinh lại được trong `src`, `tests`, `scripts`, không xóa tệp lịch sử theo suy đoán.
+- CI [46170806935](https://github.com/supportflow-ai/ai-it-service-desk/actions/runs/46170806935) đạt trên `f684b1a2cca1a7f180ba74b039499c218a5907a3`; publish bị tắt. Kết quả này không chứng nhận các thay đổi chưa commit của đợt hiện tại.
+- Kế hoạch thực hiện: (1) đưa `bin`/`obj`/`__pycache__` vào Recycle Bin sau kiểm đường dẫn, chặn cache/venv/cấu hình local trong Docker context; (2) đối chiếu Settings của bucket thử đã được xác nhận, sửa CORS local rồi kiểm browser; (3) chuẩn bị scanner overlay và xác minh chữ ký daemon; (4) xử lý lỗi G2-04 có hồi quy, giữ hợp đồng và quyết định nghiệp vụ hiện hành; (5) kiểm chứng/review, cập nhật mọi gate còn thiếu. Các phần độc lập được thực hiện song song; không publish/deploy hay tác động database dùng chung.
+- Chủ dự án chốt retention object không được tham chiếu **7 ngày (168 giờ)** trong phiên này. Mẫu cấu hình ghi giá trị đã duyệt nhưng GC vẫn Disabled cho tới khi đạt gate R2 và drain host confirm cũ. Không đặt bucket lifecycle xóa theo tuổi thay cho đối soát reference của backend.
+- Dọn local: **30 thư mục**, khoảng **174,15 MiB**, đã đưa vào Recycle Bin để có thể khôi phục; không tuyên bố đã giải phóng dung lượng ổ đĩa. `.cache` chứa bằng chứng và bản sao nguồn nên giữ nguyên.
+- Cloudflare Settings xác nhận **không có custom domain**, **Public Development URL Disabled**, và trước sửa **không có CORS Policy**. Đã lưu rule chỉ cho `http://localhost:5173` và `http://127.0.0.1:5173`, GET/PUT/HEAD, header Content-Type, expose ETag, max age 300 giây. Không tự thêm origin production chưa được xác định. Preflight sau sửa **204** cho cả hai origin; browser PUT/GET **200** và đọc được nội dung, không gửi Authorization. Canary được dọn exact key. Gate TTL đầy đủ, confirm/download/quarantine/recovery và restart với R2 thật tiếp tục được kiểm riêng.
+
 ## Phiên tiếp tục ngày 28/11/2026
 
 - Mốc đầu phiên: `Refactor-2@0a96de157919c3a3b20fc49d9d599a938c259739`, cộng phần G2 chưa commit đã tồn tại trước phiên này. Baseline bên dưới là mốc ban đầu; dùng `git log` để xác định commit bàn giao mới nhất.
@@ -47,7 +56,7 @@ Hệ quả: chưa task nào có thể chuyển `Verified` trên máy này cho t�
 | G1-05 | Implemented | Đã gỡ auto-close; ARCH-15 đạt. Image Worker khởi động được trên PostgreSQL smoke dùng một lần, giữ migration/audit cũ |
 | G2-01 | Implemented | Scoped PostgreSQL adapter, hai bảng AI, hai forward migration và snapshot. Đã kiểm history, đọc qua host mới, outcome/lỗi xác thực, constraints và upgrade từ schema trước G2 |
 | G2-02, G2-03, G2-05 | Implemented | `analysisId`, hash, khóa scope, kiểm trạng thái/revision, quyết định/replay lưu bền. Test hai reviewer, rollback ticket/decision/audit, lỗi INSERT audit ở DB, cancellation, mất session, timeout khóa đạt. Audit nội bộ không lộ lý do Override cho Requester |
-| G2-04 | In Progress | Đã bảo toàn outcome và validation errors sau lưu/đọc; chưa đánh giá toàn bộ checklist lifecycle riêng |
+| G2-04 | Implemented | POST và GET đọc lại snapshot nên stale/quyền tính tại điểm trả; tối đa 8 lượt AI đồng thời mỗi host; outcome/lỗi giữ nguyên sau lưu. Gate local 29/11 ở cuối tệp; chờ CI/duyệt |
 | G2-06 | In Progress | Snapshot OpenAPI, nguồn/checksum và kiểu sinh của web đã đồng bộ; sửa bộ sinh để giữ nullable trên `$ref`. Luồng UI cũ chưa nối hợp đồng toàn analysis; panel tiếp tục tắt. AI v1 chưa có metadata model/version, không giả lập provenance |
 | G3-01 | Implemented | Bắt buộc persistence, user/stamp hiện hành; RED đúng hai đường bypass, GREEN JWT/Identity/idempotency và PostgreSQL hai host. Chờ CI/duyệt đúng SHA; bằng chứng cuối tệp. |
 | G3-02 | Implemented | Kiểm định rotation/replay, family, expiry và hai host; bổ sung 3 test, nhóm session/Identity/JWT 42/42. TTL đã được chủ dự án chốt access 60 phút, refresh 7 ngày; đồng bộ infra trong đợt này. Chờ CI/duyệt. |
@@ -61,11 +70,12 @@ Hệ quả: chưa task nào có thể chuyển `Verified` trên máy này cho t�
 | G4-04 | Implemented | Giữ domain semantics, thêm characterization ±1 tick, nhiều pause/reopen và marker/report consistency sau sweep. Nhóm SLA Domain/PostgreSQL và review/gate local cuối đạt; chờ CI/duyệt. |
 | G4-05 | Implemented | RED 4 lỗi; sửa zero-success, cancellation, overlap và partial batch. Worker instance mới phục hồi row lỗi; Worker/PostgreSQL/Application và review/gate local cuối đạt; chờ CI/duyệt. |
 | G4-06 | Implemented | TTL 900/300 theo quyết định; chữ ký không vượt grant, startup validate, quota canonical. RED/GREEN và review/gate local cuối đạt; finding TTL upload 1 giây đã xử lý bằng minimum kỹ thuật 2 giây; chờ CI/duyệt. |
-| G4-07 | Implemented | Durable grant attempt/lease/fencing, GC phân trang kiểm reference và intent trước xóa, Worker Disabled khi chưa chốt retention. RED concurrent confirm; Domain 15, Application 53, HTTP/S3/ClamAV/PostgreSQL/migration/Worker 54, Architecture 57, model drift sạch; chờ policy bật GC, R2, CI/duyệt. |
-| G4-08 | Implemented | Scanner bắt buộc fail-closed, ETag/size/type và quarantine cho mới/legacy, download dùng bản sao đã quét. Review, S3/ClamAV/PostgreSQL và smoke scanner local đạt; PUT/GET ký trực tiếp R2 đạt nhưng browser còn lỗi CORS, private access chưa xác minh. Chờ gate R2 đầy đủ, chữ ký scanner đang dùng, CI/duyệt. |
+| G4-07 | Implemented | Durable grant attempt/lease/fencing, GC phân trang kiểm reference và intent trước xóa. Retention đã chốt 168 giờ, Worker vẫn Disabled tới khi đạt gate scanner và drain host confirm cũ; chờ CI/duyệt |
+| G4-08 | Implemented | Scanner bắt buộc fail-closed, ETag/size/type và quarantine; download dùng bản sao đã quét. CORS local đã sửa, private access đã đối chiếu Settings, gate đính kèm R2 thử 30/30. Còn chữ ký scanner đang dùng, CI/duyệt |
 | G4-09 | Implemented | Actor được kiểm trước persistence; khóa revision trước khi ghi tag/version, sửa truy vấn tag SQL. Application/PostgreSQL/HTTP, render an toàn hiện có ở web và review/gate local cuối đạt; chờ CI/duyệt. |
 | G5-01 … G5-08 | Pending | Chưa rà |
-| G6-01 … G6-06 | Pending | Chưa rà |
+| G6-01 | In Progress | Database và R2 kiểm lúc khởi động, không lộ giá trị. Chưa kiểm kê toàn bộ khóa (SMTP, AI, Worker, CORS, reverse proxy) theo checklist |
+| G6-02 … G6-06 | Pending | Chưa rà |
 | G7-01 … G7-07 | Blocked | Cần các kho web, ai-service, infra, môi trường và phê duyệt DEC-08 |
 
 ## Kiểm chứng sau G1 (28/11/2026)
@@ -364,3 +374,13 @@ Lệnh chạy trong SDK Linux riêng từ bản sao nguồn đã đồng bộ xo
 - Bằng chứng trong `.cache/hardening-linux/gate-*`; `gate-cleanup-result.json` xác nhận đã dừng/gỡ đúng **7 container** và network stack, dừng SDK riêng, giữ volume/image/cache và dịch vụ khác. Backend chỉ đổi Python/docs trong lượt này nên không dùng 1270 test cũ để xác nhận mã mới; không đổi C# hoặc Dockerfile, không chạy lại toàn suite/image backend không chịu ảnh hưởng. Web/infra không phát sinh commit mới, thay đổi sẵn của người dùng được bảo toàn. Không push/PR/publish/deploy.
 - Validator cuối đạt **102 tài liệu/660 liên kết**, test công cụ tài liệu riêng **6/6**, `git diff --check` sạch. Lệnh/exit code/hash artifact và mốc source ở `.cache/hardening-linux/gate-final-evidence.json`; 6 test tài liệu này đã nằm trong tổng 31, không cộng lần hai.
 - Tiếp theo: đối chiếu CORS/private access, chạy lại browser và đầy đủ confirm/download/quarantine/recovery trên R2 thử sau khi private được xác nhận; kiểm daemon nạp chữ ký mới. Quyết định retention 24 giờ/7 ngày vẫn chờ, GC mặc định Disabled, drain host confirm cũ trước khi bật. CI/duyệt đúng SHA còn thiếu nên G3-06/G4 giữ **Implemented**, không Verified. Chưa bắt đầu G5 hoặc các đợt riêng ngoài phạm vi.
+
+## Hoàn tất G2-04, phần database/R2 của G6-01 và gate local — 29/11/2026
+
+- Nền `Refactor-2@f684b1a` cộng toàn bộ diff của đợt này (trước commit).
+- `GET /triage`: test RED có sẵn (`g204-get-red.log`, 2 lỗi) nhưng phần sửa chưa được viết ở phiên trước; nay use case kiểm phạm vi đọc, tải analysis rồi đọc lại snapshot. Giới hạn 8 lượt nằm cùng singleton `ClassificationCircuit` vì cả hai quyết định có nhận thêm lượt gọi dependency AI hay không.
+- 9 lỗi Integration ở `g204-integration.log` do bản sao nguồn thiếu `config/clamav/clamd.conf`; chạy trên bản sao mới thì đạt, không đổi mã cho nhóm này.
+- G6-01: RED `g601-red.log`; lượt `g7-run1` còn 1 lỗi vì Npgsql chấp nhận `Port=70000`, đã thêm kiểm miền cổng. R2 tắt hẳn vẫn hợp lệ (Compose infra mặc định để trống), cấu hình dở dang bị từ chối.
+- Gate `g7-run2` (`sh /evidence/g7-full.sh g7-run2`, SDK Linux, bản sao mới không `.env*`): locked restore, Release build 0 warning/error; Domain 343, Application 470, Architecture 57, ngoài Integration của IntegrationTests 132, Integration 294 — **1296/1296**, Failed/Skipped 0. EF model drift sạch; hợp đồng AI v1 đạt bằng venv; validator tài liệu và 31 test công cụ đạt; build image Api, Worker, Migrator local đạt. Bằng chứng `.cache/hardening-linux/g7-run2/`.
+- Gate đính kèm R2 thử riêng (`r2-attachment-result.json`, 01:03): **30/30** gồm TTL 900/300 tới lúc hết hạn, confirm/download, chặn mã độc, replay sau restart API thật, dọn 14 object tự tạo. Chạy bằng image `cb8ee40`; `git diff cb8ee40 f684b1a -- src config` rỗng. Lượt này có trước diff hiện tại; diff không đổi đường đính kèm nhưng có thêm kiểm cấu hình R2 lúc khởi động, chưa chạy lại trên R2.
+- Chưa có: review độc lập cho phần GET/G6-01 (chỉ tự rà), CI và người duyệt trên SHA bàn giao, đối chiếu chữ ký daemon scanner đang dùng, smoke toàn hệ thống của infra. Không đổi API/OpenAPI, schema hay migration.
