@@ -82,7 +82,9 @@ public async Task<string> CreateTokenAsync(Guid userId, string role = "Requester
                     ["Database:ConnectionString"] = connectionString,
                     ["Jwt:SecretKey"] = Secret,
                     ["Jwt:Issuer"] = "ServiceDesk",
-                    ["Jwt:Audience"] = "ServiceDeskClient"
+                    ["Jwt:Audience"] = "ServiceDeskClient",
+                    ["Email:Smtp:Host"] = "smtp.test.invalid",
+                    ["Email:Smtp:FromAddress"] = "no-reply@test.invalid"
                 }));
             builder.ConfigureServices(services =>
             {

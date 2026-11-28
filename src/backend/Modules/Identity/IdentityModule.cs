@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using ServiceDesk.Modules.Identity.Application.AssignUserRoles;
@@ -135,7 +136,10 @@ public static class IdentityModule
         services.AddScoped<IPasswordResetJobStore>(sp => sp.GetRequiredService<PostgresPasswordResetJobStore>());
         services.AddHostedService<PasswordResetQueueProcessor>();
         var smtpSection = configuration.GetSection(SmtpEmailOptions.SectionName);
-        services.AddOptions<SmtpEmailOptions>().Bind(smtpSection).ValidateOnStart();
+        services.AddOptions<SmtpEmailOptions>().Bind(smtpSection)
+            .Validate<IHostEnvironment>((options, environment) => !environment.IsProduction() || options.IsConfigured,
+                "Email:Smtp:Host là bắt buộc ở Production; thiếu thì mã đặt lại mật khẩu không được gửi.")
+            .ValidateOnStart();
         services.AddSingleton<IValidateOptions<SmtpEmailOptions>, SmtpEmailOptionsValidator>();
         if (string.IsNullOrWhiteSpace(smtpSection[nameof(SmtpEmailOptions.Host)]))
         {

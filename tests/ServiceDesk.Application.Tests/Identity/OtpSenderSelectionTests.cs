@@ -13,12 +13,33 @@ namespace ServiceDesk.Application.Tests.Identity;
 /// <summary>Chọn kênh gửi OTP theo cấu hình, kiểm tra cấu hình SMTP và nội dung email.</summary>
 public sealed class OtpSenderSelectionTests
 {
-    private static ServiceProvider Build(Dictionary<string, string?> settings)
+    private static ServiceProvider Build(Dictionary<string, string?> settings, string environmentName = "Development")
     {
+        // Host thật luôn đăng ký IHostEnvironment; validator SMTP và JWT cần nó.
+        var environment = new Moq.Mock<Microsoft.Extensions.Hosting.IHostEnvironment>();
+        environment.SetupGet(value => value.EnvironmentName).Returns(environmentName);
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
-        var services = new ServiceCollection().AddLogging();
+        var services = new ServiceCollection().AddLogging().AddSingleton(environment.Object);
         services.AddIdentityInfrastructure(configuration);
         return services.BuildServiceProvider();
+    }
+
+    [Theory]
+    [InlineData("Production", null, false)]
+    [InlineData("Production", "smtp.test.invalid", true)]
+    [InlineData("Development", null, true)]
+    public void ProductionRequiresADeliveryChannel(string environmentName, string? host, bool valid)
+    {
+        using var provider = Build(new()
+        {
+            ["Email:Smtp:Host"] = host,
+            ["Email:Smtp:FromAddress"] = "no-reply@test.invalid"
+        }, environmentName);
+
+        var failure = Record.Exception(() => provider.GetRequiredService<IOptions<SmtpEmailOptions>>().Value);
+
+        if (valid) Assert.Null(failure);
+        else Assert.IsType<OptionsValidationException>(failure);
     }
 
     [Fact]

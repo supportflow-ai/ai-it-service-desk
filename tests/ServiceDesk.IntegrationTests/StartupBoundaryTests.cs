@@ -78,6 +78,8 @@ public sealed class StartupBoundaryTests
             {
                 ["Jwt:SecretKey"] = secret,
                 ["Otp:Key"] = otpKey ?? OtpTestSettings.Key,
+                ["Email:Smtp:Host"] = "smtp.test.invalid",
+                ["Email:Smtp:FromAddress"] = "no-reply@test.invalid",
                 ["Database:ConnectionString"] = "Host=127.0.0.1;Port=1;Database=unavailable;Username=test;Password=test;Timeout=1"
             }));
         }
