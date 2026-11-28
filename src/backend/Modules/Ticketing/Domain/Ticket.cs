@@ -6,6 +6,9 @@ namespace ServiceDesk.Modules.Ticketing.Domain;
 /// </summary>
 public class Ticket
 {
+    /// <summary>Độ dài tối đa của mô tả (sau khi cắt khoảng trắng). Chỉ kiểm khi tạo hoặc sửa; dữ liệu đã lưu giữ nguyên.</summary>
+    public const int MaxDescriptionLength = 10_000;
+
     private Ticket()
     {
     }
@@ -127,6 +130,11 @@ public class Ticket
         if (normalizedDescription.Length < 10)
         {
             throw new ArgumentException("Description must be at least 10 characters");
+        }
+
+        if (normalizedDescription.Length > MaxDescriptionLength)
+        {
+            throw new ArgumentException($"Description must not exceed {MaxDescriptionLength} characters");
         }
 
         if (!TicketCategories.All.Contains(categoryId, StringComparer.Ordinal))
@@ -615,6 +623,11 @@ public class Ticket
         if (normalizedDescription.Length < 10)
         {
             throw new ArgumentException("Description must be at least 10 characters");
+        }
+
+        if (normalizedDescription.Length > MaxDescriptionLength)
+        {
+            throw new ArgumentException($"Description must not exceed {MaxDescriptionLength} characters");
         }
 
         if (!TicketCategories.All.Contains(categoryId, StringComparer.Ordinal))
