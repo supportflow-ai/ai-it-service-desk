@@ -29,7 +29,9 @@ public static class DependencyInjection
     /// </summary>
     public static IServiceCollection AddPersistence(this IServiceCollection services, IConfiguration configuration)
     {
-        services.AddOptions<DatabaseOptions>().Bind(configuration.GetSection(DatabaseOptions.SectionName));
+        services.AddOptions<DatabaseOptions>().Bind(configuration.GetSection(DatabaseOptions.SectionName))
+            .Validate(o => o.IsValid(), "Database:ConnectionString must be a valid PostgreSQL connection string with a Host.")
+            .ValidateOnStart();
         services.AddDbContext<ApplicationDbContext>((sp, options) => options.UseNpgsql(
             sp.GetRequiredService<IOptions<DatabaseOptions>>().Value.ConnectionString));
         services.TryAddScoped<DbContext>(sp => sp.GetRequiredService<ApplicationDbContext>());
@@ -63,6 +65,7 @@ public static class DependencyInjection
     public static IServiceCollection AddStorage(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddOptions<R2Options>().Bind(configuration.GetSection(R2Options.SectionName))
+            .Validate(o => o.IsValid(), "R2 must be left unconfigured, or set Endpoint (HTTP(S) origin), AccessKeyId, SecretAccessKey and Bucket together.")
             .Validate(o => o.UploadExpirySeconds is >= 2 and <= 604800, "R2:UploadExpirySeconds must be between 2 and 604800.")
             .Validate(o => o.DownloadExpirySeconds is >= 1 and <= 604800, "R2:DownloadExpirySeconds must be between 1 and 604800.")
             .ValidateOnStart();

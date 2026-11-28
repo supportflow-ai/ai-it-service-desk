@@ -25,4 +25,14 @@ public sealed class R2Options
         !string.IsNullOrWhiteSpace(AccessKeyId) &&
         !string.IsNullOrWhiteSpace(SecretAccessKey) &&
         !string.IsNullOrWhiteSpace(Bucket);
+
+    /// <summary>
+    /// Hợp lệ khi tắt hẳn storage (không có endpoint và khóa) hoặc cấu hình đủ với endpoint là origin HTTP(S).
+    /// Cấu hình dở dang bị từ chối thay vì âm thầm coi là tắt.
+    /// </summary>
+    public bool IsValid() =>
+        (string.IsNullOrWhiteSpace(Endpoint) && string.IsNullOrWhiteSpace(AccessKeyId) && string.IsNullOrWhiteSpace(SecretAccessKey)) ||
+        (IsConfigured && Uri.TryCreate(Endpoint, UriKind.Absolute, out var uri) &&
+            (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp) &&
+            uri.UserInfo.Length == 0 && uri.AbsolutePath == "/" && uri.Query.Length == 0 && uri.Fragment.Length == 0);
 }
