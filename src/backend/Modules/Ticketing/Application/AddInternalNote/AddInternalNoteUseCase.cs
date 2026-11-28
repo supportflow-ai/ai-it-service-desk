@@ -37,22 +37,11 @@ internal sealed class AddInternalNoteUseCase(
         if (ticket == null) throw new KeyNotFoundException("Ticket not found.");
 
         var authorName = await agentDirectory.GetDisplayNameAsync(actorId, cancellationToken);
-        var authorRole = currentUser.Roles.FirstOrDefault() ?? "Agent";
+        var authorRole = TicketPermissions.DisplayRoleFor(currentUser);
         var now = clock.UtcNow.UtcDateTime;
 
         // BIZ-02: Chống gửi ghi chú nội bộ trùng lặp cùng tác giả/vé trong 30 giây
-        var recentDuplicate = await timelineStore.FindRecentDuplicateAsync(
-            command.TicketId,
-            actorId,
-            command.Content,
-            now.AddSeconds(-30),
-            cancellationToken);
-
-        if (recentDuplicate is not null)
-        {
-            return recentDuplicate;
-        }
-
+        // Domain kiểm nội dung trước mọi truy vấn: thiếu nội dung trả 400.
         var comment = TicketComment.CreateInternalNote(
             command.TicketId,
             actorId,
@@ -60,6 +49,19 @@ internal sealed class AddInternalNoteUseCase(
             authorRole,
             command.Content,
             now);
+
+        var recentDuplicate = await timelineStore.FindRecentDuplicateAsync(
+            command.TicketId,
+            actorId,
+            comment.Content,
+            isInternal: true,
+            now.AddSeconds(-30),
+            cancellationToken);
+
+        if (recentDuplicate is not null)
+        {
+            return recentDuplicate;
+        }
 
         return await timelineStore.AddAsync(comment, cancellationToken);
     }

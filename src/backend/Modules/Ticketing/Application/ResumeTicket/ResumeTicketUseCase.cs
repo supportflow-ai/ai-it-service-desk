@@ -37,12 +37,7 @@ internal sealed class ResumeTicketUseCase(
             throw new KeyNotFoundException("Ticket not found.");
         }
 
-        var isAdmin = TicketPermissions.IsAdmin(currentUser);
-        var isAssignedAgent = ticket.AssignedToId.HasValue && ticket.AssignedToId.Value == actorId;
-        var isTeamLead = ticket.SupportTeamId.HasValue &&
-            await membershipReader.IsLeadAsync(ticket.SupportTeamId.Value, actorId, cancellationToken);
-
-        if (!isAdmin && !isAssignedAgent && !isTeamLead)
+        if (!await TicketPermissions.CanHandleAsync(currentUser, ticket, actorId, membershipReader, cancellationToken))
         {
             throw new UnauthorizedAccessException("Chỉ kỹ thuật viên được phân công, Trưởng nhóm phụ trách hoặc Quản trị viên mới có quyền tiếp tục xử lý phiếu.");
         }

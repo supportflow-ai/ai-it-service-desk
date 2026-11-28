@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using ServiceDesk.Modules.Ticketing.Application.Common;
 using ServiceDesk.Modules.Ticketing.Application.Contracts;
 using ServiceDesk.Modules.Ticketing.Application.Ports;
 using ServiceDesk.Modules.Ticketing.Domain;
@@ -92,12 +93,16 @@ internal sealed class PostgresTicketTimelineStore(DbContext context) : ITicketTi
         Guid ticketId,
         Guid authorId,
         string content,
+        bool isInternal,
         DateTime sinceUtc,
         CancellationToken cancellationToken = default)
     {
         var normalizedContent = content.Trim();
+        // Audit hệ thống mang AuthorId của người thao tác nên phải loại ra, nếu không bình luận trùng chữ sẽ bị nuốt.
+        // shortcut: kiểm rồi ghi không nguyên tử, hai request đồng thời vẫn lọt; cần chặn tuyệt đối thì thêm Idempotency-Key.
         var existing = await context.Set<TicketComment>().AsNoTracking()
-            .Where(c => c.TicketId == ticketId && c.AuthorId == authorId && c.CreatedAt >= sinceUtc && c.Content == normalizedContent)
+            .Where(c => c.TicketId == ticketId && c.AuthorId == authorId && c.IsInternal == isInternal &&
+                c.AuthorRole != SystemAuthor.Role && c.CreatedAt >= sinceUtc && c.Content == normalizedContent)
             .OrderByDescending(c => c.CreatedAt)
             .FirstOrDefaultAsync(cancellationToken);
 

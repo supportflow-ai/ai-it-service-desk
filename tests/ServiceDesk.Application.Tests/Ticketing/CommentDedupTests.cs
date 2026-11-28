@@ -49,7 +49,7 @@ public class CommentDedupTests
             false,
             _now.AddSeconds(-10).UtcDateTime);
 
-        _timelineStore.Setup(s => s.FindRecentDuplicateAsync(_ticketId, _actorId, "Tin nhắn trùng lặp", It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
+        _timelineStore.Setup(s => s.FindRecentDuplicateAsync(_ticketId, _actorId, "Tin nhắn trùng lặp", It.IsAny<bool>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(existingItem);
 
         var useCase = new AddCommentUseCase(_writer.Object, _timelineStore.Object, _agentDirectory.Object, _user.Object, _clock.Object);
@@ -80,7 +80,7 @@ public class CommentDedupTests
             true,
             _now.AddSeconds(-15).UtcDateTime);
 
-        _timelineStore.Setup(s => s.FindRecentDuplicateAsync(_ticketId, _actorId, "Ghi chú nội bộ trùng", It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
+        _timelineStore.Setup(s => s.FindRecentDuplicateAsync(_ticketId, _actorId, "Ghi chú nội bộ trùng", It.IsAny<bool>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(existingItem);
 
         var useCase = new AddInternalNoteUseCase(_writer.Object, _timelineStore.Object, _agentDirectory.Object, _user.Object, _clock.Object);

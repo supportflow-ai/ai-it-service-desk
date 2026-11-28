@@ -41,24 +41,12 @@ internal sealed class AddCommentUseCase(
             throw new ArgumentException("Không thể thêm bình luận vào vé đã kết thúc.");
 
         var authorName = await agentDirectory.GetDisplayNameAsync(actorId, cancellationToken);
-        var authorRole = currentUser.IsInRole(RoleNames.Admin) ? RoleNames.Admin
-            : currentUser.IsInRole(RoleNames.Agent) ? RoleNames.Agent : RoleNames.Requester;
+        var authorRole = TicketPermissions.DisplayRoleFor(currentUser);
 
         var now = clock.UtcNow.UtcDateTime;
 
         // BIZ-02: Chống gửi bình luận trùng lặp cùng tác giả/vé trong 30 giây
-        var recentDuplicate = await timelineStore.FindRecentDuplicateAsync(
-            command.TicketId,
-            actorId,
-            command.Content,
-            now.AddSeconds(-30),
-            cancellationToken);
-
-        if (recentDuplicate is not null)
-        {
-            return recentDuplicate;
-        }
-
+        // Domain kiểm nội dung trước mọi truy vấn: thiếu nội dung trả 400.
         var comment = TicketComment.CreatePublic(
             command.TicketId,
             actorId,
@@ -66,6 +54,19 @@ internal sealed class AddCommentUseCase(
             authorRole,
             command.Content,
             now);
+
+        var recentDuplicate = await timelineStore.FindRecentDuplicateAsync(
+            command.TicketId,
+            actorId,
+            comment.Content,
+            isInternal: false,
+            now.AddSeconds(-30),
+            cancellationToken);
+
+        if (recentDuplicate is not null)
+        {
+            return recentDuplicate;
+        }
 
         var ticketModified = false;
         TicketComment? resumeAudit = null;

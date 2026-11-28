@@ -36,6 +36,7 @@ public interface ITicketTimelineStore
         Guid ticketId,
         Guid authorId,
         string content,
+        bool isInternal,
         DateTime sinceUtc,
         CancellationToken cancellationToken = default);
 }
