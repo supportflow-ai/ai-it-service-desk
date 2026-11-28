@@ -3,10 +3,16 @@
 **/.vs
 **/.vscode
 **/.idea
+**/.cache
+**/.venv
+**/.serena
+**/__pycache__
+**/.claude
 **/bin
 **/obj
 **/.env
 **/.env.local
+**/.env.*
 **/docker-compose*.yml
 **/Dockerfile*
 **/*.md
