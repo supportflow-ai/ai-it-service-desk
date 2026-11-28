@@ -24,6 +24,7 @@ internal sealed class HttpTicketClassificationService(
         var options = configured.Value;
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         budget.CancelAfter(TimeSpan.FromSeconds(options.TimeoutSeconds));
+        if (!circuit.TryEnter()) return TriageResult.Unavailable("ai_capacity_reached");
         try
         {
             // Phân loại không ghi dữ liệu: chỉ retry một lần với cùng requestId, cùng ngân sách.
@@ -67,6 +68,7 @@ internal sealed class HttpTicketClassificationService(
         { return Failed(TriageResult.Unavailable("ai_transport_unavailable")); }
         catch (IOException)
         { return Failed(TriageResult.Unavailable("ai_transport_unavailable")); }
+        finally { circuit.Exit(); }
     }
 
     private TriageResult Failed(TriageResult result) { circuit.Record(false); return result; }

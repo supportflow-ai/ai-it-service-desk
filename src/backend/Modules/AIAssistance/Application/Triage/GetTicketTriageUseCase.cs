@@ -20,10 +20,10 @@ internal sealed class GetTicketTriageUseCase(
 {
     public async Task<TicketTriageReadResult> ExecuteAsync(Guid ticketId, CancellationToken cancellationToken = default)
     {
-        var snapshot = await ticketBridge.GetSnapshotAsync(ticketId, cancellationToken)
-            ?? throw new KeyNotFoundException($"Không tìm thấy vé hỗ trợ có mã {ticketId}.");
-
+        // Kiểm phạm vi đọc trước khi chạm kho; đọc lại sau đó để quyền và trạng thái stale đúng tại điểm trả kết quả.
+        await RequireSnapshotAsync(ticketId, cancellationToken);
         var analysis = await analysisStore.GetLatestAsync(ticketId, cancellationToken);
+        var snapshot = await RequireSnapshotAsync(ticketId, cancellationToken);
         var view = AgentTriageView.FromTriageResult(StoredTriage.ToResult(analysis));
         if (analysis is not null)
             view = view.WithAnalysis(analysis, analysis.InputHash != InputHashComputer.Compute(snapshot.Title, snapshot.Description));
@@ -31,6 +31,10 @@ internal sealed class GetTicketTriageUseCase(
             ? new TicketTriageReadResult(view, null)
             : new TicketTriageReadResult(null, RequesterTriageView.FromAgentView(view));
     }
+
+    private async Task<TicketTriageSnapshotDto> RequireSnapshotAsync(Guid ticketId, CancellationToken cancellationToken) =>
+        await ticketBridge.GetSnapshotAsync(ticketId, cancellationToken)
+            ?? throw new KeyNotFoundException($"Không tìm thấy vé hỗ trợ có mã {ticketId}.");
 }
 
 /// <summary>Dựng lại kết quả phân loại từ analysis đã lưu; giá trị không đọc được coi như không có gợi ý.</summary>

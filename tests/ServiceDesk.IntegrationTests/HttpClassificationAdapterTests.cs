@@ -136,6 +136,57 @@ public sealed class HttpClassificationAdapterTests
         Assert.Equal(4, calls);
     }
 
+    [Theory]
+    [InlineData("success")]
+    [InlineData("transport")]
+    [InlineData("timeout")]
+    [InlineData("cancel")]
+    public async Task SharedCapacityRejectsOverflowAndReleasesSlotsAfterCompletion(string completion)
+    {
+        _options.TimeoutSeconds = completion == "timeout" ? 1 : 30;
+        using var cancellation = new CancellationTokenSource();
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var calls = 0;
+        using var handler = new Handler(async (message, token) =>
+        {
+            Interlocked.Increment(ref calls);
+            await release.Task.WaitAsync(token);
+            if (completion == "transport") throw new HttpRequestException("private failure");
+            return Reply(JsonDocument.Parse(await message.Content!.ReadAsStringAsync(token)).RootElement);
+        });
+        using var client = new HttpClient(handler);
+        var circuit = new ClassificationCircuit(_clock);
+        var first = new HttpTicketClassificationService(client, Options.Create(_options), circuit);
+        var second = new HttpTicketClassificationService(client, Options.Create(_options), circuit);
+        var active = Enumerable.Range(0, 8).Select(_ => first.ClassifyAsync(Snapshot, cancellation.Token)).ToArray();
+        try
+        {
+            var overflow = await second.ClassifyAsync(Snapshot);
+            Assert.Equal(TriageOutcome.Unavailable, overflow.Outcome);
+            Assert.Equal("ai_capacity_reached", overflow.FailureReason);
+            Assert.Equal(8, calls);
+        }
+        finally
+        {
+            if (completion == "cancel")
+            {
+                cancellation.Cancel();
+                foreach (var task in active) await Assert.ThrowsAnyAsync<OperationCanceledException>(() => task);
+            }
+            else if (completion == "timeout")
+            {
+                var results = await Task.WhenAll(active);
+                Assert.All(results, result => Assert.Equal(TriageOutcome.Timeout, result.Outcome));
+            }
+            release.SetResult();
+            if (completion is "success" or "transport") await Task.WhenAll(active);
+        }
+
+        _clock.UtcNow = _clock.UtcNow.AddSeconds(31);
+        await second.ClassifyAsync(Snapshot);
+        Assert.Equal(9, calls);
+    }
+
     private HttpTicketClassificationService Adapter(HttpClient client) =>
         new(client, Options.Create(_options), new ClassificationCircuit(_clock));
 

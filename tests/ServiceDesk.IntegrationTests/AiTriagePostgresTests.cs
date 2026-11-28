@@ -1,4 +1,6 @@
+using Moq;
 using Microsoft.EntityFrameworkCore;
+using ServiceDesk.Modules.AIAssistance.Application.Ports;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Npgsql;
 using ServiceDesk.Modules.Ticketing.Application.Authorization;
@@ -62,6 +64,40 @@ public sealed class AiTriagePostgresTests(TicketIdempotencyPostgresFixture fixtu
         var analysis = Analysis(ticket, revision);
         await new PostgresAiAnalysisStore(context).AddAsync(analysis);
         return (ticket.Id, analysis.Id, revision);
+    }
+
+    [Fact]
+    public async Task RequestPersistsOriginalSnapshotAndReadsConcurrentContentWithoutHoldingTransaction()
+    {
+        var seed = await SeedAsync();
+        await using var context = fixture.CreateContext();
+        var actor = new Actor(_reviewer);
+        var clock = new SystemClock();
+        var classifier = new Mock<ITicketClassificationService>();
+        classifier.Setup(value => value.ClassifyAsync(It.IsAny<TriageRequest>(), It.IsAny<CancellationToken>()))
+            .Returns(async (TriageRequest snapshot, CancellationToken token) =>
+            {
+                Assert.Null(context.Database.CurrentTransaction);
+                Assert.Equal("VPN down", snapshot.Title);
+                Assert.Equal(seed.Revision, snapshot.TicketRevision);
+                await using var concurrent = fixture.CreateContext();
+                var ticket = await concurrent.Tickets.SingleAsync(value => value.Id == seed.Ticket, token);
+                ticket.Update("Changed while AI was running", ticket.Description, ticket.CategoryId, DateTime.UtcNow);
+                await concurrent.SaveChangesAsync(token);
+                return TriageResult.Success(TicketCategory.NET, null, null);
+            });
+        var request = new RequestAiTriageUseCase(
+            new TicketTriageBridge(new PostgresTicketQueries(context), new PostgresTicketWriter(context), actor, clock),
+            classifier.Object, new PostgresAiAnalysisStore(context), clock);
+
+        var view = await request.ExecuteAsync(seed.Ticket);
+
+        Assert.True(view.IsStale);
+        Assert.Equal(TriageOutcome.Success, view.Outcome);
+        await using var restarted = fixture.CreateContext();
+        var stored = await restarted.AiAnalyses.SingleAsync(value => value.Id == view.AnalysisId);
+        Assert.Equal(seed.Revision, stored.TicketRevision);
+        Assert.Equal(InputHashComputer.Compute("VPN down", "Cannot connect from home"), stored.InputHash);
     }
 
     [Fact]

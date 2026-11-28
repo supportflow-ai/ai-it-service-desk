@@ -19,12 +19,7 @@ internal sealed class RequestAiTriageUseCase(
 {
     public async Task<AgentTriageView> ExecuteAsync(Guid ticketId, CancellationToken cancellationToken = default)
     {
-        var snapshot = await ticketBridge.GetSnapshotAsync(ticketId, cancellationToken)
-            ?? throw new KeyNotFoundException($"Không tìm thấy vé hỗ trợ có mã {ticketId}.");
-        if (!snapshot.CanTriage)
-        {
-            throw new UnauthorizedAccessException("Bạn không có quyền phân tích AI cho vé hỗ trợ này.");
-        }
+        var snapshot = await RequireSnapshotAsync(ticketId, cancellationToken);
 
         var inputHash = InputHashComputer.Compute(snapshot.Title, snapshot.Description);
         var now = clock.UtcNow;
@@ -80,6 +75,17 @@ internal sealed class RequestAiTriageUseCase(
         }
 
         await analysisStore.AddAsync(analysis, cancellationToken);
-        return AgentTriageView.FromTriageResult(triageResult).WithAnalysis(analysis, isStale: false);
+        var current = await RequireSnapshotAsync(ticketId, cancellationToken);
+        return AgentTriageView.FromTriageResult(triageResult).WithAnalysis(analysis,
+            analysis.InputHash != InputHashComputer.Compute(current.Title, current.Description));
+    }
+
+    private async Task<TicketTriageSnapshotDto> RequireSnapshotAsync(Guid ticketId, CancellationToken cancellationToken)
+    {
+        var snapshot = await ticketBridge.GetSnapshotAsync(ticketId, cancellationToken)
+            ?? throw new KeyNotFoundException($"Không tìm thấy vé hỗ trợ có mã {ticketId}.");
+        return snapshot.CanTriage
+            ? snapshot
+            : throw new UnauthorizedAccessException("Bạn không có quyền phân tích AI cho vé hỗ trợ này.");
     }
 }

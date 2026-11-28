@@ -83,6 +83,7 @@ public class AiTriageUseCaseTests
     private sealed class FakeAnalysisStore : IAiAnalysisStore
     {
         public List<AIAnalysis> Items { get; } = [];
+        public Action? AfterRead { get; set; }
         public int Adds { get; private set; }
         public int Commits { get; private set; }
 
@@ -93,8 +94,12 @@ public class AiTriageUseCaseTests
             return Task.CompletedTask;
         }
 
-        public Task<AIAnalysis?> GetLatestAsync(Guid ticketId, CancellationToken cancellationToken = default) =>
-            Task.FromResult(Items.LastOrDefault(a => a.TicketId == ticketId));
+        public Task<AIAnalysis?> GetLatestAsync(Guid ticketId, CancellationToken cancellationToken = default)
+        {
+            var analysis = Items.LastOrDefault(a => a.TicketId == ticketId);
+            AfterRead?.Invoke();
+            return Task.FromResult(analysis);
+        }
 
         // Chỉ ghi nhận commit khi delegate không ném lỗi; tính nguyên tử thật được kiểm trên PostgreSQL.
         public async Task<TResult> DecideAsync<TResult>(Guid ticketId, Guid analysisId, Func<AIAnalysis?, Task<TResult>> decide,
@@ -159,6 +164,53 @@ public class AiTriageUseCaseTests
         Assert.Equal(3, saved.Suggestions.Count);
     }
 
+    [Fact]
+    public async Task Request_WhenContentChangesDuringAi_ReturnsStaleOriginalSnapshot()
+    {
+        SetupSnapshot(canTriage: true);
+        _classificationService.Setup(s => s.ClassifyAsync(It.IsAny<TriageRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() =>
+            {
+                SetupSnapshot(canTriage: true, title: "Changed while AI was running");
+                return TriageResult.Success(TicketCategory.NET, null, null);
+            });
+
+        var view = await Request().ExecuteAsync(_ticketId);
+
+        Assert.True(view.IsStale);
+        Assert.Equal(TriageOutcome.Success, view.Outcome);
+        Assert.Equal(InputHashComputer.Compute(Title, Description), Assert.Single(_store.Items).InputHash);
+    }
+
+    [Fact]
+    public async Task Request_WhenTriagePermissionIsLostDuringAi_DoesNotReturnStaffView()
+    {
+        SetupSnapshot(canTriage: true);
+        _classificationService.Setup(s => s.ClassifyAsync(It.IsAny<TriageRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() =>
+            {
+                SetupSnapshot(canTriage: false);
+                return TriageResult.Success(TicketCategory.NET, null, null);
+            });
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => Request().ExecuteAsync(_ticketId));
+    }
+
+    [Fact]
+    public async Task Request_WhenVisibilityIsLostDuringAi_DoesNotReturnStaffView()
+    {
+        SetupSnapshot(canTriage: true);
+        _classificationService.Setup(s => s.ClassifyAsync(It.IsAny<TriageRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() =>
+            {
+                _ticketBridge.Setup(b => b.GetSnapshotAsync(_ticketId, It.IsAny<CancellationToken>()))
+                    .ReturnsAsync((TicketTriageSnapshotDto?)null);
+                return TriageResult.Success(TicketCategory.NET, null, null);
+            });
+
+        await Assert.ThrowsAsync<KeyNotFoundException>(() => Request().ExecuteAsync(_ticketId));
+    }
+
     // ---------- GET triage ----------
 
     [Fact]
@@ -210,6 +262,31 @@ public class AiTriageUseCaseTests
         var result = await Get().ExecuteAsync(_ticketId);
 
         Assert.True(result.StaffView!.IsStale);
+    }
+
+    [Fact]
+    public async Task Get_WhenContentChangesDuringAnalysisRead_UsesCurrentSnapshot()
+    {
+        SetupSnapshot(canTriage: true);
+        SetupFullAnalysis();
+        _store.AfterRead = () => SetupSnapshot(canTriage: true, title: "Changed while reading analysis");
+
+        var result = await Get().ExecuteAsync(_ticketId);
+
+        Assert.True(result.StaffView!.IsStale);
+    }
+
+    [Fact]
+    public async Task Get_WhenTriagePermissionIsLostDuringAnalysisRead_ReturnsRequesterProjection()
+    {
+        SetupSnapshot(canTriage: true);
+        SetupFullAnalysis();
+        _store.AfterRead = () => SetupSnapshot(canTriage: false);
+
+        var result = await Get().ExecuteAsync(_ticketId);
+
+        Assert.Null(result.StaffView);
+        Assert.NotNull(result.RequesterView);
     }
 
     [Fact]
