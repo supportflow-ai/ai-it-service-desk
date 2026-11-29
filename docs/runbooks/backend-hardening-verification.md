@@ -26,6 +26,8 @@ Linux/macOS có thể dùng `python3` đúng phiên bản theo workflow. CI còn
 
 ## Bằng chứng cần đối chiếu khi thay đổi chức năng
 
+Readiness PostgreSQL có ngân sách kiểm tra 3 giây, thời hạn kết nối/lệnh riêng cho probe là 2 giây. Probe `SELECT 1` không ghi dữ liệu nên đóng kết nối treo thay vì chờ xác nhận hủy từ server; không đổi timeout của truy vấn nghiệp vụ. Kiểm cả database bị treo (không chỉ từ chối kết nối): `/health/live` vẫn trả 200, `/health/ready` và `/health` trả 503 trong thời gian hữu hạn, rồi trở lại healthy sau phục hồi. `DatabaseReadinessTests` pause PostgreSQL dùng một lần, chờ kết quả unhealthy tối đa 10 giây và unpause trong `finally`; không áp dụng phép thử này lên database dùng chung. Phản hồi public `/health` chỉ chứa trạng thái, không chứa topology hoặc lỗi dependency.
+
 - `IdentityConcurrencyTests`: đăng nhập sai qua hai host, rollback khi lỗi ghi/cancellation, tài khoản độc lập và đúng/sai xen kẽ.
 - `IdentityPersistenceTests`: lockout 15 phút, hết hạn/reset, tạo tài khoản và role nguyên tử, scope đã theo dõi user.
 - `TicketAccessScopeTests`: Requester đọc chéo trả 404; Agent/Admin giữ quyền hiện tại; danh sách theo actor.
