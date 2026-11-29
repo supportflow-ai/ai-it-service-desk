@@ -3801,6 +3801,45 @@
         },
         "additionalProperties": false
       },
+      "TicketAllowedActionsDto": {
+        "type": "object",
+        "properties": {
+          "claim": {
+            "type": "boolean"
+          },
+          "resolve": {
+            "type": "boolean"
+          },
+          "pend": {
+            "type": "boolean"
+          },
+          "resume": {
+            "type": "boolean"
+          },
+          "assign": {
+            "type": "boolean"
+          },
+          "unassign": {
+            "type": "boolean"
+          },
+          "transfer": {
+            "type": "boolean"
+          },
+          "update": {
+            "type": "boolean"
+          },
+          "reopen": {
+            "type": "boolean"
+          },
+          "close": {
+            "type": "boolean"
+          },
+          "cancel": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
       "TicketAttachmentDto": {
         "type": "object",
         "properties": {
@@ -3990,6 +4029,19 @@
             "allOf": [
               {
                 "$ref": "#/components/schemas/SlaSummaryDto"
+              }
+            ],
+            "nullable": true
+          },
+          "supportTeamId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "allowedActions": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TicketAllowedActionsDto"
               }
             ],
             "nullable": true

@@ -17,6 +17,7 @@ public sealed class TicketUseCaseTests
 {
     private readonly Mock<ITicketWriter> _writer = new(MockBehavior.Strict);
     private readonly Mock<ITicketQueries> _queries = new(MockBehavior.Strict);
+    private readonly Mock<ISupportTeamMembershipReader> _memberships = new(MockBehavior.Strict);
     private readonly Mock<ICurrentUser> _user = new();
     private readonly Mock<IClock> _clock = new();
     private readonly Guid _actor = Guid.NewGuid();
@@ -34,7 +35,7 @@ public sealed class TicketUseCaseTests
         _clock.SetupGet(c => c.UtcNow).Returns(_now);
         _create = new(_writer.Object, _user.Object, _clock.Object);
         _list = new(_queries.Object, _user.Object);
-        _detail = new(_queries.Object, _user.Object);
+        _detail = new(_queries.Object, _user.Object, _memberships.Object);
     }
 
     [Theory]

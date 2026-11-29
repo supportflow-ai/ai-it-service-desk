@@ -43,11 +43,7 @@ internal sealed class AssignTicketUseCase(
             throw new KeyNotFoundException("Ticket not found.");
         }
 
-        var isAdmin = TicketPermissions.IsAdmin(currentUser);
-        var isTeamLead = ticket.SupportTeamId.HasValue &&
-            await membershipReader.IsLeadAsync(ticket.SupportTeamId.Value, actorId, cancellationToken);
-
-        if (!isAdmin && !isTeamLead)
+        if (!await TicketPermissions.CanManageTeamAsync(currentUser, ticket.SupportTeamId, actorId, membershipReader, cancellationToken))
         {
             throw new UnauthorizedAccessException("Chỉ Trưởng nhóm phụ trách phiếu hoặc Quản trị viên mới có quyền phân công.");
         }
@@ -57,7 +53,7 @@ internal sealed class AssignTicketUseCase(
             throw new ArgumentException("Kỹ thuật viên không tồn tại hoặc không có vai trò Agent.");
         }
 
-        if (!isAdmin)
+        if (!TicketPermissions.IsAdmin(currentUser))
         {
             var isTargetMember = ticket.SupportTeamId.HasValue &&
                 await membershipReader.IsMemberAsync(ticket.SupportTeamId.Value, command.AgentId, cancellationToken);
