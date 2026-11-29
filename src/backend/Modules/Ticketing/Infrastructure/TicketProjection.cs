@@ -43,7 +43,8 @@ internal static class TicketProjection
             ticket.Priority?.ToString(),
             ticket.Impact?.ToString(),
             ticket.Urgency?.ToString(),
-            sla);
+            sla,
+            ticket.SupportTeamId);
     }
 
     private static SlaSummaryDto MapSla(TicketSlaStatus status)

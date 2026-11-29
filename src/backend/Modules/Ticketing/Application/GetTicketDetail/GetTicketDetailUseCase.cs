@@ -21,13 +21,21 @@ public interface IGetTicketDetail
 /// - Agent: Đọc phiếu của nhóm đang hoạt động hoặc được phân công trực tiếp.
 /// - Admin: Đọc phiếu trên toàn bộ hệ thống.
 /// </summary>
-internal sealed class GetTicketDetailUseCase(ITicketQueries queries, ICurrentUser currentUser) : IGetTicketDetail
+internal sealed class GetTicketDetailUseCase(
+    ITicketQueries queries,
+    ICurrentUser currentUser,
+    ISupportTeamMembershipReader membershipReader) : IGetTicketDetail
 {
-    public Task<TicketDto?> ExecuteAsync(GetTicketDetailQuery query, CancellationToken cancellationToken = default)
+    public async Task<TicketDto?> ExecuteAsync(GetTicketDetailQuery query, CancellationToken cancellationToken = default)
     {
         var requester = TicketActor.RequireId(currentUser);
         ArgumentNullException.ThrowIfNull(query);
         var scope = TicketPermissions.ReadScopeFor(currentUser, requester, includeOwner: true);
-        return queries.GetByIdAsync(query.Id, scope, cancellationToken);
+        var ticket = await queries.GetByIdAsync(query.Id, scope, cancellationToken);
+        if (ticket is null) return null;
+
+        var allowedActions = await TicketPermissions.EvaluateAllowedActionsAsync(
+            currentUser, ticket, requester, membershipReader, cancellationToken);
+        return ticket with { AllowedActions = allowedActions };
     }
 }
