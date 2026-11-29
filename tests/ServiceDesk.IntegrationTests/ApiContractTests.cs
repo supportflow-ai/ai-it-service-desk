@@ -67,9 +67,13 @@ public sealed class ApiContractTests
         await using var factory = new ContractFactory();
         using var client = factory.CreateClient();
         var document = JsonNode.Parse(await client.GetStringAsync("/swagger/v1/swagger.json"))!;
-        var sla = document["components"]!["schemas"]!["TicketDto"]!["properties"]!["sla"]!;
+        var properties = document["components"]!["schemas"]!["TicketDto"]!["properties"]!;
+        var sla = properties["sla"]!;
         Assert.True(sla["nullable"]?.GetValue<bool>() == true);
         Assert.Equal("#/components/schemas/SlaSummaryDto", sla["allOf"]![0]!["$ref"]!.GetValue<string>());
+        var allowedActions = properties["allowedActions"]!;
+        Assert.True(allowedActions["nullable"]?.GetValue<bool>() == true);
+        Assert.Equal("#/components/schemas/TicketAllowedActionsDto", allowedActions["allOf"]![0]!["$ref"]!.GetValue<string>());
     }
 
     [Fact]

@@ -33,11 +33,7 @@ internal sealed class TransferTicketUseCase(
             throw new KeyNotFoundException("Ticket not found.");
         }
 
-        var isAdmin = TicketPermissions.IsAdmin(currentUser);
-        var isTeamLead = ticket.SupportTeamId.HasValue &&
-            await membershipReader.IsLeadAsync(ticket.SupportTeamId.Value, actorId, cancellationToken);
-
-        if (!isAdmin && !isTeamLead)
+        if (!await TicketPermissions.CanManageTeamAsync(currentUser, ticket.SupportTeamId, actorId, membershipReader, cancellationToken))
         {
             throw new UnauthorizedAccessException("Chỉ Team Lead của nhóm phụ trách phiếu hoặc Admin mới có quyền điều phối chuyển đội.");
         }

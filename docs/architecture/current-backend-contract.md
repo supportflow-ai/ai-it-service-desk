@@ -177,7 +177,8 @@ Phần này ghi tình trạng tại `dev@3640c33`. Tại `dev@b3cc19a`, PR #82 b
 | `requesterDepartmentId` | Nullable; chưa có luồng snapshot hồ sơ/phòng ban hoàn chỉnh |
 | `status` | Số nguyên trong JSON; khi tạo là Submitted (1) |
 | `impact`, `urgency`, `priority` | Khi tạo là Medium, Medium, P3. Chưa có endpoint hay use case ghi các trường này (`Ticket.SetTriage` có trong Domain nhưng chưa được gọi), nên mọi phiếu hiện mang P3; bộ lọc và sắp xếp theo `priority` của hàng đợi chạy trên giá trị này |
-| `supportTeamId` | Phiếu mới vào `MANUAL_TRIAGE`. Agent trực thấy phiếu chưa gán khi đã được cấp thành viên của hàng đợi đang hoạt động. `RoutingRule` và API chuyển nhóm thuộc [phương án SupportTeam](../adr/ADR-016-support-team-routing-and-agent-scope.md#phương-án-supportteam-đã-chốt) |
+| `supportTeamId` | Nullable trên `TicketDto`; phiếu mới vào `MANUAL_TRIAGE`. Agent trực thấy phiếu chưa gán khi đã được cấp thành viên của hàng đợi đang hoạt động. `RoutingRule` và API chuyển nhóm thuộc [phương án SupportTeam](../adr/ADR-016-support-team-routing-and-agent-scope.md#phương-án-supportteam-đã-chốt) |
+| `allowedActions` | Nullable (`TicketAllowedActionsDto`) trên `TicketDto`, được tính và trả về ở `GET /api/tickets/{id}` theo ngữ cảnh người gọi hiện tại (`claim`, `resolve`, `pend`, `resume`, `assign`, `unassign`, `transfer`, `update`, `reopen`, `close`, `cancel`) dùng chung quy tắc với từng use case |
 | `sla` | Nullable, DTO `SlaSummaryDto` gồm `isApplicable`, `evaluatedAt`, `overallStatus`, `firstResponse`, `resolution` |
 | Phân trang | Mặc định page=1, pageSize=10; page ≥ 1, pageSize từ 1 đến 100; kiểm tra tràn offset ở Application |
 
