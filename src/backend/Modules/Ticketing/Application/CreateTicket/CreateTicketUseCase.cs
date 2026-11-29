@@ -21,9 +21,13 @@ public interface ICreateTicket
 /// - Khởi tạo thực thể Ticket với các ràng buộc nghiệp vụ Domain.
 /// - Áp dụng cơ chế Idempotency chống gửi trùng lặp nếu có Idempotency-Key.
 /// </summary>
-internal sealed class CreateTicketUseCase(ITicketWriter writer, ICurrentUser currentUser, IClock clock) : ICreateTicket
+internal sealed class CreateTicketUseCase(
+    ITicketWriter writer,
+    ICurrentUser currentUser,
+    IClock clock,
+    ISupportTeamMembershipReader? membershipReader = null) : ICreateTicket
 {
-    public Task<TicketDto> ExecuteAsync(CreateTicketCommand command, string? idempotencyKey = null, CancellationToken cancellationToken = default)
+    public async Task<TicketDto> ExecuteAsync(CreateTicketCommand command, string? idempotencyKey = null, CancellationToken cancellationToken = default)
     {
         var requester = TicketActor.RequireId(currentUser);
         ArgumentNullException.ThrowIfNull(command);
@@ -35,6 +39,11 @@ internal sealed class CreateTicketUseCase(ITicketWriter writer, ICurrentUser cur
 
         var fingerprint = idempotencyKey is null ? null : CreateTicketFingerprint.Create(requester, idempotencyKey, command);
 
-        return writer.CreateAsync(ticket, fingerprint, cancellationToken);
+        var created = await writer.CreateAsync(ticket, fingerprint, cancellationToken);
+        if (created.AllowedActions is not null) return created;
+
+        var allowedActions = await TicketPermissions.EvaluateAllowedActionsAsync(
+            currentUser, created, requester, membershipReader, cancellationToken);
+        return created with { AllowedActions = allowedActions };
     }
 }

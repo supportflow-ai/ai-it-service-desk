@@ -289,10 +289,66 @@ public sealed class TicketAccessScopeTests(TicketIdempotencyPostgresFixture fixt
         using var comment = await actor.PostAsJsonAsync($"/api/tickets/{ownTicket.Id}/comments", new { content = "Thông tin công khai" });
         Assert.Equal(HttpStatusCode.Created, comment.StatusCode);
         await AssertTicketStatusAsync(actor, ownTicket.Id, HttpStatusCode.OK);
+        var ownDetail = await actor.GetFromJsonAsync<TicketDto>($"/api/tickets/{ownTicket.Id}");
+        Assert.False(ownDetail!.AllowedActions!.Claim);
+        Assert.True(ownDetail.AllowedActions.Cancel);
         var timeline = await actor.GetFromJsonAsync<TimelineItemDto[]>($"/api/tickets/{ownTicket.Id}/timeline");
         Assert.False(Assert.Single(timeline!).IsInternal);
         var queue = await actor.GetFromJsonAsync<PagedTicketResult>("/api/tickets/queue");
         Assert.DoesNotContain(queue!.Items, ticket => ticket.Id == ownTicket.Id);
+    }
+
+    [Fact]
+    public async Task DetailAllowedActions_DistinguishesTeamLeadFromNonLeadTeamMember()
+    {
+        using var owner = fixture.First!.CreateClient();
+        SetToken(owner, (await RegisterAsync(owner)).Token);
+        var created = await CreateTicketAsync(owner);
+
+        using var lead = fixture.Second!.CreateClient();
+        var leadId = await SignInAgentAsync(lead);
+        using var member = fixture.Second!.CreateClient();
+        var memberId = await SignInAgentAsync(member);
+
+        var teamId = await AddTeamAsync(leadId, active: true, isLead: true);
+        await using var context = fixture.CreateContext();
+        await context.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO public.support_team_members (team_id, user_id, is_lead)
+            VALUES ({teamId}, {memberId}, false);
+            """);
+
+        var ticketEntity = await context.Tickets.SingleAsync(t => t.Id == created.Id);
+        await context.Tickets.Where(t => t.Id == created.Id)
+            .ExecuteUpdateAsync(u => u.SetProperty(t => t.SupportTeamId, teamId));
+        await context.Entry(ticketEntity).ReloadAsync();
+        ticketEntity.Claim(memberId, DateTime.UtcNow);
+        await context.SaveChangesAsync();
+
+        var leadDetail = await lead.GetFromJsonAsync<TicketDto>($"/api/tickets/{created.Id}");
+        Assert.NotNull(leadDetail);
+        Assert.Equal(teamId, leadDetail!.SupportTeamId);
+        Assert.True(leadDetail.AllowedActions!.Resolve);
+        Assert.True(leadDetail.AllowedActions.Pend);
+        Assert.True(leadDetail.AllowedActions.Assign);
+        Assert.True(leadDetail.AllowedActions.Transfer);
+
+        var memberDetail = await member.GetFromJsonAsync<TicketDto>($"/api/tickets/{created.Id}");
+        Assert.True(memberDetail!.AllowedActions!.Resolve);
+        Assert.False(memberDetail.AllowedActions.Assign);
+        Assert.False(memberDetail.AllowedActions.Transfer);
+
+        using var peer = fixture.Second!.CreateClient();
+        var peerId = await SignInAgentAsync(peer);
+        await context.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO public.support_team_members (team_id, user_id, is_lead)
+            VALUES ({teamId}, {peerId}, false);
+            """);
+
+        var peerDetail = await peer.GetFromJsonAsync<TicketDto>($"/api/tickets/{created.Id}");
+        Assert.False(peerDetail!.AllowedActions!.Resolve);
+        Assert.False(peerDetail.AllowedActions.Pend);
+        Assert.False(peerDetail.AllowedActions.Assign);
+        Assert.False(peerDetail.AllowedActions.Transfer);
     }
 
     private async Task<Guid> SignInAgentAsync(HttpClient client, bool hasRequesterRole = true)
@@ -312,7 +368,7 @@ public sealed class TicketAccessScopeTests(TicketIdempotencyPostgresFixture fixt
         return Guid.Parse(auth.User.UserId);
     }
 
-    private async Task<Guid> AddTeamAsync(Guid agentId, bool active)
+    private async Task<Guid> AddTeamAsync(Guid agentId, bool active, bool isLead = false)
     {
         var id = Guid.NewGuid();
         await using var context = fixture.CreateContext();
@@ -320,7 +376,7 @@ public sealed class TicketAccessScopeTests(TicketIdempotencyPostgresFixture fixt
             INSERT INTO public.support_teams ("Id", code, name, is_triage_queue, is_active)
             VALUES ({id}, {id.ToString("N")}, {"Nhóm kiểm thử"}, false, {active});
             INSERT INTO public.support_team_members (team_id, user_id, is_lead)
-            VALUES ({id}, {agentId}, false);
+            VALUES ({id}, {agentId}, {isLead});
             """);
         return id;
     }
