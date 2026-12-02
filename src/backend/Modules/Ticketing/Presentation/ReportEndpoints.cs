@@ -49,6 +49,25 @@ public static class ReportEndpoints
         .Produces(StatusCodes.Status401Unauthorized)
         .Produces(StatusCodes.Status403Forbidden);
 
+        // GET /api/reports/export: Xuất báo cáo CSV (có UTF-8 BOM, chống CSV Injection) dành cho Admin
+        group.MapGet("/export", async (
+            [FromQuery] string? type,
+            [FromQuery] DateTime? from,
+            [FromQuery] DateTime? to,
+            [FromQuery] Guid? teamId,
+            [FromServices] IExportReport exportReport,
+            CancellationToken ct) =>
+        {
+            var file = await exportReport.ExecuteAsync(new(type ?? "sla", from, to, teamId), ct);
+            return Results.File(file.Content, file.ContentType, file.FileName);
+        })
+        .WithName("ExportReport")
+        .RequireAuthorization(PolicyNames.RequireAdmin)
+        .Produces(StatusCodes.Status200OK)
+        .Produces(StatusCodes.Status400BadRequest)
+        .Produces(StatusCodes.Status401Unauthorized)
+        .Produces(StatusCodes.Status403Forbidden);
+
         return app;
     }
 }

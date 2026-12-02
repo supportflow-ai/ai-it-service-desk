@@ -1,6 +1,7 @@
 using System.Data;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using ServiceDesk.Modules.AIAssistance.Application.Contracts;
 using ServiceDesk.Modules.AIAssistance.Application.Ports;
 using ServiceDesk.Modules.AIAssistance.Domain;
 using ServiceDesk.SharedKernel.Application;
@@ -12,7 +13,7 @@ namespace ServiceDesk.Modules.AIAssistance.Infrastructure;
 /// trong <see cref="DecideAsync{TResult}"/> tham gia cùng giao dịch PostgreSQL.
 /// Thứ tự khóa: analysis trước, phiếu sau. Lệnh phiếu khác không khóa analysis nên không tạo vòng chờ.
 /// </summary>
-internal sealed class PostgresAiAnalysisStore(DbContext context) : IAiAnalysisStore
+internal sealed class PostgresAiAnalysisStore(DbContext context) : IAiAnalysisStore, IAiPerformanceReportReader
 {
     public async Task AddAsync(AIAnalysis analysis, CancellationToken cancellationToken = default)
     {
@@ -26,6 +27,47 @@ internal sealed class PostgresAiAnalysisStore(DbContext context) : IAiAnalysisSt
             .Where(analysis => analysis.TicketId == ticketId)
             .OrderByDescending(analysis => analysis.CreatedAt).ThenByDescending(analysis => analysis.Id)
             .FirstOrDefaultAsync(cancellationToken);
+
+    public async Task<AiPerformanceReportDto> GetPerformanceReportAsync(
+        DateTime? fromUtc,
+        DateTime? toUtc,
+        CancellationToken cancellationToken = default)
+    {
+        var query = context.Set<AIAnalysis>().AsNoTracking().Include(a => a.Suggestions).AsQueryable();
+        if (fromUtc.HasValue)
+            query = query.Where(a => a.CreatedAt >= new DateTimeOffset(DateTime.SpecifyKind(fromUtc.Value, DateTimeKind.Utc)));
+        if (toUtc.HasValue)
+            query = query.Where(a => a.CreatedAt <= new DateTimeOffset(DateTime.SpecifyKind(toUtc.Value, DateTimeKind.Utc)));
+
+        var items = await query.ToListAsync(cancellationToken);
+        var total = items.Count;
+        var succeeded = items.Count(a => a.Outcome == TriageOutcome.Success);
+        var failed = total - succeeded;
+        var accepted = items.Count(a => a.Decision == SuggestionDecision.Accepted);
+        var overridden = items.Count(a => a.Decision == SuggestionDecision.Overridden);
+        var rejected = items.Count(a => a.Decision == SuggestionDecision.Rejected);
+        var pending = items.Count(a => a.Decision == SuggestionDecision.Pending);
+        var decided = accepted + overridden + rejected;
+        var acceptanceRate = decided > 0 ? Math.Round((double)accepted / decided * 100.0, 2) : 0.0;
+
+        var byBand = items
+            .GroupBy(a =>
+            {
+                var cat = a.Suggestions.FirstOrDefault(s => s.Type == SuggestionType.Category);
+                return cat is null ? "Unknown" : ConfidencePolicy.Classify(cat.ModelScore)?.ToString() ?? "Unknown";
+            })
+            .Select(g => new AiConfidenceBandMetricDto(
+                g.Key,
+                g.Count(),
+                g.Count(a => a.Decision == SuggestionDecision.Accepted),
+                g.Count(a => a.Decision == SuggestionDecision.Overridden),
+                g.Count(a => a.Decision == SuggestionDecision.Rejected),
+                g.Count(a => a.Decision == SuggestionDecision.Pending)))
+            .OrderBy(m => m.Band, StringComparer.Ordinal)
+            .ToArray();
+
+        return new AiPerformanceReportDto(total, succeeded, failed, accepted, overridden, rejected, pending, acceptanceRate, byBand);
+    }
 
     public async Task<TResult> DecideAsync<TResult>(
         Guid ticketId,

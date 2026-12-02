@@ -32,6 +32,7 @@ builder.Services.AddIdentityAuthentication();
 // --- Cấu hình chính sách phân quyền theo vai trò (Authorization Policies) ---
 builder.Services.AddAuthorization(options =>
 {
+    options.FallbackPolicy = options.DefaultPolicy;
     options.AddPolicy(PolicyNames.RequireAdmin, p => p.RequireRole(RoleNames.Admin));
     options.AddPolicy(PolicyNames.RequireAgent, p => p.RequireRole(RoleNames.Agent, RoleNames.Admin));
     options.AddPolicy(PolicyNames.RequireRequester, p => p.RequireRole(RoleNames.Requester, RoleNames.Agent, RoleNames.Admin));
@@ -125,17 +126,21 @@ app.UseAuthorization();
 
 // Đăng ký các nhóm route API (mỗi module sở hữu endpoint của mình trong thư mục Presentation)
 app.MapAuthEndpoints();
-app.MapDiagnosticEndpoints();
+if (app.Environment.IsDevelopment())
+{
+    app.MapDiagnosticEndpoints();
+}
 app.MapTicketEndpoints();
 app.MapSupportTeamEndpoints();
 app.MapReportEndpoints();
 app.MapKnowledgeEndpoints();
 app.MapDepartmentEndpoints();
 app.MapAiTriageEndpoints();
+app.MapAiReportEndpoints();
 
-// Endpoints kiểm tra sức khỏe
-app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });
-app.MapHealthChecks("/health/ready");
+// Endpoints kiểm tra sức khỏe (công khai có chủ đích cho load balancer / healthcheck)
+app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false }).AllowAnonymous();
+app.MapHealthChecks("/health/ready").AllowAnonymous();
 
 app.MapHealthChecks("/health", new HealthCheckOptions
 {
@@ -147,7 +152,7 @@ app.MapHealthChecks("/health", new HealthCheckOptions
             status = report.Status.ToString()
         });
     }
-});
+}).AllowAnonymous();
 
 // Endpoint trả về thông tin cơ bản của API
 app.MapGet("/api", () => Results.Ok(new
@@ -157,7 +162,8 @@ app.MapGet("/api", () => Results.Ok(new
     status = "running"
 }))
 .WithTags("System")
-.WithName("GetApiInfo");
+.WithName("GetApiInfo")
+.AllowAnonymous();
 
 app.Run();
 

@@ -157,4 +157,20 @@ public async Task<AttachmentUploadGrant> ReserveConfirmationAsync(Guid uploadId,
             .SingleOrDefaultAsync(a => a.TicketId == ticketId && a.StorageKey == storageKey, cancellationToken);
         return value is null ? null : ToDto(value);
     }
+
+    public async Task<string?> DeleteAsync(Guid ticketId, Guid attachmentId, CancellationToken cancellationToken = default)
+    {
+        await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+        await TicketRowLock.RequireOpenAsync(context, ticketId, "Không thể xóa tệp đính kèm của vé đã kết thúc.", cancellationToken, serializeWrites: true);
+        var attachment = await context.Set<TicketAttachment>()
+            .SingleOrDefaultAsync(a => a.Id == attachmentId && a.TicketId == ticketId, cancellationToken);
+        if (attachment is null)
+            return null;
+
+        var storageKey = attachment.StorageKey;
+        context.Set<TicketAttachment>().Remove(attachment);
+        await context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return storageKey;
+    }
 }

@@ -49,8 +49,10 @@ internal sealed class PostgresKnowledgeQueries(DbContext context) : IKnowledgeQu
 
         if (!string.IsNullOrWhiteSpace(query))
         {
-            var pattern = $"%{query.Trim()}%";
-            queryable = queryable.Where(a => EF.Functions.ILike(a.Title, pattern) || EF.Functions.ILike(a.Content, pattern));
+            var pattern = $"%{EscapeLike(query.Trim())}%";
+            queryable = queryable.Where(a =>
+                EF.Functions.ILike(a.Title, pattern, "\\") ||
+                EF.Functions.ILike(a.Content, pattern, "\\"));
         }
 
         var totalCount = await queryable.CountAsync(cancellationToken);
@@ -100,8 +102,10 @@ internal sealed class PostgresKnowledgeQueries(DbContext context) : IKnowledgeQu
 
         if (!string.IsNullOrWhiteSpace(query))
         {
-            var pattern = $"%{query.Trim()}%";
-            queryable = queryable.Where(a => EF.Functions.ILike(a.Title, pattern) || EF.Functions.ILike(a.Content, pattern));
+            var pattern = $"%{EscapeLike(query.Trim())}%";
+            queryable = queryable.Where(a =>
+                EF.Functions.ILike(a.Title, pattern, "\\") ||
+                EF.Functions.ILike(a.Content, pattern, "\\"));
         }
 
         var totalCount = await queryable.CountAsync(cancellationToken);
@@ -160,6 +164,11 @@ internal sealed class PostgresKnowledgeQueries(DbContext context) : IKnowledgeQu
             .Select(g => new TagSummaryDto(g.Key, g.Count()))
             .ToListAsync(cancellationToken);
     }
+
+    private static string EscapeLike(string input) =>
+        input.Replace("\\", "\\\\", StringComparison.Ordinal)
+             .Replace("%", "\\%", StringComparison.Ordinal)
+             .Replace("_", "\\_", StringComparison.Ordinal);
 
     private static IQueryable<ArticleDto> ProjectToDto(IQueryable<Article> query) =>
         query.Select(a => new ArticleDto(

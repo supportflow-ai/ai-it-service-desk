@@ -277,6 +277,52 @@ public static class AuthEndpoints
         .Produces(StatusCodes.Status401Unauthorized)
         .Produces(StatusCodes.Status403Forbidden);
 
+        // PUT /api/users/{id}/status: Quản trị viên vô hiệu hóa hoặc kích hoạt lại tài khoản
+        app.MapPut("/api/users/{id:guid}/status", async (
+            Guid id,
+            [FromBody] Application.UpdateUserStatus.UpdateUserStatusRequest request,
+            [FromServices] Application.UpdateUserStatus.IUpdateUserStatus updateStatus,
+            CancellationToken ct) =>
+        {
+            var result = await updateStatus.ExecuteAsync(id, request, ct);
+            if (!result.Succeeded)
+            {
+                return Results.BadRequest(new { errors = result.Errors });
+            }
+
+            var message = request.IsActive ? "Kích hoạt tài khoản thành công." : "Vô hiệu hóa tài khoản thành công.";
+            return Results.Ok(new { message });
+        })
+        .AddEndpointFilter<ApiErrorFilter>()
+        .WithName("UpdateUserStatus")
+        .RequireAuthorization(PolicyNames.RequireAdmin)
+        .Produces(StatusCodes.Status200OK)
+        .Produces(StatusCodes.Status400BadRequest)
+        .Produces(StatusCodes.Status401Unauthorized)
+        .Produces(StatusCodes.Status403Forbidden);
+
+        // POST /api/users/{id}/unlock: Quản trị viên mở khóa tài khoản bị khóa tạm do sai mật khẩu
+        app.MapPost("/api/users/{id:guid}/unlock", async (
+            Guid id,
+            [FromServices] Application.UnlockUser.IUnlockUser unlockUser,
+            CancellationToken ct) =>
+        {
+            var result = await unlockUser.ExecuteAsync(id, ct);
+            if (!result.Succeeded)
+            {
+                return Results.BadRequest(new { errors = result.Errors });
+            }
+
+            return Results.Ok(new { message = "Mở khóa tài khoản thành công." });
+        })
+        .AddEndpointFilter<ApiErrorFilter>()
+        .WithName("UnlockUser")
+        .RequireAuthorization(PolicyNames.RequireAdmin)
+        .Produces(StatusCodes.Status200OK)
+        .Produces(StatusCodes.Status400BadRequest)
+        .Produces(StatusCodes.Status401Unauthorized)
+        .Produces(StatusCodes.Status403Forbidden);
+
         return app;
     }
 }
