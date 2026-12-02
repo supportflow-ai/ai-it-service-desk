@@ -33,29 +33,41 @@ internal sealed class PostgresAiAnalysisStore(DbContext context) : IAiAnalysisSt
         DateTime? toUtc,
         CancellationToken cancellationToken = default)
     {
-        var query = context.Set<AIAnalysis>().AsNoTracking().Include(a => a.Suggestions).AsQueryable();
-        if (fromUtc.HasValue)
-            query = query.Where(a => a.CreatedAt >= new DateTimeOffset(DateTime.SpecifyKind(fromUtc.Value, DateTimeKind.Utc)));
+        var query = context.Set<AIAnalysis>().AsNoTracking().AsQueryable();
+        var effectiveFrom = fromUtc.HasValue
+            ? new DateTimeOffset(DateTime.SpecifyKind(fromUtc.Value, DateTimeKind.Utc))
+            : toUtc.HasValue
+                ? (DateTimeOffset?)null
+                : DateTimeOffset.UtcNow.AddDays(-90);
+        if (effectiveFrom.HasValue)
+            query = query.Where(a => a.CreatedAt >= effectiveFrom.Value);
         if (toUtc.HasValue)
             query = query.Where(a => a.CreatedAt <= new DateTimeOffset(DateTime.SpecifyKind(toUtc.Value, DateTimeKind.Utc)));
 
-        var items = await query.ToListAsync(cancellationToken);
-        var total = items.Count;
-        var succeeded = items.Count(a => a.Outcome == TriageOutcome.Success);
+        var rows = await query
+            .Select(a => new
+            {
+                a.Outcome,
+                a.Decision,
+                CategoryScore = a.Suggestions
+                    .Where(s => s.Type == SuggestionType.Category)
+                    .Select(s => s.ModelScore)
+                    .FirstOrDefault()
+            })
+            .ToListAsync(cancellationToken);
+
+        var total = rows.Count;
+        var succeeded = rows.Count(a => a.Outcome == TriageOutcome.Success);
         var failed = total - succeeded;
-        var accepted = items.Count(a => a.Decision == SuggestionDecision.Accepted);
-        var overridden = items.Count(a => a.Decision == SuggestionDecision.Overridden);
-        var rejected = items.Count(a => a.Decision == SuggestionDecision.Rejected);
-        var pending = items.Count(a => a.Decision == SuggestionDecision.Pending);
+        var accepted = rows.Count(a => a.Decision == SuggestionDecision.Accepted);
+        var overridden = rows.Count(a => a.Decision == SuggestionDecision.Overridden);
+        var rejected = rows.Count(a => a.Decision == SuggestionDecision.Rejected);
+        var pending = rows.Count(a => a.Decision == SuggestionDecision.Pending);
         var decided = accepted + overridden + rejected;
         var acceptanceRate = decided > 0 ? Math.Round((double)accepted / decided * 100.0, 2) : 0.0;
 
-        var byBand = items
-            .GroupBy(a =>
-            {
-                var cat = a.Suggestions.FirstOrDefault(s => s.Type == SuggestionType.Category);
-                return cat is null ? "Unknown" : ConfidencePolicy.Classify(cat.ModelScore)?.ToString() ?? "Unknown";
-            })
+        var byBand = rows
+            .GroupBy(a => ConfidencePolicy.Classify(a.CategoryScore)?.ToString() ?? "Unknown")
             .Select(g => new AiConfidenceBandMetricDto(
                 g.Key,
                 g.Count(),

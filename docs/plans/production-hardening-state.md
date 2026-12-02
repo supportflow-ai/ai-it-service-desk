@@ -4,6 +4,12 @@ Tệp trạng thái duy nhất của [kế hoạch củng cố production](produ
 
 Trạng thái hợp lệ: Pending, In Progress, Implemented, Verified, Blocked, Not Applicable. `Implemented` không đồng nghĩa `Verified`.
 
+## Cập nhật sau khảo sát & bổ sung API production — 02/12/2026
+
+- Đối chiếu `dev@2565591`: đã bổ sung 9 API production (`classify-draft`, `users/{id}/status`, `users/{id}/unlock`, `attachments/{attachmentId}` DELETE, `sla-policies`, `rag-suggestions`, `reports/ai-performance`, `tickets/{id}/similar`, `reports/export`), tách `AiReportEndpoints.cs`, bật `FallbackPolicy`, giới hạn `/api/diag/*` cho Development, thêm `IRegistrationPolicy` (`Auth:Registration`), và escape wildcard `ILike` trong `PostgresKnowledgeQueries`.
+- Kết quả CI Run [46867845935](https://github.com/supportflow-ai/ai-it-service-desk/actions/runs/46867845935): toàn bộ Domain, Application, ArchitectureTests và **131/132** test trong `ServiceDesk.IntegrationTests` đạt; fail duy nhất `ApiContractTests.PublishedApiMatchesBaseline` do chưa chạy `EXPORT_API_BASELINE=1` để cập nhật `contracts/backend/openapi-baseline.json`.
+- Lộ trình cải thiện sau Go-Live đợt 1 được ghi nhận tại [đề xuất cải thiện Post-MVP](post-mvp-improvements-proposal.md) (`DEC-10`, `DEC-11`, `DEC-12`). Các gate còn mở trước Go-Live: cập nhật `openapi-baseline.json`, cấu hình R2 CORS cho domain production thật, kiểm kê secrets `G6-01` và smoke test liên kho `G7`.
+
 ## Tiếp tục ưu tiên production — 29/11/2026
 
 - Người dùng giao dọn tệp không cần và thực hiện các gate theo ưu tiên đã đối chiếu: R2, scanner, retention, AI/caller, G6, release liên kho. Tiếp tục trên `Refactor-2@f684b1a`; giữ `.serena/`, bằng chứng cache, venv, migration và dữ liệu. Chỉ dọn thư mục sinh lại được trong `src`, `tests`, `scripts`, không xóa tệp lịch sử theo suy đoán.

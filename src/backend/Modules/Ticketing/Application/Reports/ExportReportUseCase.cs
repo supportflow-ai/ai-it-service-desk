@@ -37,14 +37,14 @@ internal sealed class ExportReportUseCase(
             {
                 var report = await getSlaReport.ExecuteAsync(new(query.From, query.To, query.TeamId), cancellationToken);
                 sb.AppendLine("Metric,Value");
-                sb.AppendLine($"TotalTickets,{report.TotalTickets}");
-                sb.AppendLine($"ResolvedTickets,{report.ResolvedTickets}");
-                sb.AppendLine($"FirstResponseBreachedCount,{report.FirstResponseBreachedCount}");
-                sb.AppendLine($"FirstResponseComplianceRate,{report.FirstResponseComplianceRate}");
-                sb.AppendLine($"ResolutionBreachedCount,{report.ResolutionBreachedCount}");
-                sb.AppendLine($"ResolutionComplianceRate,{report.ResolutionComplianceRate}");
-                sb.AppendLine($"AverageMttaMinutes,{report.AverageMttaMinutes}");
-                sb.AppendLine($"AverageMttrMinutes,{report.AverageMttrMinutes}");
+                sb.AppendLine(FormattableString.Invariant($"TotalTickets,{report.TotalTickets}"));
+                sb.AppendLine(FormattableString.Invariant($"ResolvedTickets,{report.ResolvedTickets}"));
+                sb.AppendLine(FormattableString.Invariant($"FirstResponseBreachedCount,{report.FirstResponseBreachedCount}"));
+                sb.AppendLine(FormattableString.Invariant($"FirstResponseComplianceRate,{report.FirstResponseComplianceRate}"));
+                sb.AppendLine(FormattableString.Invariant($"ResolutionBreachedCount,{report.ResolutionBreachedCount}"));
+                sb.AppendLine(FormattableString.Invariant($"ResolutionComplianceRate,{report.ResolutionComplianceRate}"));
+                sb.AppendLine(FormattableString.Invariant($"AverageMttaMinutes,{report.AverageMttaMinutes}"));
+                sb.AppendLine(FormattableString.Invariant($"AverageMttrMinutes,{report.AverageMttrMinutes}"));
                 return BuildCsv($"sla-report-{stamp}.csv", sb.ToString());
             }
             case "distribution":
@@ -74,7 +74,7 @@ internal sealed class ExportReportUseCase(
     private static string EscapeCsv(string value)
     {
         if (string.IsNullOrEmpty(value)) return string.Empty;
-        var safe = value[0] is '=' or '+' or '-' or '@' ? "'" + value : value;
+        var safe = value[0] is '=' or '+' or '-' or '@' or '\t' or '\r' ? "'" + value : value;
         return safe.Contains(',') || safe.Contains('"') || safe.Contains('\n') || safe.Contains('\r')
             ? $"\"{safe.Replace("\"", "\"\"")}\""
             : safe;

@@ -269,10 +269,6 @@ internal sealed class IdentityAccountGateway(UserManager<IdentityUser> users, Db
         DateTime revokeSessionsAt,
         CancellationToken cancellationToken)
     {
-        var user = await users.FindByIdAsync(userId);
-        if (user is null)
-            return IdentityOperationResult.Failed("User not found.");
-
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         if (!isActive)
         {
@@ -281,7 +277,10 @@ internal sealed class IdentityAccountGateway(UserManager<IdentityUser> users, Db
                 cancellationToken);
         }
 
-        await UserSessionLock.LockAsync(context, user.Id, cancellationToken);
+        await UserSessionLock.LockAsync(context, userId, cancellationToken);
+        var user = await users.FindByIdAsync(userId);
+        if (user is null)
+            return IdentityOperationResult.Failed("User not found.");
 
         if (!isActive)
         {
@@ -313,12 +312,11 @@ internal sealed class IdentityAccountGateway(UserManager<IdentityUser> users, Db
 
     public async Task<IdentityOperationResult> UnlockUserAsync(string userId, CancellationToken cancellationToken)
     {
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        await UserSessionLock.LockAsync(context, userId, cancellationToken);
         var user = await users.FindByIdAsync(userId);
         if (user is null)
             return IdentityOperationResult.Failed("User not found.");
-
-        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
-        await UserSessionLock.LockAsync(context, user.Id, cancellationToken);
 
         if (user.LockoutEnd == DateTimeOffset.MaxValue)
             return IdentityOperationResult.Failed("Tài khoản đã bị vô hiệu hóa chủ động; hãy kích hoạt lại qua chức năng đổi trạng thái.");

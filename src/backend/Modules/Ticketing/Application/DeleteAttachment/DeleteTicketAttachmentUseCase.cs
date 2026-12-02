@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using ServiceDesk.Modules.Ticketing.Application.Authorization;
 using ServiceDesk.Modules.Ticketing.Application.Ports;
 using ServiceDesk.SharedKernel.Application;
@@ -17,7 +18,8 @@ internal sealed class DeleteTicketAttachmentUseCase(
     ITicketQueries ticketQueries,
     ITicketAttachmentStore attachmentStore,
     IObjectStorageService objectStorage,
-    ICurrentUser currentUser) : IDeleteTicketAttachment
+    ICurrentUser currentUser,
+    ILogger<DeleteTicketAttachmentUseCase>? logger = null) : IDeleteTicketAttachment
 {
     public async Task ExecuteAsync(DeleteTicketAttachmentCommand command, CancellationToken cancellationToken = default)
     {
@@ -48,9 +50,13 @@ internal sealed class DeleteTicketAttachmentUseCase(
         {
             await objectStorage.DeleteAsync(objectStorage.DefaultBucket, storageKey, cancellationToken);
         }
-        catch
+        catch (Exception ex)
         {
             // DB đã xóa sạch; nếu storage lỗi tạm thời, AttachmentReconciliationWorker sẽ dọn object mồ côi.
+            logger?.LogWarning(
+                ex,
+                "Không thể xóa tệp đính kèm {StorageKey} trên object storage sau khi đã xóa khỏi DB; AttachmentReconciliationWorker sẽ dọn sau.",
+                storageKey);
         }
     }
 }

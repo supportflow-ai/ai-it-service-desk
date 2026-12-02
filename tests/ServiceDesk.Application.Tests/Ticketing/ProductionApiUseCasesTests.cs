@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using FluentAssertions;
 using Moq;
@@ -47,6 +48,31 @@ public class ProductionApiUseCasesTests
         file.Content.Take(3).Should().Equal(Encoding.UTF8.GetPreamble());
         var csv = Encoding.UTF8.GetString(file.Content, 3, file.Content.Length - 3);
         csv.Should().Contain("'=CMD()");
+    }
+
+    [Fact]
+    public async Task ExportReport_SlaCsv_UsesInvariantDecimalSeparatorUnderCommaCulture()
+    {
+        var admin = Mock.Of<ICurrentUser>(u => u.UserId == Guid.NewGuid().ToString() && u.IsInRole(RoleNames.Admin));
+        var clock = Mock.Of<IClock>(c => c.UtcNow == new DateTimeOffset(2026, 12, 2, 10, 0, 0, TimeSpan.Zero));
+        var slaReport = new Mock<IGetSlaPerformanceReport>();
+        slaReport.Setup(r => r.ExecuteAsync(It.IsAny<GetReportQuery>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new SlaPerformanceReportDto(10, 8, 1, 95.5, 2, 80.25, 12.5, 45.75));
+
+        var previous = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo("vi-VN");
+            var sut = new ExportReportUseCase(slaReport.Object, Mock.Of<IGetTicketDistributionReport>(), admin, clock);
+            var file = await sut.ExecuteAsync(new("sla", null, null, null));
+            var csv = Encoding.UTF8.GetString(file.Content, 3, file.Content.Length - 3);
+            csv.Should().Contain("FirstResponseComplianceRate,95.5");
+            csv.Should().Contain("AverageMttrMinutes,45.75");
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
     }
 
     [Fact]
