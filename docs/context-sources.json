@@ -82,6 +82,11 @@
       "notice": "Đề xuất",
       "replacement": "docs/architecture/pending-business-decisions.md"
     },
+    "docs/plans/post-mvp-improvements-proposal.md": {
+      "kind": "proposal",
+      "notice": "Đề xuất",
+      "replacement": "docs/architecture/pending-business-decisions.md"
+    },
     "docs/adr/ADR-009-jenkins-ci-cd.md": {
       "kind": "historical",
       "notice": "Superseded by",

@@ -22,7 +22,9 @@ using ServiceDesk.Modules.Identity.Application.RefreshAuth;
 using ServiceDesk.Modules.Identity.Application.RegisterUser;
 using ServiceDesk.Modules.Identity.Application.ResetPassword;
 using ServiceDesk.Modules.Identity.Application.RevokeToken;
+using ServiceDesk.Modules.Identity.Application.UnlockUser;
 using ServiceDesk.Modules.Identity.Application.UpdateCurrentUserProfile;
+using ServiceDesk.Modules.Identity.Application.UpdateUserStatus;
 using ServiceDesk.Modules.Identity.Infrastructure;
 using ServiceDesk.Modules.Identity.Infrastructure.Options;
 using ServiceDesk.SharedKernel.Application.Abstractions;
@@ -114,6 +116,8 @@ public static class IdentityModule
         services.AddScoped<PasswordResetCodeIssuer>();
         services.AddScoped<IResetPassword, ResetPasswordUseCase>();
         services.AddScoped<IAssignUserRoles, AssignUserRolesUseCase>();
+        services.AddScoped<IUpdateUserStatus, UpdateUserStatusUseCase>();
+        services.AddScoped<IUnlockUser, UnlockUserUseCase>();
         services.AddScoped<IUpdateCurrentUserProfile, UpdateCurrentUserProfileUseCase>();
         services.AddScoped<ICreateDepartment, CreateDepartmentUseCase>();
         services.AddScoped<IUpdateDepartment, UpdateDepartmentUseCase>();
@@ -152,6 +156,8 @@ public static class IdentityModule
 
         services.AddOptions<JwtOptions>().Bind(configuration.GetSection(JwtOptions.SectionName)).ValidateOnStart();
         services.AddSingleton<IValidateOptions<JwtOptions>, JwtOptionsValidator>();
+        services.AddOptions<RegistrationOptions>().Bind(configuration.GetSection(RegistrationOptions.SectionName));
+        services.AddSingleton<IRegistrationPolicy, ConfiguredRegistrationPolicy>();
         return services;
     }
 

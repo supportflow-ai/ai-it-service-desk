@@ -71,6 +71,8 @@ public static class TicketingModule
         services.AddScoped<IGetAttachmentDownloadUrl, GetAttachmentDownloadUrlUseCase>();
         services.AddScoped<IConfirmAttachmentUpload, ConfirmAttachmentUploadUseCase>();
         services.AddScoped<IGetTicketAttachments, GetTicketAttachmentsUseCase>();
+        services.AddScoped<Application.DeleteAttachment.IDeleteTicketAttachment, Application.DeleteAttachment.DeleteTicketAttachmentUseCase>();
+        services.AddScoped<Application.GetSlaPolicies.IGetSlaPolicies, Application.GetSlaPolicies.GetSlaPoliciesUseCase>();
         services.AddScoped<IGetSupportTeams, GetSupportTeamsUseCase>();
         services.AddScoped<IGetSupportTeamDetail, GetSupportTeamDetailUseCase>();
         services.AddScoped<IAddTeamMember, AddTeamMemberUseCase>();
@@ -83,6 +85,8 @@ public static class TicketingModule
         services.AddScoped<IGetTicketCategories, GetTicketCategoriesUseCase>();
         services.AddScoped<IGetSlaPerformanceReport, GetSlaPerformanceReportUseCase>();
         services.AddScoped<IGetTicketDistributionReport, GetTicketDistributionReportUseCase>();
+        services.AddScoped<Application.Reports.IExportReport, Application.Reports.ExportReportUseCase>();
+        services.AddScoped<Application.SimilarTickets.IGetSimilarTickets, Application.SimilarTickets.GetSimilarTicketsUseCase>();
         return services;
     }
 

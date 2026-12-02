@@ -77,9 +77,44 @@ public static class AiTriageEndpoints
         .Produces(StatusCodes.Status409Conflict)
         .Produces(StatusCodes.Status503ServiceUnavailable);
 
+        // POST /api/ai/classify-draft: Gợi ý phân loại danh mục nháp cho Requester khi đang tạo phiếu (stateless)
+        app.MapPost("/api/ai/classify-draft", async (
+            [FromBody] ClassifyDraftRequest request,
+            [FromServices] IClassifyDraft classifyDraft,
+            CancellationToken ct) =>
+        {
+            var result = await classifyDraft.ExecuteAsync(new(request.Title, request.Description), ct);
+            return Results.Ok(result);
+        })
+        .WithTags("AI Triage")
+        .AddEndpointFilter<ApiErrorFilter>()
+        .WithName("ClassifyDraftTicket")
+        .RequireAuthorization("RequireRequester")
+        .Produces<RequesterTriageView>(StatusCodes.Status200OK)
+        .Produces(StatusCodes.Status400BadRequest)
+        .Produces(StatusCodes.Status401Unauthorized);
+
+        // GET /api/tickets/{id}/rag-suggestions: Gợi ý hướng xử lý kèm trích dẫn từ Kho tri thức (RAG)
+        group.MapGet("/{id:guid}/rag-suggestions", async (
+            Guid id,
+            [FromServices] Application.Rag.IGetTicketRagSuggestions getRag,
+            CancellationToken ct) =>
+        {
+            var result = await getRag.ExecuteAsync(id, ct);
+            return Results.Ok(result);
+        })
+        .WithName("GetTicketRagSuggestions")
+        .RequireAuthorization("RequireAgent")
+        .Produces<RagSuggestionView>(StatusCodes.Status200OK)
+        .Produces(StatusCodes.Status401Unauthorized)
+        .Produces(StatusCodes.Status403Forbidden)
+        .Produces(StatusCodes.Status404NotFound);
+
         return app;
     }
 }
+
+public record ClassifyDraftRequest(string Title, string Description);
 
 public record TriageDecisionRequest(
     TriageDecisionType Decision,

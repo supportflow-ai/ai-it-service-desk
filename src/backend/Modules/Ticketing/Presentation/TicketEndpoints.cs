@@ -40,6 +40,22 @@ public static partial class TicketEndpoints
         .Produces<IReadOnlyList<TicketCategoryMetadataDto>>(StatusCodes.Status200OK)
         .Produces(StatusCodes.Status401Unauthorized);
 
+        // GET /api/sla-policies: Lấy bảng ngưỡng SLA (FirstResponse, Resolution) theo mức ưu tiên P1-P4
+        app.MapGet("/api/sla-policies", async (
+            [FromServices] Application.GetSlaPolicies.IGetSlaPolicies getSlaPolicies,
+            CancellationToken ct) =>
+        {
+            var policies = await getSlaPolicies.ExecuteAsync(ct);
+            return Results.Ok(policies);
+        })
+        .AddEndpointFilter<ApiErrorFilter>()
+        .WithTags("SLA")
+        .WithName("GetSlaPolicies")
+        .RequireAuthorization("RequireAgent")
+        .Produces<IReadOnlyList<Application.GetSlaPolicies.SlaPolicyDto>>(StatusCodes.Status200OK)
+        .Produces(StatusCodes.Status401Unauthorized)
+        .Produces(StatusCodes.Status403Forbidden);
+
         return app;
     }
 }

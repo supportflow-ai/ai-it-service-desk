@@ -1,6 +1,13 @@
+using ServiceDesk.Modules.AIAssistance.Application.Contracts;
 using ServiceDesk.Modules.AIAssistance.Domain;
 
 namespace ServiceDesk.Modules.AIAssistance.Application.Ports;
+
+/// <summary>Cổng đọc thống kê hiệu quả phân loại AI phục vụ báo cáo (tách riêng theo ISP).</summary>
+public interface IAiPerformanceReportReader
+{
+    Task<AiPerformanceReportDto> GetPerformanceReportAsync(DateTime? fromUtc, DateTime? toUtc, CancellationToken cancellationToken = default);
+}
 
 /// <summary>Kho lưu bền kết quả phân tích AI và quyết định HITL. Phân tích lại không ghi đè lịch sử.</summary>
 public interface IAiAnalysisStore

@@ -113,5 +113,22 @@ public static partial class TicketEndpoints
         .Produces(StatusCodes.Status401Unauthorized)
         .Produces(StatusCodes.Status404NotFound)
         .Produces(StatusCodes.Status409Conflict);
+
+        // GET /api/tickets/{id}/similar: Gợi ý các phiếu tương tự trong cùng phạm vi quyền đọc
+        group.MapGet("/{id:guid}/similar", async (
+            Guid id,
+            [FromQuery] int? limit,
+            [FromServices] Application.SimilarTickets.IGetSimilarTickets getSimilarTickets,
+            CancellationToken ct) =>
+        {
+            var items = await getSimilarTickets.ExecuteAsync(new(id, limit ?? 5), ct);
+            return Results.Ok(items);
+        })
+        .WithName("GetSimilarTickets")
+        .RequireAuthorization(PolicyNames.RequireAgent)
+        .Produces<IReadOnlyList<TicketDto>>(StatusCodes.Status200OK)
+        .Produces(StatusCodes.Status401Unauthorized)
+        .Produces(StatusCodes.Status403Forbidden)
+        .Produces(StatusCodes.Status404NotFound);
     }
 }

@@ -45,4 +45,13 @@ public interface IUserAccountGateway
 
     /// <summary>Cập nhật thông tin hồ sơ của người dùng (họ tên hiển thị, số điện thoại).</summary>
     Task<UserInfo?> UpdateProfileAsync(string userId, string? fullName, string? phoneNumber, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Vô hiệu hóa hoặc kích hoạt lại tài khoản. Khi vô hiệu hóa, từ chối nếu là quản trị viên hoạt động cuối cùng,
+    /// đồng thời đổi security stamp và thu hồi toàn bộ refresh token trong cùng giao dịch.
+    /// </summary>
+    Task<IdentityOperationResult> SetUserStatusAsync(string userId, bool isActive, DateTime revokeSessionsAt, CancellationToken cancellationToken);
+
+    /// <summary>Mở khóa tài khoản đang bị khóa tạm do nhập sai mật khẩu (không tự kích hoạt tài khoản đã bị vô hiệu hóa chủ động).</summary>
+    Task<IdentityOperationResult> UnlockUserAsync(string userId, CancellationToken cancellationToken);
 }

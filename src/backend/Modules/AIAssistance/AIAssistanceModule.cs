@@ -24,6 +24,9 @@ public static class AIAssistanceModule
         services.AddScoped<IRequestAiTriage, RequestAiTriageUseCase>();
         services.AddScoped<IGetTicketTriage, GetTicketTriageUseCase>();
         services.AddScoped<IDecideAiTriage, DecideAiTriageUseCase>();
+        services.AddScoped<IClassifyDraft, ClassifyDraftUseCase>();
+        services.AddScoped<Application.Rag.IGetTicketRagSuggestions, Application.Rag.GetTicketRagSuggestionsUseCase>();
+        services.AddScoped<Application.Reports.IGetAiPerformanceReport, Application.Reports.GetAiPerformanceReportUseCase>();
         return services;
     }
 
@@ -41,7 +44,9 @@ public static class AIAssistanceModule
         services.AddScoped<ITicketClassificationService>(sp => sp.GetRequiredService<IOptions<AiOptions>>().Value.Enabled
             ? sp.GetRequiredService<HttpTicketClassificationService>() : sp.GetRequiredService<NoOpTicketClassificationService>());
         services.AddSingleton<IEmbeddingService, NoOpEmbeddingService>();
-        services.AddScoped<IAiAnalysisStore, PostgresAiAnalysisStore>();
+        services.AddScoped<PostgresAiAnalysisStore>();
+        services.AddScoped<IAiAnalysisStore>(sp => sp.GetRequiredService<PostgresAiAnalysisStore>());
+        services.AddScoped<IAiPerformanceReportReader>(sp => sp.GetRequiredService<PostgresAiAnalysisStore>());
         return services;
     }
 }

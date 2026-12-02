@@ -85,5 +85,23 @@ public static partial class TicketEndpoints
         .Produces<IReadOnlyList<TicketAttachmentDto>>(StatusCodes.Status200OK)
         .Produces(StatusCodes.Status401Unauthorized)
         .Produces(StatusCodes.Status404NotFound);
+
+        // DELETE /api/tickets/{id}/attachments/{attachmentId}: Gỡ tệp đính kèm (người tải lên hoặc Admin, khi phiếu còn mở)
+        group.MapDelete("/{id:guid}/attachments/{attachmentId:guid}", async (
+            Guid id,
+            Guid attachmentId,
+            [FromServices] Application.DeleteAttachment.IDeleteTicketAttachment deleteAttachment,
+            CancellationToken ct) =>
+        {
+            await deleteAttachment.ExecuteAsync(new(id, attachmentId), ct);
+            return Results.NoContent();
+        })
+        .WithName("DeleteTicketAttachment")
+        .RequireAuthorization(PolicyNames.RequireRequester)
+        .Produces(StatusCodes.Status204NoContent)
+        .Produces(StatusCodes.Status400BadRequest)
+        .Produces(StatusCodes.Status401Unauthorized)
+        .Produces(StatusCodes.Status403Forbidden)
+        .Produces(StatusCodes.Status404NotFound);
     }
 }

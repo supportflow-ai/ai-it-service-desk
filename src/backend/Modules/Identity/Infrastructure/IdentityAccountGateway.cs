@@ -263,6 +263,71 @@ internal sealed class IdentityAccountGateway(UserManager<IdentityUser> users, Db
         return result;
     }
 
+    public async Task<IdentityOperationResult> SetUserStatusAsync(
+        string userId,
+        bool isActive,
+        DateTime revokeSessionsAt,
+        CancellationToken cancellationToken)
+    {
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        if (!isActive)
+        {
+            await context.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT 1 FROM public.\"AspNetRoles\" WHERE \"NormalizedName\" = {RoleNames.Admin.ToUpperInvariant()} FOR UPDATE",
+                cancellationToken);
+        }
+
+        await UserSessionLock.LockAsync(context, userId, cancellationToken);
+        var user = await users.FindByIdAsync(userId);
+        if (user is null)
+            return IdentityOperationResult.Failed("User not found.");
+
+        if (!isActive)
+        {
+            var currentRoles = await users.GetRolesAsync(user);
+            if (currentRoles.Contains(RoleNames.Admin, StringComparer.OrdinalIgnoreCase))
+            {
+                var admins = await users.GetUsersInRoleAsync(RoleNames.Admin);
+                var activeAdminCount = admins.Count(a => a.LockoutEnd != DateTimeOffset.MaxValue);
+                if (activeAdminCount <= 1 && user.LockoutEnd != DateTimeOffset.MaxValue)
+                    return IdentityOperationResult.Failed("Không thể vô hiệu hóa quản trị viên hoạt động cuối cùng.");
+            }
+
+            user.LockoutEnabled = true;
+            user.LockoutEnd = DateTimeOffset.MaxValue;
+            EnsureSecurityWrite(await users.UpdateAsync(user));
+            EnsureSecurityWrite(await users.UpdateSecurityStampAsync(user));
+            await RevokeSessionsAsync(user.Id, revokeSessionsAt, cancellationToken);
+        }
+        else
+        {
+            user.LockoutEnd = null;
+            user.AccessFailedCount = 0;
+            EnsureSecurityWrite(await users.UpdateAsync(user));
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+        return IdentityOperationResult.Success();
+    }
+
+    public async Task<IdentityOperationResult> UnlockUserAsync(string userId, CancellationToken cancellationToken)
+    {
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        await UserSessionLock.LockAsync(context, userId, cancellationToken);
+        var user = await users.FindByIdAsync(userId);
+        if (user is null)
+            return IdentityOperationResult.Failed("User not found.");
+
+        if (user.LockoutEnd == DateTimeOffset.MaxValue)
+            return IdentityOperationResult.Failed("Tài khoản đã bị vô hiệu hóa chủ động; hãy kích hoạt lại qua chức năng đổi trạng thái.");
+
+        user.LockoutEnd = null;
+        user.AccessFailedCount = 0;
+        EnsureSecurityWrite(await users.UpdateAsync(user));
+        await transaction.CommitAsync(cancellationToken);
+        return IdentityOperationResult.Success();
+    }
+
     /// <summary>Thu hồi mọi refresh token còn hiệu lực của người dùng trong giao dịch hiện tại.</summary>
     private Task<int> RevokeSessionsAsync(string userId, DateTime revokedAt, CancellationToken cancellationToken) =>
         context.Set<RefreshToken>()

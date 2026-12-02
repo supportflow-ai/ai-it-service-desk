@@ -41,17 +41,7 @@ internal sealed class PostgresKnowledgeQueries(DbContext context) : IKnowledgeQu
         var queryable = _context.Set<Article>().AsNoTracking()
             .Where(a => a.Status == ArticleStatus.Published);
 
-        if (!string.IsNullOrWhiteSpace(tag))
-        {
-            var normalizedTag = tag.Trim().ToLowerInvariant();
-            queryable = queryable.Where(a => a.Tags.Any(t => t.Name == normalizedTag));
-        }
-
-        if (!string.IsNullOrWhiteSpace(query))
-        {
-            var pattern = $"%{query.Trim()}%";
-            queryable = queryable.Where(a => EF.Functions.ILike(a.Title, pattern) || EF.Functions.ILike(a.Content, pattern));
-        }
+        queryable = ApplySearchFilters(queryable, query, tag);
 
         var totalCount = await queryable.CountAsync(cancellationToken);
         var safePage = Math.Max(1, page);
@@ -92,17 +82,7 @@ internal sealed class PostgresKnowledgeQueries(DbContext context) : IKnowledgeQu
             queryable = queryable.Where(a => a.Status == status.Value);
         }
 
-        if (!string.IsNullOrWhiteSpace(tag))
-        {
-            var normalizedTag = tag.Trim().ToLowerInvariant();
-            queryable = queryable.Where(a => a.Tags.Any(t => t.Name == normalizedTag));
-        }
-
-        if (!string.IsNullOrWhiteSpace(query))
-        {
-            var pattern = $"%{query.Trim()}%";
-            queryable = queryable.Where(a => EF.Functions.ILike(a.Title, pattern) || EF.Functions.ILike(a.Content, pattern));
-        }
+        queryable = ApplySearchFilters(queryable, query, tag);
 
         var totalCount = await queryable.CountAsync(cancellationToken);
         var safePage = Math.Max(1, page);
@@ -160,6 +140,30 @@ internal sealed class PostgresKnowledgeQueries(DbContext context) : IKnowledgeQu
             .Select(g => new TagSummaryDto(g.Key, g.Count()))
             .ToListAsync(cancellationToken);
     }
+
+    private static IQueryable<Article> ApplySearchFilters(IQueryable<Article> queryable, string? query, string? tag)
+    {
+        if (!string.IsNullOrWhiteSpace(tag))
+        {
+            var normalizedTag = tag.Trim().ToLowerInvariant();
+            queryable = queryable.Where(a => a.Tags.Any(t => t.Name == normalizedTag));
+        }
+
+        if (!string.IsNullOrWhiteSpace(query))
+        {
+            var pattern = $"%{EscapeLike(query.Trim())}%";
+            queryable = queryable.Where(a =>
+                EF.Functions.ILike(a.Title, pattern, "\\") ||
+                EF.Functions.ILike(a.Content, pattern, "\\"));
+        }
+
+        return queryable;
+    }
+
+    private static string EscapeLike(string input) =>
+        input.Replace("\\", "\\\\", StringComparison.Ordinal)
+             .Replace("%", "\\%", StringComparison.Ordinal)
+             .Replace("_", "\\_", StringComparison.Ordinal);
 
     private static IQueryable<ArticleDto> ProjectToDto(IQueryable<Article> query) =>
         query.Select(a => new ArticleDto(
