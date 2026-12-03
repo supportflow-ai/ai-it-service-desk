@@ -16,7 +16,7 @@ public class UserStatusAndUnlockTests
     public async Task UpdateUserStatus_SelfDeactivate_ReturnsFailure()
     {
         var adminId = Guid.NewGuid();
-        var user = Mock.Of<ICurrentUser>(u => u.UserId == adminId.ToString() && u.IsInRole(RoleNames.Admin));
+        var user = Mock.Of<ICurrentUser>(u => u.IsAuthenticated && u.UserId == adminId.ToString() && u.IsInRole(RoleNames.Admin));
         var clock = Mock.Of<IClock>(c => c.UtcNow == DateTimeOffset.UtcNow);
         var sut = new UpdateUserStatusUseCase(Mock.Of<IUserAccountGateway>(), user, clock);
 
@@ -29,7 +29,8 @@ public class UserStatusAndUnlockTests
     [Fact]
     public async Task UpdateUserStatus_NonAdmin_ThrowsUnauthorized()
     {
-        var user = Mock.Of<ICurrentUser>(u => u.UserId == Guid.NewGuid().ToString() && u.IsInRole(RoleNames.Agent));
+        var actorId = Guid.NewGuid().ToString();
+        var user = Mock.Of<ICurrentUser>(u => u.IsAuthenticated && u.UserId == actorId && u.IsInRole(RoleNames.Agent));
         var clock = Mock.Of<IClock>(c => c.UtcNow == DateTimeOffset.UtcNow);
         var sut = new UpdateUserStatusUseCase(Mock.Of<IUserAccountGateway>(), user, clock);
 
@@ -40,7 +41,8 @@ public class UserStatusAndUnlockTests
     public async Task UnlockUser_AdminRole_CallsGateway()
     {
         var targetId = Guid.NewGuid();
-        var user = Mock.Of<ICurrentUser>(u => u.UserId == Guid.NewGuid().ToString() && u.IsInRole(RoleNames.Admin));
+        var actorId = Guid.NewGuid().ToString();
+        var user = Mock.Of<ICurrentUser>(u => u.IsAuthenticated && u.UserId == actorId && u.IsInRole(RoleNames.Admin));
         var gateway = new Mock<IUserAccountGateway>();
         gateway.Setup(g => g.UnlockUserAsync(targetId.ToString(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(IdentityOperationResult.Success());
