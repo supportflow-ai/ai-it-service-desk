@@ -168,6 +168,10 @@ public async Task<AttachmentUploadGrant> ReserveConfirmationAsync(Guid uploadId,
             return null;
 
         var storageKey = attachment.StorageKey;
+        // Keep the consumed grant so an old confirmation cannot recreate the attachment.
+        await context.Set<AttachmentUploadGrant>()
+            .Where(grant => grant.TicketId == ticketId && grant.AttachmentId == attachmentId)
+            .ExecuteUpdateAsync(update => update.SetProperty(grant => grant.AttachmentId, (Guid?)null), cancellationToken);
         context.Set<TicketAttachment>().Remove(attachment);
         await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
