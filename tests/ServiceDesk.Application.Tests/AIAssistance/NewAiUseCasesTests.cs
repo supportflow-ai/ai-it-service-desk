@@ -19,7 +19,8 @@ public class NewAiUseCasesTests
     [Fact]
     public async Task ClassifyDraft_ValidInput_ReturnsRequesterProjection()
     {
-        var user = Mock.Of<ICurrentUser>(u => u.UserId == Guid.NewGuid().ToString() && u.IsInRole(RoleNames.Requester));
+        var actorId = Guid.NewGuid().ToString();
+        var user = Mock.Of<ICurrentUser>(u => u.IsAuthenticated && u.UserId == actorId && u.IsInRole(RoleNames.Requester));
         var classifier = new Mock<ITicketClassificationService>();
         classifier.Setup(c => c.ClassifyAsync(It.IsAny<TriageRequest>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(TriageResult.Success(
@@ -39,16 +40,29 @@ public class NewAiUseCasesTests
     [Fact]
     public async Task ClassifyDraft_BlankTitle_ThrowsArgumentException()
     {
-        var user = Mock.Of<ICurrentUser>(u => u.UserId == Guid.NewGuid().ToString());
+        var actorId = Guid.NewGuid().ToString();
+        var user = Mock.Of<ICurrentUser>(u => u.IsAuthenticated && u.UserId == actorId && u.IsInRole(RoleNames.Requester));
         var sut = new ClassifyDraftUseCase(user, Mock.Of<ITicketClassificationService>());
 
         await Assert.ThrowsAsync<ArgumentException>(() => sut.ExecuteAsync(new("   ", "Mô tả hợp lệ")));
     }
 
     [Fact]
+    public async Task ClassifyDraft_UnauthenticatedActor_ThrowsBeforeClassifying()
+    {
+        var actorId = Guid.NewGuid().ToString();
+        var user = Mock.Of<ICurrentUser>(u => !u.IsAuthenticated && u.UserId == actorId && u.IsInRole(RoleNames.Requester));
+        var classifier = new Mock<ITicketClassificationService>(MockBehavior.Strict);
+        var sut = new ClassifyDraftUseCase(user, classifier.Object);
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => sut.ExecuteAsync(new("Lỗi VPN", "Không kết nối được VPN công ty")));
+    }
+
+    [Fact]
     public async Task GetTicketRagSuggestions_RequesterRole_ThrowsUnauthorized()
     {
-        var user = Mock.Of<ICurrentUser>(u => u.UserId == Guid.NewGuid().ToString());
+        var actorId = Guid.NewGuid().ToString();
+        var user = Mock.Of<ICurrentUser>(u => u.IsAuthenticated && u.UserId == actorId && u.IsInRole(RoleNames.Requester));
         var sut = new GetTicketRagSuggestionsUseCase(Mock.Of<ITicketTriageBridge>(), user, Mock.Of<IClock>());
 
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => sut.ExecuteAsync(Guid.NewGuid()));
@@ -57,7 +71,8 @@ public class NewAiUseCasesTests
     [Fact]
     public async Task GetAiPerformanceReport_AgentRole_DelegatesToReader()
     {
-        var user = Mock.Of<ICurrentUser>(u => u.UserId == Guid.NewGuid().ToString() && u.IsInRole(RoleNames.Agent));
+        var actorId = Guid.NewGuid().ToString();
+        var user = Mock.Of<ICurrentUser>(u => u.IsAuthenticated && u.UserId == actorId && u.IsInRole(RoleNames.Agent));
         var expected = new AiPerformanceReportDto(10, 9, 1, 6, 2, 1, 1, 66.67, []);
         var reader = new Mock<IAiPerformanceReportReader>();
         reader.Setup(r => r.GetPerformanceReportAsync(null, null, It.IsAny<CancellationToken>())).ReturnsAsync(expected);

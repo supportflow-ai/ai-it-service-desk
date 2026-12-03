@@ -20,7 +20,8 @@ public class ProductionApiUseCasesTests
     [Fact]
     public async Task GetSlaPolicies_ReturnsAllFourPriorities()
     {
-        var user = Mock.Of<ICurrentUser>(u => u.UserId == Guid.NewGuid().ToString() && u.IsInRole(RoleNames.Agent));
+        var actorId = Guid.NewGuid().ToString();
+        var user = Mock.Of<ICurrentUser>(u => u.IsAuthenticated && u.UserId == actorId && u.IsInRole(RoleNames.Agent));
         var sut = new GetSlaPoliciesUseCase(user);
 
         var result = await sut.ExecuteAsync();
@@ -31,7 +32,8 @@ public class ProductionApiUseCasesTests
     [Fact]
     public async Task ExportReport_DistributionCsv_IncludesBomAndEscapesFormulaInjection()
     {
-        var admin = Mock.Of<ICurrentUser>(u => u.UserId == Guid.NewGuid().ToString() && u.IsInRole(RoleNames.Admin));
+        var actorId = Guid.NewGuid().ToString();
+        var admin = Mock.Of<ICurrentUser>(u => u.IsAuthenticated && u.UserId == actorId && u.IsInRole(RoleNames.Admin));
         var clock = Mock.Of<IClock>(c => c.UtcNow == new DateTimeOffset(2026, 12, 2, 10, 0, 0, TimeSpan.Zero));
         var distReport = new Mock<IGetTicketDistributionReport>();
         distReport.Setup(r => r.ExecuteAsync(It.IsAny<GetReportQuery>(), It.IsAny<CancellationToken>()))
@@ -53,7 +55,8 @@ public class ProductionApiUseCasesTests
     [Fact]
     public async Task ExportReport_SlaCsv_UsesInvariantDecimalSeparatorUnderCommaCulture()
     {
-        var admin = Mock.Of<ICurrentUser>(u => u.UserId == Guid.NewGuid().ToString() && u.IsInRole(RoleNames.Admin));
+        var actorId = Guid.NewGuid().ToString();
+        var admin = Mock.Of<ICurrentUser>(u => u.IsAuthenticated && u.UserId == actorId && u.IsInRole(RoleNames.Admin));
         var clock = Mock.Of<IClock>(c => c.UtcNow == new DateTimeOffset(2026, 12, 2, 10, 0, 0, TimeSpan.Zero));
         var slaReport = new Mock<IGetSlaPerformanceReport>();
         slaReport.Setup(r => r.ExecuteAsync(It.IsAny<GetReportQuery>(), It.IsAny<CancellationToken>()))
@@ -81,7 +84,7 @@ public class ProductionApiUseCasesTests
         var actorId = Guid.NewGuid();
         var ticketId = Guid.NewGuid();
         var attachmentId = Guid.NewGuid();
-        var user = Mock.Of<ICurrentUser>(u => u.UserId == actorId.ToString() && u.IsInRole(RoleNames.Requester));
+        var user = Mock.Of<ICurrentUser>(u => u.IsAuthenticated && u.UserId == actorId.ToString() && u.IsInRole(RoleNames.Requester));
 
         var ticketQueries = new Mock<ITicketQueries>();
         ticketQueries.Setup(q => q.GetByIdAsync(ticketId, It.IsAny<TicketReadScope>(), It.IsAny<CancellationToken>()))
@@ -103,7 +106,7 @@ public class ProductionApiUseCasesTests
         var ticketId = Guid.NewGuid();
         var other1 = Guid.NewGuid();
         var other2 = Guid.NewGuid();
-        var user = Mock.Of<ICurrentUser>(u => u.UserId == agentId.ToString() && u.IsInRole(RoleNames.Agent));
+        var user = Mock.Of<ICurrentUser>(u => u.IsAuthenticated && u.UserId == agentId.ToString() && u.IsInRole(RoleNames.Agent));
 
         var queries = new Mock<ITicketQueries>();
         queries.Setup(q => q.GetByIdAsync(ticketId, It.IsAny<TicketReadScope>(), It.IsAny<CancellationToken>()))

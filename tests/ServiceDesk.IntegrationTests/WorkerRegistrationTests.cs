@@ -45,6 +45,10 @@ public sealed class WorkerRegistrationTests
     public void GenericHost_CanResolveIdentityWithoutWebHostDefaults()
     {
         var builder = Host.CreateApplicationBuilder();
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Database:ConnectionString"] = "Host=worker-registration.invalid;Database=registration_fixture;Username=fixture"
+        });
         builder.Services.AddInfrastructure(builder.Configuration).AddIdentityStores();
         using var host = builder.Build();
         using var scope = host.Services.CreateScope();
