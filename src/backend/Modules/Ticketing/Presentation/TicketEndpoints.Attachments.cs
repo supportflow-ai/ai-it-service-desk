@@ -97,6 +97,7 @@ public static partial class TicketEndpoints
             return Results.NoContent();
         })
         .WithName("DeleteTicketAttachment")
+        .WithDescription("204 xác nhận metadata tệp đã bị xóa. Object có thể còn khi thao tác xóa khỏi storage thất bại. URL tải đã cấp vẫn theo TTL.")
         .RequireAuthorization(PolicyNames.RequireRequester)
         .Produces(StatusCodes.Status204NoContent)
         .Produces(StatusCodes.Status400BadRequest)
