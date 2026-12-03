@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using ServiceDesk.Modules.Identity.Application.Contracts;
 using ServiceDesk.Modules.Identity.Application.Ports;
 using ServiceDesk.SharedKernel.Application;
@@ -6,7 +7,7 @@ using ServiceDesk.SharedKernel.Authorization;
 
 namespace ServiceDesk.Modules.Identity.Application.UpdateUserStatus;
 
-public sealed record UpdateUserStatusRequest(bool IsActive, string? Reason = null);
+public sealed record UpdateUserStatusRequest([property: JsonRequired] bool IsActive, string? Reason = null);
 
 public interface IUpdateUserStatus
 {
