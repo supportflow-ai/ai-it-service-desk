@@ -90,6 +90,112 @@ public sealed class ApiContractTests
     }
 
     [Fact]
+    public async Task CsvExportDocumentsBinaryAttachmentAndBadRequestMedia()
+    {
+        var document = await ReadSwaggerAsync();
+        var responses = document["paths"]!["/api/reports/export"]!["get"]!["responses"]!;
+        var csv = responses["200"]!["content"]!["text/csv"]!["schema"]!;
+        Assert.Equal("string", csv["type"]!.GetValue<string>());
+        Assert.Equal("binary", csv["format"]!.GetValue<string>());
+        Assert.Equal("string", responses["200"]!["headers"]!["Content-Disposition"]!["schema"]!["type"]!.GetValue<string>());
+        Assert.Contains("UTF-8 có BOM", responses["200"]!["description"]!.GetValue<string>());
+
+        var errors = responses["400"]!["content"]!;
+        Assert.Equal("string", errors["application/json"]!["schema"]!["properties"]!["error"]!["type"]!.GetValue<string>());
+        Assert.Equal("integer", errors["application/problem+json"]!["schema"]!["properties"]!["status"]!["type"]!.GetValue<string>());
+    }
+
+    [Theory]
+    [InlineData("/api/users/{id}/status", "put", true)]
+    [InlineData("/api/users/{id}/unlock", "post", false)]
+    public async Task UserActionsDocumentActualResponseEnvelopes(string path, string verb, bool hasJsonBinding)
+    {
+        var document = await ReadSwaggerAsync();
+        var responses = document["paths"]![path]![verb]!["responses"]!;
+        var success = responses["200"]!["content"]!["application/json"]!["schema"]!;
+        Assert.Equal("message", Assert.Single(success["required"]!.AsArray())!.GetValue<string>());
+        Assert.Equal("string", success["properties"]!["message"]!["type"]!.GetValue<string>());
+
+        var content = responses["400"]!["content"]!;
+        var alternatives = content["application/json"]!["schema"]!["anyOf"]!.AsArray()
+            .ToDictionary(schema => Assert.Single(schema!["required"]!.AsArray())!.GetValue<string>());
+        Assert.Equal(new[] { "error", "errors" }, alternatives.Keys.Order().ToArray());
+        Assert.Equal("string", alternatives["error"]!["properties"]!["error"]!["type"]!.GetValue<string>());
+        var validationErrors = alternatives["errors"]!["properties"]!["errors"]!;
+        Assert.Equal("array", validationErrors["type"]!.GetValue<string>());
+        Assert.Equal("string", validationErrors["items"]!["type"]!.GetValue<string>());
+
+        if (hasJsonBinding)
+        {
+            var problem = content["application/problem+json"]!["schema"]!;
+            Assert.Equal("status", Assert.Single(problem["required"]!.AsArray())!.GetValue<string>());
+            Assert.Equal("integer", problem["properties"]!["status"]!["type"]!.GetValue<string>());
+        }
+        else
+        {
+            Assert.Null(content["application/problem+json"]);
+        }
+    }
+
+    [Fact]
+    public async Task DraftClassificationRequiresBothStringsAndDocumentsLimitsAfterTrim()
+    {
+        var document = await ReadSwaggerAsync();
+        var schema = document["components"]!["schemas"]!["ClassifyDraftRequest"]!;
+        Assert.Equal(new[] { "description", "title" },
+            schema["required"]!.AsArray().Select(name => name!.GetValue<string>()).Order().ToArray());
+
+        foreach (var (name, limit) in new[] { ("title", "200"), ("description", "10000") })
+        {
+            var field = schema["properties"]![name]!;
+            Assert.Equal("string", field["type"]!.GetValue<string>());
+            Assert.False(field["nullable"]?.GetValue<bool>() ?? false);
+            Assert.Null(field["maxLength"]);
+            Assert.Contains($"{limit} ký tự sau Trim()", field["description"]!.GetValue<string>());
+        }
+    }
+
+    [Fact]
+    public async Task UserStatusRequiresIsActiveAndLeavesReasonOptional()
+    {
+        var document = await ReadSwaggerAsync();
+        var schema = document["components"]!["schemas"]!["UpdateUserStatusRequest"]!;
+        Assert.Equal("isActive", Assert.Single(schema["required"]!.AsArray())!.GetValue<string>());
+        Assert.Equal("boolean", schema["properties"]!["isActive"]!["type"]!.GetValue<string>());
+        Assert.True(schema["properties"]!["reason"]!["nullable"]!.GetValue<bool>());
+    }
+
+    [Fact]
+    public async Task RagDocumentsTheCurrentNoEvidenceResponse()
+    {
+        var document = await ReadSwaggerAsync();
+        var operation = document["paths"]!["/api/tickets/{id}/rag-suggestions"]!["get"]!;
+        var description = operation["description"]!.GetValue<string>();
+        Assert.Contains("NoEvidence", description);
+        Assert.Contains("answer null", description);
+        Assert.Contains("citations rỗng", description);
+    }
+
+    [Fact]
+    public async Task AttachmentDeleteDocumentsMetadataDeletionAndStorageLimit()
+    {
+        var document = await ReadSwaggerAsync();
+        var operation = document["paths"]!["/api/tickets/{id}/attachments/{attachmentId}"]!["delete"]!;
+        var description = operation["description"]!.GetValue<string>();
+        Assert.Contains("204 xác nhận metadata", description);
+        Assert.Contains("Object có thể còn", description);
+        Assert.Contains("TTL", description);
+        Assert.Null(operation["responses"]!["204"]!["content"]);
+    }
+
+    private static async Task<JsonNode> ReadSwaggerAsync()
+    {
+        await using var factory = new ContractFactory();
+        using var client = factory.CreateClient();
+        return JsonNode.Parse(await client.GetStringAsync("/swagger/v1/swagger.json"))!;
+    }
+
+    [Fact]
     public async Task PublishedApiMatchesBaseline()
     {
         await using var factory = new ContractFactory();
