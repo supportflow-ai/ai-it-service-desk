@@ -34,6 +34,8 @@ public sealed class AttachmentContentIntegrationTests(AttachmentContentFixture c
     [InlineData("clean")]
     [InlineData("infected")]
     [InlineData("disguised")]
+    [InlineData("closed-ticket")]
+    [InlineData("delete-storage-failure")]
     public async Task RealStorageAndScannerControlConfirmationAndPrivateDownload(string kind)
     {
         var actor = Guid.NewGuid();
@@ -59,7 +61,7 @@ public sealed class AttachmentContentIntegrationTests(AttachmentContentFixture c
         Assert.Equal(HttpStatusCode.Forbidden, anonymous.StatusCode);
         using var confirmed = await api.PostAsJsonAsync($"/api/tickets/{ticket.Id}/attachments/confirm", new { fileName = name, fileSizeBytes = bytes.Length, contentType = type, storageKey = grant.StorageKey });
         await using var verify = database.CreateContext();
-        if (kind != "clean")
+        if (kind is "infected" or "disguised")
         {
             Assert.Equal(HttpStatusCode.BadRequest, confirmed.StatusCode);
             Assert.False(await verify.TicketAttachments.AnyAsync(a => a.TicketId == ticket.Id));
@@ -79,6 +81,77 @@ public sealed class AttachmentContentIntegrationTests(AttachmentContentFixture c
         Assert.Equal("attachment", downloaded.Content.Headers.ContentDisposition?.DispositionType);
         using var unconfirmed = await api.GetAsync($"/api/tickets/{ticket.Id}/attachments/download-url?storageKey={Uri.EscapeDataString(grant.StorageKey)}");
         Assert.False(unconfirmed.IsSuccessStatusCode);
+
+        var deletePath = $"/api/tickets/{ticket.Id}/attachments/{attachment.Id}";
+        using var realStorage = Storage();
+        var strangerToken = await database.CreateTokenAsync(Guid.NewGuid());
+        using var stranger = host.CreateClient();
+        stranger.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", strangerToken);
+        using var forbidden = await stranger.DeleteAsync(deletePath);
+        Assert.Equal(HttpStatusCode.NotFound, forbidden.StatusCode);
+
+        if (kind == "closed-ticket")
+        {
+            await using var closing = database.CreateContext();
+            var tracked = await closing.Tickets.SingleAsync(t => t.Id == ticket.Id);
+            tracked.Cancel(DateTime.UtcNow);
+            await closing.SaveChangesAsync();
+
+            using var rejected = await api.DeleteAsync(deletePath);
+            Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
+            Assert.True(await verify.TicketAttachments.AnyAsync(a => a.Id == attachment.Id));
+            Assert.NotNull(await realStorage.StatAsync(realStorage.DefaultBucket, attachment.StorageKey));
+            return;
+        }
+
+        var adminToken = await database.CreateTokenAsync(Guid.NewGuid(), "Admin");
+        if (kind == "delete-storage-failure")
+        {
+            // Observe a separate context after commit, then fail the object delete.
+            // This reproduces the gap where a process interruption could leave the blob behind.
+            var metadataCommittedBeforeDelete = false;
+            var failingStorage = new Mock<IObjectStorageService>(MockBehavior.Strict);
+            failingStorage.SetupGet(s => s.DefaultBucket).Returns(realStorage.DefaultBucket);
+            failingStorage.Setup(s => s.DeleteAsync(realStorage.DefaultBucket, attachment.StorageKey, It.IsAny<CancellationToken>()))
+                .Returns(async () =>
+                {
+                    await using var committed = database.CreateContext();
+                    metadataCommittedBeforeDelete = !await committed.TicketAttachments.AnyAsync(a => a.Id == attachment.Id);
+                    throw new IOException("injected delete failure");
+                });
+            await using var failingHost = host.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
+                services.AddSingleton(failingStorage.Object)));
+            using var admin = failingHost.CreateClient();
+            admin.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+            using var deleted = await admin.DeleteAsync(deletePath);
+            Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+            Assert.True(metadataCommittedBeforeDelete);
+            failingStorage.Verify(s => s.DeleteAsync(realStorage.DefaultBucket, attachment.StorageKey, It.IsAny<CancellationToken>()), Times.Once);
+            Assert.NotNull(await realStorage.StatAsync(realStorage.DefaultBucket, attachment.StorageKey));
+        }
+        else
+        {
+            using var admin = host.CreateClient();
+            admin.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+            var results = await Task.WhenAll(api.DeleteAsync(deletePath), admin.DeleteAsync(deletePath));
+            using var first = results[0];
+            using var second = results[1];
+            Assert.Equal(new[] { HttpStatusCode.NoContent, HttpStatusCode.NotFound },
+                results.Select(result => result.StatusCode).OrderBy(status => status));
+            Assert.Null(await realStorage.StatAsync(realStorage.DefaultBucket, attachment.StorageKey));
+        }
+        verify.ChangeTracker.Clear();
+        Assert.False(await verify.TicketAttachments.AnyAsync(a => a.Id == attachment.Id));
+        var consumed = await verify.AttachmentUploadGrants.SingleAsync(g => g.StorageKey == grant.StorageKey);
+        Assert.Null(consumed.AttachmentId);
+        Assert.NotNull(consumed.ConsumedAt);
+        using var retryAfterDelete = await api.PostAsJsonAsync($"/api/tickets/{ticket.Id}/attachments/confirm",
+            new { fileName = name, fileSizeBytes = bytes.Length, contentType = type, storageKey = grant.StorageKey });
+        Assert.Equal(HttpStatusCode.BadRequest, retryAfterDelete.StatusCode);
+        using var afterDelete = await api.GetAsync($"/api/tickets/{ticket.Id}/attachments/download-url?storageKey={Uri.EscapeDataString(attachment.StorageKey)}");
+        Assert.Equal(HttpStatusCode.NotFound, afterDelete.StatusCode);
+        // An already-issued URL to the immutable download copy keeps its original lifetime.
+        Assert.Equal(bytes, await http.GetByteArrayAsync(url));
     }
 
     [Fact]

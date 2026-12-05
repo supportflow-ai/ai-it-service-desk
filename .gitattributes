@@ -1,3 +1,4 @@
 contracts/** text eol=lf
 *.py text eol=lf
 *.sh text eol=lf
+config/clamav/clamd.conf text eol=lf

@@ -46,6 +46,8 @@ builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
 {
     options.OperationFilter<TriageReadResponseFilter>();
+    options.OperationFilter<AdminHttpResponseMetadataFilter>();
+    options.OperationFilter<ClassifyDraftRequestMetadataFilter>();
     options.UseAllOfToExtendReferenceSchemas();
     options.SwaggerDoc("v1", new Microsoft.OpenApi.Models.OpenApiInfo
     {
