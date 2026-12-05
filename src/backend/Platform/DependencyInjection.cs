@@ -3,6 +3,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
+using Npgsql;
 using ServiceDesk.Platform.Clock;
 using ServiceDesk.Platform.Options;
 using ServiceDesk.Platform.Persistence;
@@ -56,8 +57,14 @@ public static class DependencyInjection
     public static IServiceCollection AddBackendHealthChecks(this IServiceCollection services)
     {
         services.AddHealthChecks().AddNpgSql(
-            sp => sp.GetRequiredService<IOptions<DatabaseOptions>>().Value.ConnectionString,
-            name: "postgresql", tags: ["db", "ready"]);
+            sp => new NpgsqlConnectionStringBuilder(sp.GetRequiredService<IOptions<DatabaseOptions>>().Value.ConnectionString)
+            {
+                Timeout = 2,
+                CommandTimeout = 2,
+                // SELECT 1 không ghi dữ liệu; đóng kết nối treo thay vì chờ server xác nhận hủy.
+                CancellationTimeout = -1
+            }.ConnectionString,
+            name: "postgresql", tags: ["db", "ready"], timeout: TimeSpan.FromSeconds(3));
         return services;
     }
 
