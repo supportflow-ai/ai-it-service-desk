@@ -169,16 +169,21 @@ public sealed class AuthEmailRateLimiter : IDisposable
             {
                 if (counters.Count >= MaxPartitions)
                 {
-                    retryAfter = window;
+                    string? oldestKey = null;
+                    var oldestStart = DateTimeOffset.MaxValue;
                     foreach (var pair in counters)
                     {
                         var remaining = pair.Value.Start + window - now;
                         if (remaining <= TimeSpan.Zero)
                             counters.Remove(pair.Key);
-                        else if (remaining < retryAfter)
-                            retryAfter = remaining;
+                        else if (pair.Value.Start < oldestStart)
+                        {
+                            oldestStart = pair.Value.Start;
+                            oldestKey = pair.Key;
+                        }
                     }
-                    if (counters.Count >= MaxPartitions) return false;
+                    if (counters.Count >= MaxPartitions && oldestKey is not null)
+                        counters.Remove(oldestKey);
                 }
                 counter = new WindowCounter(now, 0);
             }
