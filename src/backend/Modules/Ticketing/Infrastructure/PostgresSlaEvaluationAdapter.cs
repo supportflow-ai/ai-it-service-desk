@@ -13,6 +13,11 @@ internal sealed class PostgresSlaEvaluationAdapter(
 {
     public async Task<IReadOnlyList<Ticket>> GetActiveSlaTicketsBatchAsync(Guid? afterId, int batchSize, CancellationToken cancellationToken)
     {
+        if (afterId.HasValue)
+        {
+            context.ChangeTracker.Clear();
+        }
+
         var query = context.Set<Ticket>()
             .Where(t => t.IsSlaApplicable
                      && t.Status != TicketStatus.Closed

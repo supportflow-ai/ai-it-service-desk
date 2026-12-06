@@ -23,9 +23,10 @@ internal sealed class RemoveTeamMemberUseCase(
 
         var actorId = TicketActor.RequireId(currentUser);
         var isAdmin = TicketPermissions.IsAdmin(currentUser);
-        var isLead = await membershipReader.IsLeadAsync(command.TeamId, actorId, cancellationToken);
+        var isStaffLead = TicketPermissions.IsStaff(currentUser)
+            && await membershipReader.IsLeadAsync(command.TeamId, actorId, cancellationToken);
 
-        if (!isAdmin && !isLead)
+        if (!isAdmin && !isStaffLead)
         {
             throw new UnauthorizedAccessException("Chỉ Quản trị viên (Admin) hoặc Trưởng nhóm (Team Lead) mới có quyền xóa thành viên khỏi nhóm.");
         }

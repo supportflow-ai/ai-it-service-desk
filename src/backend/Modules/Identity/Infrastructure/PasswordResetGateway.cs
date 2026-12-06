@@ -46,6 +46,7 @@ internal sealed class PasswordResetGateway(UserManager<IdentityUser> users, DbCo
         }
 
         await UserSessionLock.LockAsync(context, user.Id, cancellationToken);
+        await context.Entry(user).ReloadAsync(cancellationToken);
         var resetToken = await users.GeneratePasswordResetTokenAsync(user);
         var reset = await users.ResetPasswordAsync(user, resetToken, newPassword);
         if (!reset.Succeeded)

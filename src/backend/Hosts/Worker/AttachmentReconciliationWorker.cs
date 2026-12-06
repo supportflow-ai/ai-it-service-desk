@@ -33,7 +33,7 @@ public sealed class AttachmentReconciliationWorker(
             {
                 try { await RunSweepAsync(stoppingToken); }
                 catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { throw; }
-                catch (Exception error) { logger.LogError("Attachment reconciliation thất bại ({FailureType}).", error.GetType().Name); }
+                catch (Exception error) { logger.LogError(error, "Attachment reconciliation thất bại ({FailureType}).", error.GetType().Name); }
             } while (await timer.WaitForNextTickAsync(stoppingToken));
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }

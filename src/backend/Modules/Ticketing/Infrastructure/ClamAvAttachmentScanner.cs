@@ -14,7 +14,7 @@ namespace ServiceDesk.Modules.Ticketing.Infrastructure;
 internal sealed class ClamAvAttachmentScanner(IObjectStorageService storage, IOptions<AttachmentScanningOptions> options)
     : IAttachmentScanner, IDisposable
 {
-    private readonly SemaphoreSlim _slots = new(2);
+    private readonly SemaphoreSlim _slots = new(4);
 
     public Task ScanAsync(string key, long expectedSize, string contentType, CancellationToken cancellationToken = default) =>
         ProcessAsync(key, expectedSize, contentType, copy: false, cancellationToken);
@@ -28,7 +28,8 @@ internal sealed class ClamAvAttachmentScanner(IObjectStorageService storage, IOp
     private async Task<string> ProcessAsync(string key, long expectedSize, string contentType, bool copy, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(options.Value.Host)) throw Unavailable();
-        if (!await _slots.WaitAsync(0, cancellationToken)) throw Unavailable();
+        if (!await _slots.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken)) throw Unavailable();
+        string? quarantineKey = null;
         try
         {
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -44,6 +45,7 @@ internal sealed class ClamAvAttachmentScanner(IObjectStorageService storage, IOp
                 // Bản sao không có upload URL, kể cả khi nguồn là PUT key legacy còn ghi được.
                 scannedKey = $"downloads/quarantine/{Guid.NewGuid():N}";
                 await storage.CopyAsync(bucket, key, scannedKey, source.ETag, ct);
+                quarantineKey = scannedKey;
                 source = await storage.StatAsync(bucket, scannedKey, ct);
                 if (source is null || source.Size != expectedSize || string.IsNullOrWhiteSpace(source.ETag) || !SameType(source.ContentType, contentType)) throw InvalidContent();
             }
@@ -51,12 +53,21 @@ internal sealed class ClamAvAttachmentScanner(IObjectStorageService storage, IOp
             if (bytes.LongLength != expectedSize) throw InvalidContent();
             ValidateContent(bytes, contentType);
             await ScanBytesAsync(bytes, ct);
+            quarantineKey = null;
             return scannedKey;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (ArgumentException) { throw; }
         catch (Exception) { throw Unavailable(); }
-        finally { _slots.Release(); }
+        finally
+        {
+            if (quarantineKey is not null)
+            {
+                try { await storage.DeleteAsync(storage.DefaultBucket, quarantineKey, CancellationToken.None); }
+                catch { /* Best-effort cleanup of failed quarantine copy; reconciliation worker handles leftovers. */ }
+            }
+            _slots.Release();
+        }
     }
 
     internal async Task ScanBytesAsync(byte[] bytes, CancellationToken cancellationToken)
@@ -128,7 +139,14 @@ internal sealed class ClamAvAttachmentScanner(IObjectStorageService storage, IOp
         try
         {
             using var archive = new ZipArchive(new MemoryStream(bytes), ZipArchiveMode.Read);
-            if (archive.Entries.Count is 0 or > 1000 || archive.Entries.Sum(entry => entry.Length) > 50L * 1024 * 1024) return false;
+            if (archive.Entries.Count is 0 or > 1000) return false;
+            const long maxUncompressed = 50L * 1024 * 1024;
+            long totalUncompressed = 0;
+            foreach (var entry in archive.Entries)
+            {
+                if (entry.Length < 0 || entry.Length > maxUncompressed - totalUncompressed) return false;
+                totalUncompressed += entry.Length;
+            }
             return !docx || archive.GetEntry("[Content_Types].xml") is not null && archive.GetEntry("word/document.xml") is not null;
         }
         catch (InvalidDataException) { return false; }
