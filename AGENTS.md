@@ -203,9 +203,8 @@ Bàn giao ngắn: tệp và phạm vi chính; cách sửa và hợp đồng ch�
 
 ### Lỗi đã biết khi kiểm thử
 
-Hai test từng đỏ ngẫu nhiên khi máy đang bận (quan sát 2026-11-12 và 2026-11-13, thường ngay sau build), đạt khi chạy riêng và khi chạy lại:
+Test sau từng đỏ ngẫu nhiên khi máy đang bận (quan sát 2026-11-12 và 2026-11-13, thường ngay sau build), đạt khi chạy riêng và khi chạy lại:
 
 - `HttpClassificationAdapterTests.RejectsMismatchedOrExtendedClosedContract`: nhận `Timeout` thay vì `InvalidResponse` do timeout 3 giây của adapter.
-- `MinioAttachmentUploadTests.SignedPolicyEnforcesSizeAndCopyIsNotWritableByOldUploadForm`: `NullReferenceException` trong thư viện Minio khi container MinIO chưa sẵn sàng.
 
 Khi gặp, chạy riêng lớp test (`--filter "FullyQualifiedName~<Lớp>"`) ba lần và chạy lại cả bước; chỉ coi là lỗi thật nếu đỏ ổn định. Nêu rõ trong báo cáo, không giấu và không "sửa" mã không liên quan.
