@@ -76,7 +76,7 @@ public class ServiceDeskWebApplicationFactory : WebApplicationFactory<ServiceDes
     }
 
     /// <summary>
-    /// Stub object storage for integration tests â€” no real MinIO needed.
+    /// Stub object storage for integration tests — no real R2 object storage needed.
     /// </summary>
     private sealed class TestObjectStorageService : IObjectStorageService
     {
