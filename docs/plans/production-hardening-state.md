@@ -8,7 +8,7 @@ Trạng thái hợp lệ: Pending, In Progress, Implemented, Verified, Blocked, 
 
 - Đối chiếu trên nền `dev@a3fedde`: dọn nốt phần MinIO còn sót ở Backend theo ADR-017 (BE-only, giữ nguyên `docs/team-handbook.md` để đồng bộ 4 repo ở đợt riêng).
 - Đã gỡ 5 alias `MINIO_*` khỏi `scripts/run_backend.py`, bỏ khối `Minio__*` trong `.env.example` (thêm khối `R2_TEST__*` trống) và thêm `.env.r2-test` vào `.gitignore`.
-- Đã thay `AttachmentContentFixture` (container MinIO) bằng `R2AttachmentContentFixture` + `R2TestConfiguration` + `TrackedObjectStorage` (cleanup exact key trước `await` cho pending/final/quarantine, giữ nguyên lỗi test gốc khi cleanup lỗi), chuyển `AttachmentContentIntegrationTests` sang `Category=R2Live`, bổ sung `scripts/run_r2_tests.py`, cập nhật `.github/workflows/ci.yml` (`Category!=Integration&Category!=R2Live` và job `r2_live` cho nguồn tin cậy).
+- Đã thay `AttachmentContentFixture` (container MinIO) bằng `R2AttachmentContentFixture` + `R2TestConfiguration` + `TrackedObjectStorage` (cleanup exact key trước `await` cho pending/final/quarantine, giữ nguyên lỗi test gốc khi cleanup lỗi), chuyển `AttachmentContentIntegrationTests` sang `Category=R2Live`, bổ sung `scripts/run_r2_tests.py`, cập nhật `.github/workflows/ci.yml` (`Category!=Integration&Category!=R2Live` và job `r2_live` ở chế độ chủ động bật qua `workflow_dispatch` với `run_r2_live=true` trong lúc chờ 4 secrets `R2_TEST_*`).
 - Phần còn chờ nghiệm thu ngoài phạm vi offline: chạy `Category=Integration` và `Category=R2Live` với Docker + bucket test Cloudflare R2 thật (`R2_TEST__*`) và xác minh trên CI tin cậy.
 
 ## Cập nhật sau khảo sát & bổ sung API production — 02/12/2026
