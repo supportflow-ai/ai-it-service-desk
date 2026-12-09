@@ -13,7 +13,7 @@ permissions:
   contents: read
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && github.ref != 'refs/heads/dev' }}
 jobs:
   backend:
     runs-on: ubuntu-24.04
@@ -35,9 +35,14 @@ jobs:
       - name: Build backend
         run: dotnet build src/backend/ServiceDesk.sln -c Release --no-restore
       - name: Unit, architecture and offline compatibility tests
-        run: dotnet test src/backend/ServiceDesk.sln -c Release --no-build --filter "Category!=Integration" --logger "trx;LogFileName=unit.trx"
+        run: dotnet test src/backend/ServiceDesk.sln -c Release --no-build --filter "Category!=Integration&Category!=R2Live" --logger "trx;LogFileName=unit.trx"
       - name: PostgreSQL integration tests
         run: dotnet test src/backend/ServiceDesk.sln -c Release --no-build --filter "Category=Integration" --logger "trx;LogFileName=integration.trx"
+      - name: Ghi chú giới hạn R2Live trên fork PR
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
+        run: |
+          echo "Category=R2Live không chạy cho fork PR vì không cấp secrets R2; tương thích R2 thật chưa được kiểm chứng cho ${{ github.sha }}."
+          echo "Category=R2Live không chạy cho fork PR vì không cấp secrets R2; tương thích R2 thật chưa được kiểm chứng cho \`${{ github.sha }}\`." >> "$GITHUB_STEP_SUMMARY"
       - run: python -m pip install -r contracts/requirements.txt
       - name: Validate AI contract and fixtures
         run: python scripts/validate_ai_contract.py
@@ -57,9 +62,84 @@ jobs:
       - name: Build database tool image
         run: docker build -f src/backend/Hosts/Migrator/Dockerfile -t servicedesk-database:ci .
 
+  r2_live:
+    name: Cloudflare R2 live compatibility tests
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Restore locked dependencies
+        run: dotnet restore src/backend/ServiceDesk.sln --locked-mode
+      - name: Build IntegrationTests
+        run: dotnet build tests/ServiceDesk.IntegrationTests/ServiceDesk.IntegrationTests.csproj -c Release --no-restore
+      - name: Run Category=R2Live against dedicated R2 test bucket
+        env:
+          R2_TEST__Endpoint: ${{ secrets.R2_TEST_ENDPOINT }}
+          R2_TEST__AccessKeyId: ${{ secrets.R2_TEST_ACCESS_KEY_ID }}
+          R2_TEST__SecretAccessKey: ${{ secrets.R2_TEST_SECRET_ACCESS_KEY }}
+          R2_TEST__Bucket: ${{ secrets.R2_TEST_BUCKET }}
+        run: python scripts/run_r2_tests.py --no-build -- --logger "trx;LogFileName=r2-live.trx"
+      - name: Verify R2Live TRX counts
+        run: |
+          python3 - <<'PY'
+          import os, pathlib, xml.etree.ElementTree as ET
+          trx = pathlib.Path("tests/ServiceDesk.IntegrationTests/TestResults/r2-live.trx")
+          if not trx.is_file():
+              raise SystemExit("Thiếu tệp kết quả r2-live.trx.")
+          root = ET.parse(trx).getroot()
+          ns = {"t": "http://microsoft.com/schemas/VisualStudio/TeamTest/2010"}
+          counters = root.find("t:ResultSummary/t:Counters", ns)
+          if counters is None:
+              raise SystemExit("Không đọc được bộ đếm trong r2-live.trx.")
+          total = int(counters.attrib.get("total", "0"))
+          executed = int(counters.attrib.get("executed", "0"))
+          passed = int(counters.attrib.get("passed", "0"))
+          failed = int(counters.attrib.get("failed", "0"))
+          if total <= 0 or executed != total or passed != total or failed != 0:
+              raise SystemExit(f"R2Live không đạt: total={total}, executed={executed}, passed={passed}, failed={failed}")
+          summary = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary:
+              with open(summary, "a", encoding="utf-8") as f:
+                  f.write(f"R2Live (`{os.environ['GITHUB_SHA']}`): total={total}, executed={executed}, passed={passed}, failed={failed}\n")
+          PY
+      - name: Scrub sensitive values from R2Live TRX
+        if: always()
+        env:
+          R2_TEST_ENDPOINT: ${{ secrets.R2_TEST_ENDPOINT }}
+          R2_TEST_ACCESS_KEY_ID: ${{ secrets.R2_TEST_ACCESS_KEY_ID }}
+          R2_TEST_SECRET_ACCESS_KEY: ${{ secrets.R2_TEST_SECRET_ACCESS_KEY }}
+          R2_TEST_BUCKET: ${{ secrets.R2_TEST_BUCKET }}
+        run: |
+          python3 - <<'PY'
+          import os, pathlib, re
+          trx = pathlib.Path("tests/ServiceDesk.IntegrationTests/TestResults/r2-live.trx")
+          if trx.is_file():
+              text = trx.read_text(encoding="utf-8", errors="replace")
+              for var in ("R2_TEST_ENDPOINT", "R2_TEST_ACCESS_KEY_ID", "R2_TEST_SECRET_ACCESS_KEY", "R2_TEST_BUCKET"):
+                  val = os.environ.get(var, "").strip()
+                  if val:
+                      text = text.replace(val, "[REDACTED]")
+              text = re.sub(r"X-Amz-(Signature|Credential|Security-Token)=[^&\"<\s]+", r"X-Amz-\1=[REDACTED]", text, flags=re.IGNORECASE)
+              trx.write_text(text, encoding="utf-8")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: backend-r2-live-tests-${{ github.sha }}
+          path: tests/ServiceDesk.IntegrationTests/TestResults/r2-live.trx
+
   publish:
     name: Phát hành image bất biến
-    needs: backend
+    needs: [backend, r2_live]
     if: github.event_name == 'workflow_dispatch' && inputs.publish_images && github.repository_owner == 'supportflow-ai' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
     runs-on: ubuntu-24.04
     permissions:

@@ -21,7 +21,8 @@ Thay đổi tài liệu không tự thay điều kiện kích hoạt, quyền tr
 ## Kiểm tra một thay đổi
 
 1. Khi nhiệm vụ gồm đưa mã lên GitHub và mở PR, kiểm tra kết quả tại thẻ **Actions** và phần kiểm tra của PR. Ghi đúng commit được chạy.
-2. Backend: xem công việc `backend`; tải `backend-tests` để đọc TRX và bản hợp đồng AI có phiên bản khi cần. Kiểm thử PostgreSQL chạy bằng Testcontainers trên máy Linux của GitHub.
+2. Backend: xem công việc `backend` (chạy `Category!=Integration&Category!=R2Live` và `Category=Integration`); tải `backend-tests` để đọc TRX và bản hợp đồng AI có phiên bản khi cần. Kiểm thử PostgreSQL chạy bằng Testcontainers trên máy Linux của GitHub.
+   Trên các nguồn tin cậy (`push`, `workflow_dispatch`, và `pull_request` nội bộ không phải fork), công việc `r2_live` chạy bắt buộc `Category=R2Live` qua `scripts/run_r2_tests.py` với bốn secrets `R2_TEST_ENDPOINT`, `R2_TEST_ACCESS_KEY_ID`, `R2_TEST_SECRET_ACCESS_KEY`, `R2_TEST_BUCKET` (bucket test riêng, kết quả ở artifact `backend-r2-live-tests-<sha>` đã che thông tin nhạy cảm; job `publish` chờ cả `backend` và `r2_live` đạt). Fork PR không nhận secrets và không chạy `r2_live`; tương thích R2 thật chưa được kiểm chứng cho SHA của fork PR.
 3. Giao diện: xem công việc `frontend` cho kiểm tra quy cách mã, kiểm thử và tạo ảnh.
 4. Hạ tầng: `sources.lock.json` phải ghim chính xác commit backend/giao diện đã được đánh giá. Công việc `smoke` lấy các commit đó, dựng hệ thống tạm, chạy migration/vai trò rồi kiểm tra qua cổng chung. Nhật ký được xuất cả khi thất bại; vùng dữ liệu CI được thu dọn theo quy trình. Không áp dụng cách thu dọn đó vào môi trường có dữ liệu cần giữ.
 5. AI: khi thay hợp đồng được ghim, đối chiếu checksum, phiên bản và dữ liệu mẫu của các kho liên quan.

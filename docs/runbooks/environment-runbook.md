@@ -2,7 +2,7 @@
 
 ## Phạm vi
 
-Compose, PostgreSQL/MinIO local, gateway và smoke toàn hệ thống thuộc kho [supportflow-ai-infra](https://github.com/supportflow-ai/supportflow-ai-infra). Dùng cấu hình local ở kho đó hoặc dịch vụ tương đương; không lấy báo cáo sprint cũ làm hướng dẫn chạy hiện tại.
+Compose, PostgreSQL local, gateway và smoke toàn hệ thống thuộc kho [supportflow-ai-infra](https://github.com/supportflow-ai/supportflow-ai-infra). Dùng cấu hình local ở kho đó hoặc dịch vụ tương đương; không lấy báo cáo sprint cũ làm hướng dẫn chạy hiện tại.
 
 Phiên bản công cụ lấy trực tiếp từ nguồn được ghim, không duy trì thêm một bản số phiên bản tại đây:
 
@@ -27,7 +27,7 @@ Nếu chưa có `.env`, sao chép [.env.example](../../.env.example) thành `.en
 - Nạp `.env` ở gốc repo nếu file tồn tại, hoặc `--env-file DUONG_DAN` được chỉ định. Chỉ định file không tồn tại là lỗi; không chỉ định file và không có `.env` thì dùng biến môi trường của tiến trình.
 - Cú pháp `KEY=value`, dòng trống, dòng chú thích bắt đầu bằng `#`, dấu nháy bao quanh giá trị và UTF-8 có/không BOM. Không thực thi shell, nội suy biến, xử lý cú pháp `export` hoặc chú thích cuối dòng. Đặt chú thích trên dòng riêng.
 - Ưu tiên: khóa .NET chuẩn thắng tên cũ trong cùng nguồn; môi trường tiến trình thắng file, kể cả khi môi trường dùng tên cũ. Không thay biến môi trường toàn máy.
-- Tên cũ được ánh xạ: `DATABASE_CONNECTION_STRING` → `Database__ConnectionString`; `JWT_SECRET_KEY`, `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_EXPIRY_MINUTES` → các khóa `Jwt__...`; `R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` → các khóa `R2__...`. `R2_BUCKET_NAME` cũng ánh xạ sang `R2__Bucket`; trong cùng nguồn, ưu tiên `R2__Bucket` rồi `R2_BUCKET` rồi `R2_BUCKET_NAME`. Các tên `MINIO_ENDPOINT`, `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD`, `MINIO_BUCKET`, `MINIO_USE_SSL` chỉ ánh xạ sang `Minio__...` legacy, không cấu hình adapter R2. Dùng tên chuẩn cho cấu hình mới.
+- Tên cũ được ánh xạ: `DATABASE_CONNECTION_STRING` → `Database__ConnectionString`; `JWT_SECRET_KEY`, `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_EXPIRY_MINUTES` → các khóa `Jwt__...`; `R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` → các khóa `R2__...`. `R2_BUCKET_NAME` cũng ánh xạ sang `R2__Bucket`; trong cùng nguồn, ưu tiên `R2__Bucket` rồi `R2_BUCKET` rồi `R2_BUCKET_NAME`. Dùng tên chuẩn cho cấu hình mới.
 - API bắt buộc chuỗi kết nối và khóa ký JWT ít nhất 32 byte UTF-8, không để giá trị mẫu. Worker và lệnh Database thông thường cần chuỗi kết nối. Kiểm tra này không chứng minh credential đúng hoặc dịch vụ sẵn sàng; validator .NET tiếp tục kiểm tra cấu hình JWT khi API khởi động.
 - Đăng nhập và thao tác ticket không cần object storage. Luồng tệp dùng R2 với endpoint, credential và bucket riêng tư đã được xác nhận; readiness chỉ kiểm tra PostgreSQL, không chứng minh R2 hoặc scanner sẵn sàng.
 - Mặc định Development nếu cả hai biến môi trường đều vắng. Khi chỉ có một trong `DOTNET_ENVIRONMENT`/`ASPNETCORE_ENVIRONMENT`, công cụ đặt biến còn lại cùng giá trị; khi cả hai có nhưng khác nhau, dừng với mã 2. Không tự đổi Production đã được cấu hình thành Development.
@@ -53,6 +53,15 @@ Linux/macOS có thể cần `python3`. Dừng bằng Ctrl+C. Nếu nhiệm vụ 
 Đọc `.env` không tự mở tunnel hoặc chạy migration/seed. Database dùng chung có quy trình riêng tại [runbook VPS](shared-development-database.md). Mở tunnel bằng `python scripts/start_database_tunnel.py` ở terminal riêng trước API. Với tài khoản chỉ mở tunnel, không thử mở shell trên VPS. Loopback của tunnel vẫn là database từ xa, không phải database local dùng một lần.
 
 Thành phần `database` (bí danh của `migrator`) chuyển tham số sang công cụ Migrator, ví dụ `python scripts/run_backend.py --no-build database migrate`; chỉ chạy khi nhiệm vụ và đích được xác minh theo phần dưới. Lệnh `seed-demo`/`bootstrap-admin` cần cấu hình riêng theo quy trình triển khai, không truyền credential provisioning sang API/Worker.
+
+### Chạy kiểm thử R2 thật (`Category=R2Live`)
+
+[Công cụ chạy R2 live test](../../scripts/run_r2_tests.py) nạp `.env` (hoặc `--env-file .env.r2-test`) và chỉ chạy `Category=R2Live` với bốn biến bắt buộc cho bucket test riêng: `R2_TEST__Endpoint`, `R2_TEST__AccessKeyId`, `R2_TEST__SecretAccessKey`, `R2_TEST__Bucket`. Công cụ không fallback sang `R2__*` của ứng dụng; thiếu hoặc sai cấu hình sẽ dừng với mã `2`. Vẫn cần Docker chạy tại máy cho PostgreSQL và ClamAV Testcontainers.
+
+```sh
+python scripts/run_r2_tests.py --no-build
+python scripts/run_r2_tests.py --env-file .env.r2-test --no-build
+```
 
 ### Không dùng Python
 

@@ -2,7 +2,7 @@ namespace ServiceDesk.Modules.Ticketing.Domain;
 
 /// <summary>
 /// Thực thể lưu thông tin metadata của tệp đính kèm trên Ticket.
-/// Nội dung nhị phân thực tế được lưu trên MinIO/S3 object storage.
+/// Nội dung nhị phân thực tế được lưu trên Cloudflare R2 (S3-compatible) object storage.
 /// </summary>
 public sealed class TicketAttachment
 {

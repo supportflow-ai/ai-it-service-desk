@@ -19,11 +19,6 @@ ALIASES = {
     "R2_SECRET_ACCESS_KEY": "R2__SecretAccessKey",
     "R2_BUCKET": "R2__Bucket",
     "R2_BUCKET_NAME": "R2__Bucket",
-    "MINIO_ENDPOINT": "Minio__Endpoint",
-    "MINIO_ROOT_USER": "Minio__AccessKey",
-    "MINIO_ROOT_PASSWORD": "Minio__SecretKey",
-    "MINIO_BUCKET": "Minio__Bucket",
-    "MINIO_USE_SSL": "Minio__UseSsl",
 }
 CANONICAL = {key.casefold(): key for key in (*ALIASES.values(), "DOTNET_ENVIRONMENT",
     "ASPNETCORE_ENVIRONMENT", "ASPNETCORE_URLS")}

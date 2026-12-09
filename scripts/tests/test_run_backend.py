@@ -61,6 +61,36 @@ class EnvironmentTests(unittest.TestCase):
         values = self.load("R2_BUCKET_NAME=legacy\nR2_BUCKET=current\nR2__Bucket=canonical")
         self.assertEqual(values["R2__Bucket"], "canonical")
 
+    def test_r2_aliases_are_normalized_and_canonical_wins(self):
+        values = self.load(
+            "R2_ENDPOINT=https://alias.r2.cloudflarestorage.com\n"
+            "R2_ACCESS_KEY_ID=alias-key\n"
+            "R2_SECRET_ACCESS_KEY=alias-secret\n"
+            "R2__Endpoint=https://canonical.r2.cloudflarestorage.com\n"
+        )
+        self.assertEqual(values["R2__Endpoint"], "https://canonical.r2.cloudflarestorage.com")
+        self.assertEqual(values["R2__AccessKeyId"], "alias-key")
+        self.assertEqual(values["R2__SecretAccessKey"], "alias-secret")
+
+    def test_inherited_r2_alias_wins_file_canonical(self):
+        values = self.load(
+            "R2__AccessKeyId=file-key\n",
+            {"R2_ACCESS_KEY_ID": "env-key"},
+        )
+        self.assertEqual(values["R2__AccessKeyId"], "env-key")
+
+    def test_minio_aliases_are_no_longer_mapped(self):
+        values = self.load(
+            "MINIO_ENDPOINT=localhost:9000\n"
+            "MINIO_ROOT_USER=user\n"
+            "MINIO_ROOT_PASSWORD=secret\n"
+            "MINIO_BUCKET=bucket\n"
+            "MINIO_USE_SSL=false\n"
+        )
+        for key in ("Minio__Endpoint", "Minio__AccessKey", "Minio__SecretKey", "Minio__Bucket", "Minio__UseSsl",
+                    "R2__Endpoint", "R2__AccessKeyId", "R2__SecretAccessKey", "R2__Bucket"):
+            self.assertNotIn(key, values)
+
     def test_parent_environment_unchanged(self):
         parent = {"Jwt__SecretKey": "parent"}
         self.load("KEY=file", parent)
@@ -75,9 +105,10 @@ class CommandTests(unittest.TestCase):
         self.api = {
             "Database__ConnectionString": "Host=127.0.0.1;Password=sentinel-private",
             "Jwt__SecretKey": "a" * 43,
-            "Minio__Endpoint": "localhost:9000",
-            "Minio__AccessKey": "local-user",
-            "Minio__SecretKey": "sentinel-private",
+            "R2__Endpoint": "https://example.r2.cloudflarestorage.com",
+            "R2__AccessKeyId": "local-user",
+            "R2__SecretAccessKey": "sentinel-private",
+            "R2__Bucket": "private-bucket",
         }
 
     def invoke(self, arguments, environment, file_contents=None):
@@ -112,7 +143,7 @@ class CommandTests(unittest.TestCase):
         call.assert_not_called()
 
     def test_missing_configuration_lists_names_without_starting(self):
-        status, call, output = self.invoke(["api"], {"Minio__SecretKey": "sentinel-private"})
+        status, call, output = self.invoke(["api"], {"R2__SecretAccessKey": "sentinel-private"})
         self.assertEqual(status, 2)
         self.assertIn("Jwt__SecretKey", output)
         self.assertIn("Database__ConnectionString", output)

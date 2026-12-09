@@ -22,8 +22,9 @@
 ```sh
 dotnet restore src/backend/ServiceDesk.sln --locked-mode
 dotnet build src/backend/ServiceDesk.sln -c Release --no-restore
-dotnet test src/backend/ServiceDesk.sln -c Release --no-build --filter "Category!=Integration"
+dotnet test src/backend/ServiceDesk.sln -c Release --no-build --filter "Category!=Integration&Category!=R2Live"
 dotnet test src/backend/ServiceDesk.sln -c Release --no-build --filter "Category=Integration"
+python scripts/run_r2_tests.py --no-build
 ```
 
 - SHA đã kiểm chứng:
