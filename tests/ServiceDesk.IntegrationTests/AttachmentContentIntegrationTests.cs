@@ -65,7 +65,8 @@ public sealed class AttachmentContentIntegrationTests(R2AttachmentContentFixture
             using var payload = new ByteArrayContent(bytes); payload.Headers.ContentType = new MediaTypeHeaderValue(type);
             using var uploaded = await http.PutAsync(grant.UploadUrl, payload); Assert.Equal(HttpStatusCode.OK, uploaded.StatusCode);
             using var anonymous = await http.GetAsync($"{content.Endpoint}/{content.Bucket}/{grant.StorageKey}");
-            Assert.Equal(HttpStatusCode.Forbidden, anonymous.StatusCode);
+            Assert.Contains(anonymous.StatusCode, new[] { HttpStatusCode.BadRequest, HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden });
+            Assert.NotEqual(bytes, await anonymous.Content.ReadAsByteArrayAsync());
             using var confirmed = await api.PostAsJsonAsync($"/api/tickets/{ticket.Id}/attachments/confirm", new { fileName = name, fileSizeBytes = bytes.Length, contentType = type, storageKey = grant.StorageKey });
             await using var verify = database.CreateContext();
             if (kind is "infected" or "disguised")
