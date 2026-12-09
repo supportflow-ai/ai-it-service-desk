@@ -1,3 +1,4 @@
+using System.Text;
 using Amazon.S3;
 using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Containers;
@@ -36,9 +37,11 @@ public sealed class R2AttachmentContentFixture : IAsyncLifetime
         try
         {
             var path = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../config/clamav/clamd.conf"));
+            var clamdConfig = Encoding.UTF8.GetBytes(
+                File.ReadAllText(path, Encoding.UTF8).Replace("\r\n", "\n").Replace("\r", "\n"));
             _clam = new ContainerBuilder("clamav/clamav@sha256:64e30c0bf976198024deb3dc6d5cfe2485fb969c0f73549ba0fdb364b9469614")
                 .WithEnvironment("CLAMAV_NO_FRESHCLAMD", "true")
-                .WithResourceMapping(File.ReadAllBytes(path), "/etc/clamav/clamd.conf")
+                .WithResourceMapping(clamdConfig, "/etc/clamav/clamd.conf")
                 .WithPortBinding(3310, true)
                 .WithWaitStrategy(Wait.ForUnixContainer().UntilInternalTcpPortIsAvailable(3310, wait => wait.WithTimeout(TimeSpan.FromMinutes(3))))
                 .Build();
