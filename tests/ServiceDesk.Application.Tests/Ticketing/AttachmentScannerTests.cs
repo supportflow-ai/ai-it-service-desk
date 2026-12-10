@@ -96,6 +96,7 @@ public sealed class AttachmentScannerTests
         storage.Verify(s => s.CopyAsync("private", "legacy/key", key, "etag", It.IsAny<CancellationToken>()), Times.Once);
     }
 
+    // The scanner admission limit is two concurrent scans by default.
     [Fact]
     public async Task SimultaneousAdmissionIsBoundedAndReleasedOnCancellation()
     {
