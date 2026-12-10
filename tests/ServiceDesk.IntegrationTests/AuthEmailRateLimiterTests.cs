@@ -26,7 +26,7 @@ public sealed class AuthEmailRateLimiterTests
 
     // Active partitions are never evicted to admit attacker-controlled new email keys.
     [Fact]
-    public void FullCapacityEvictsOldestPartitionWhilePreservingNewerBudgets()
+    public void FullCapacityRejectsNewPartitionAndPreservesExistingBudgets()
     {
         var clock = new TestClock();
         using var services = Services(clock);
@@ -36,9 +36,8 @@ public sealed class AuthEmailRateLimiterTests
         Fill(limiter, AuthEmailRateLimiter.MaxPartitions - 1);
         clock.Advance(TimeSpan.FromSeconds(1));
 
-        Assert.True(limiter.TryAcquire(AuthEmailOperation.Login, "new-0@test.invalid", out _));
         Assert.False(limiter.TryAcquire(AuthEmailOperation.Login, "new-0@test.invalid", out var retry));
-        Assert.Equal(TimeSpan.FromSeconds(10), retry);
+        Assert.Equal(TimeSpan.FromSeconds(8), retry);
 
         for (var i = 0; i < AuthEmailRateLimiter.MaxPartitions - 1; i++)
         {
@@ -46,7 +45,8 @@ public sealed class AuthEmailRateLimiterTests
             Assert.Equal(TimeSpan.FromSeconds(9), retry);
         }
 
-        Assert.True(limiter.TryAcquire(AuthEmailOperation.Login, "oldest@test.invalid", out _));
+        Assert.False(limiter.TryAcquire(AuthEmailOperation.Login, "oldest@test.invalid", out retry));
+        Assert.Equal(TimeSpan.FromSeconds(8), retry);
     }
 
     private static async Task<bool[]> Race(IEnumerable<Func<bool>> actions)
@@ -68,7 +68,7 @@ public sealed class AuthEmailRateLimiterTests
     }
 
     [Fact]
-    public async Task ConcurrentAdmissionStaysWithinPartitionCapAndPreservesNewerBudgets()
+    public async Task ConcurrentAdmissionRejectsNewPartitionsAtCapacityAndPreservesExistingBudgets()
     {
         var clock = new TestClock();
         using var services = Services(clock);
@@ -85,9 +85,8 @@ public sealed class AuthEmailRateLimiterTests
 
         var distinctRace = await Race(Enumerable.Range(0, 64).Select(i => (Func<bool>)(() =>
             limiter.TryAcquire(AuthEmailOperation.Login, $"racing-{i}@test.invalid", out _))));
-        Assert.All(distinctRace, Assert.True);
-        for (var i = 0; i < 64; i++)
-            Assert.False(limiter.TryAcquire(AuthEmailOperation.Login, $"racing-{i}@test.invalid", out _));
+        Assert.All(distinctRace, acquired => Assert.False(acquired));
+
         Assert.False(limiter.TryAcquire(AuthEmailOperation.Login, "filled-0@test.invalid", out var retry));
         Assert.Equal(TimeSpan.FromSeconds(10), retry);
     }
