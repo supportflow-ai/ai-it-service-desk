@@ -106,23 +106,33 @@ public sealed class AttachmentScannerTests
         storage.Setup(s => s.StatAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .Returns(async (string _, string _, CancellationToken ct) =>
             {
-                if (Interlocked.Increment(ref calls) == 2) entered.SetResult();
+                if (Interlocked.Increment(ref calls) == 4) entered.SetResult();
                 await Task.Delay(Timeout.Infinite, ct);
                 return (StoredObject?)null;
             });
         using var scanner = Scanner(storage, 1);
         using var stop = new CancellationTokenSource();
-        var a = scanner.ScanAsync("a", 5, "text/plain", stop.Token);
-        var b = scanner.ScanAsync("b", 5, "text/plain", stop.Token);
+        var active = new[]
+        {
+            scanner.ScanAsync("a", 5, "text/plain", stop.Token),
+            scanner.ScanAsync("b", 5, "text/plain", stop.Token),
+            scanner.ScanAsync("c", 5, "text/plain", stop.Token),
+            scanner.ScanAsync("d", 5, "text/plain", stop.Token),
+        };
         await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        await Assert.ThrowsAsync<ServiceUnavailableException>(() => scanner.ScanAsync("c", 5, "text/plain"));
-        Assert.Equal(2, calls);
+        using (var quickCancel = new CancellationTokenSource(TimeSpan.FromMilliseconds(100)))
+        {
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => scanner.ScanAsync("e", 5, "text/plain", quickCancel.Token));
+        }
+        Assert.Equal(4, calls);
+        await Assert.ThrowsAsync<ServiceUnavailableException>(() => scanner.ScanAsync("f", 5, "text/plain"));
+        Assert.Equal(4, calls);
         stop.Cancel();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => a);
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => b);
+        foreach (var task in active)
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => task);
         using var retry = new CancellationTokenSource();
         var next = scanner.ScanAsync("next", 5, "text/plain", retry.Token);
-        Assert.Equal(3, calls);
+        Assert.Equal(5, calls);
         retry.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => next);
     }

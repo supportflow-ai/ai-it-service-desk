@@ -25,19 +25,27 @@ public sealed class AuthEmailRateLimiterTests
     }
 
     [Fact]
-    public void FullCapacityRejectsNewEmailsAndPreservesEveryExistingBudget()
+    public void FullCapacityEvictsOldestPartitionWhilePreservingNewerBudgets()
     {
-        using var services = Services(new TestClock());
+        var clock = new TestClock();
+        using var services = Services(clock);
         var limiter = services.GetRequiredService<AuthEmailRateLimiter>();
-        Fill(limiter, AuthEmailRateLimiter.MaxPartitions);
+        Assert.True(limiter.TryAcquire(AuthEmailOperation.Login, "oldest@test.invalid", out _));
+        clock.Advance(TimeSpan.FromSeconds(1));
+        Fill(limiter, AuthEmailRateLimiter.MaxPartitions - 1);
+        clock.Advance(TimeSpan.FromSeconds(1));
 
-        for (var i = 0; i < 100; i++)
+        Assert.True(limiter.TryAcquire(AuthEmailOperation.Login, "new-0@test.invalid", out _));
+        Assert.False(limiter.TryAcquire(AuthEmailOperation.Login, "new-0@test.invalid", out var retry));
+        Assert.Equal(TimeSpan.FromSeconds(10), retry);
+
+        for (var i = 0; i < AuthEmailRateLimiter.MaxPartitions - 1; i++)
         {
-            Assert.False(limiter.TryAcquire(AuthEmailOperation.Login, $"new-{i}@test.invalid", out var retry));
-            Assert.Equal(TimeSpan.FromSeconds(10), retry);
+            Assert.False(limiter.TryAcquire(AuthEmailOperation.Login, $"filled-{i}@test.invalid", out retry));
+            Assert.Equal(TimeSpan.FromSeconds(9), retry);
         }
-        for (var i = 0; i < AuthEmailRateLimiter.MaxPartitions; i++)
-            Assert.False(limiter.TryAcquire(AuthEmailOperation.Login, $"filled-{i}@test.invalid", out _));
+
+        Assert.True(limiter.TryAcquire(AuthEmailOperation.Login, "oldest@test.invalid", out _));
     }
 
     private static async Task<bool[]> Race(IEnumerable<Func<bool>> actions)
@@ -59,38 +67,46 @@ public sealed class AuthEmailRateLimiterTests
     }
 
     [Fact]
-    public async Task ConcurrentAdmissionCannotExceedTheRemainingSlot()
-    {
-        using var services = Services(new TestClock());
-        var limiter = services.GetRequiredService<AuthEmailRateLimiter>();
-        Fill(limiter, AuthEmailRateLimiter.MaxPartitions - 1);
-
-        var admitted = await Race(Enumerable.Range(0, 64).Select(i => (Func<bool>)(() =>
-            limiter.TryAcquire(AuthEmailOperation.Login, $"racing-{i}@test.invalid", out _))));
-
-        Assert.Single(admitted, acquired => acquired);
-        Assert.False(limiter.TryAcquire(AuthEmailOperation.Login, "filled-0@test.invalid", out _));
-        Assert.False(limiter.TryAcquire(AuthEmailOperation.Login, "another@test.invalid", out _));
-    }
-
-    [Fact]
-    public void ExpiryFreesOnlyExpiredPartitionsAndReturnsTheEarliestRetry()
+    public async Task ConcurrentAdmissionStaysWithinPartitionCapAndPreservesNewerBudgets()
     {
         var clock = new TestClock();
         using var services = Services(clock);
         var limiter = services.GetRequiredService<AuthEmailRateLimiter>();
-        Assert.True(limiter.TryAcquire(AuthEmailOperation.Login, "oldest@test.invalid", out _));
-        clock.Advance(TimeSpan.FromSeconds(3));
-        Fill(limiter, AuthEmailRateLimiter.MaxPartitions - 1);
-        clock.Advance(TimeSpan.FromSeconds(4));
+        for (var i = 0; i < 64; i++)
+            Assert.True(limiter.TryAcquire(AuthEmailOperation.Login, $"oldest-{i}@test.invalid", out _));
+        clock.Advance(TimeSpan.FromSeconds(2));
+        Fill(limiter, AuthEmailRateLimiter.MaxPartitions - 65);
 
-        Assert.False(limiter.TryAcquire(AuthEmailOperation.Login, "new@test.invalid", out var retry));
-        Assert.Equal(TimeSpan.FromSeconds(3), retry);
-        clock.Advance(retry);
+        var sameEmailRace = await Race(Enumerable.Range(0, 64).Select(_ => (Func<bool>)(() =>
+            limiter.TryAcquire(AuthEmailOperation.Login, "same-racing@test.invalid", out TimeSpan _))));
+        Assert.Single(sameEmailRace, acquired => acquired);
+        Assert.False(limiter.TryAcquire(AuthEmailOperation.Login, "same-racing@test.invalid", out _));
+
+        var distinctRace = await Race(Enumerable.Range(0, 64).Select(i => (Func<bool>)(() =>
+            limiter.TryAcquire(AuthEmailOperation.Login, $"racing-{i}@test.invalid", out _))));
+        Assert.All(distinctRace, Assert.True);
+        for (var i = 0; i < 64; i++)
+            Assert.False(limiter.TryAcquire(AuthEmailOperation.Login, $"racing-{i}@test.invalid", out _));
+        Assert.False(limiter.TryAcquire(AuthEmailOperation.Login, "filled-0@test.invalid", out var retry));
+        Assert.Equal(TimeSpan.FromSeconds(10), retry);
+    }
+
+    [Fact]
+    public void ExpiryFreesExpiredPartitionsBeforeEvictingActiveOnes()
+    {
+        var clock = new TestClock();
+        using var services = Services(clock);
+        var limiter = services.GetRequiredService<AuthEmailRateLimiter>();
+        Assert.True(limiter.TryAcquire(AuthEmailOperation.Login, "expired@test.invalid", out _));
+        clock.Advance(TimeSpan.FromSeconds(3));
+        Assert.True(limiter.TryAcquire(AuthEmailOperation.Login, "active-oldest@test.invalid", out _));
+        Fill(limiter, AuthEmailRateLimiter.MaxPartitions - 2);
+        clock.Advance(TimeSpan.FromSeconds(7));
+
         Assert.True(limiter.TryAcquire(AuthEmailOperation.Login, "new@test.invalid", out _));
-        Assert.False(limiter.TryAcquire(AuthEmailOperation.Login, "filled-0@test.invalid", out retry));
+        Assert.False(limiter.TryAcquire(AuthEmailOperation.Login, "active-oldest@test.invalid", out var retry));
         Assert.Equal(TimeSpan.FromSeconds(3), retry);
-        Assert.False(limiter.TryAcquire(AuthEmailOperation.Login, "another@test.invalid", out retry));
+        Assert.False(limiter.TryAcquire(AuthEmailOperation.Login, "filled-0@test.invalid", out retry));
         Assert.Equal(TimeSpan.FromSeconds(3), retry);
     }
 
@@ -133,14 +149,18 @@ public sealed class AuthEmailRateLimiterTests
     [Fact]
     public void OversizedEmailIsRejectedWithoutOccupyingOrClearingPartitions()
     {
-        using var services = Services(new TestClock());
+        var clock = new TestClock();
+        using var services = Services(clock);
         var limiter = services.GetRequiredService<AuthEmailRateLimiter>();
-        Assert.False(limiter.TryAcquire(AuthEmailOperation.Login, new string('a', 100_000), out var retry));
-        Assert.Equal(TimeSpan.FromSeconds(10), retry);
         Assert.True(limiter.TryAcquire(AuthEmailOperation.Login, " " + new string('a', 320) + " ", out _));
         Assert.False(limiter.TryAcquire(AuthEmailOperation.Login, new string('A', 320), out _));
+        clock.Advance(TimeSpan.FromSeconds(1));
         Fill(limiter, AuthEmailRateLimiter.MaxPartitions - 1);
-        Assert.False(limiter.TryAcquire(AuthEmailOperation.Login, "new@test.invalid", out _));
+
+        Assert.False(limiter.TryAcquire(AuthEmailOperation.Login, new string('a', 100_000), out var retry));
+        Assert.Equal(TimeSpan.FromSeconds(10), retry);
+        Assert.False(limiter.TryAcquire(AuthEmailOperation.Login, new string('A', 320), out retry));
+        Assert.Equal(TimeSpan.FromSeconds(9), retry);
     }
 
     [Fact]
