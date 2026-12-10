@@ -24,6 +24,7 @@ public sealed class AuthEmailRateLimiterTests
             Assert.True(limiter.TryAcquire(AuthEmailOperation.Login, $"filled-{i}@test.invalid", out _));
     }
 
+    // Active partitions are never evicted to admit attacker-controlled new email keys.
     [Fact]
     public void FullCapacityEvictsOldestPartitionWhilePreservingNewerBudgets()
     {
