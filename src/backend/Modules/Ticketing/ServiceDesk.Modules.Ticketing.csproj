@@ -17,7 +17,7 @@
 
   <ItemGroup>
     <!-- Ghim EF Core quan hệ cùng phiên bản với Identity.EntityFrameworkCore để mọi project dùng một bản EF. -->
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.13" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.16" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.3" />
   </ItemGroup>
 
