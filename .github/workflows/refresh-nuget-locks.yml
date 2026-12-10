@@ -1,0 +1,39 @@
+name: Refresh NuGet lock files for .NET security patch
+
+on:
+  push:
+    branches: [fix/security-nuget-10.0.16-20261211]
+
+permissions:
+  contents: write
+
+jobs:
+  refresh-locks:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout security patch branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+
+      - name: Set up patched .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.405
+
+      - name: Regenerate NuGet lock files
+        run: dotnet restore src/backend/ServiceDesk.sln --force-evaluate
+
+      - name: Commit updated lock files
+        shell: bash
+        run: |
+          set -euo pipefail
+          find . -name packages.lock.json -not -path './.git/*' -print0 | xargs -0 -r git add --
+          if git diff --cached --quiet; then
+            echo 'No package lock changes required.'
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'chore(deps): refresh .NET 10.0.16 lock files'
+          git push origin "HEAD:${GITHUB_REF_NAME}"
