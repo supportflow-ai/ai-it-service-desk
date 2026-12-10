@@ -96,6 +96,7 @@ public sealed class AttachmentScannerTests
         storage.Verify(s => s.CopyAsync("private", "legacy/key", key, "etag", It.IsAny<CancellationToken>()), Times.Once);
     }
 
+    // The scanner admission limit is two concurrent scans by default.
     [Fact]
     public async Task SimultaneousAdmissionIsBoundedAndReleasedOnCancellation()
     {
@@ -103,37 +104,56 @@ public sealed class AttachmentScannerTests
         var storage = Storage(bytes);
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var calls = 0;
-        storage.Setup(s => s.StatAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+
+        storage.Setup(s => s.StatAsync(
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<CancellationToken>()))
             .Returns(async (string _, string _, CancellationToken ct) =>
             {
-                if (Interlocked.Increment(ref calls) == 4) entered.SetResult();
+                if (Interlocked.Increment(ref calls) == 2)
+                    entered.TrySetResult();
+
                 await Task.Delay(Timeout.Infinite, ct);
                 return (StoredObject?)null;
             });
+
         using var scanner = Scanner(storage, 1);
         using var stop = new CancellationTokenSource();
+
         var active = new[]
         {
             scanner.ScanAsync("a", 5, "text/plain", stop.Token),
-            scanner.ScanAsync("b", 5, "text/plain", stop.Token),
-            scanner.ScanAsync("c", 5, "text/plain", stop.Token),
-            scanner.ScanAsync("d", 5, "text/plain", stop.Token),
+            scanner.ScanAsync("b", 5, "text/plain", stop.Token)
         };
+
         await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
         using (var quickCancel = new CancellationTokenSource(TimeSpan.FromMilliseconds(100)))
         {
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => scanner.ScanAsync("e", 5, "text/plain", quickCancel.Token));
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(
+                () => scanner.ScanAsync("c", 5, "text/plain", quickCancel.Token));
         }
-        Assert.Equal(4, calls);
-        await Assert.ThrowsAsync<ServiceUnavailableException>(() => scanner.ScanAsync("f", 5, "text/plain"));
-        Assert.Equal(4, calls);
+
+        Assert.Equal(2, calls);
+
+        await Assert.ThrowsAsync<ServiceUnavailableException>(
+            () => scanner.ScanAsync("d", 5, "text/plain"));
+
+        Assert.Equal(2, calls);
+
         stop.Cancel();
+
         foreach (var task in active)
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => task);
+
         using var retry = new CancellationTokenSource();
+
         var next = scanner.ScanAsync("next", 5, "text/plain", retry.Token);
-        Assert.Equal(5, calls);
+        Assert.Equal(3, calls);
+
         retry.Cancel();
+
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => next);
     }
 
@@ -146,9 +166,17 @@ public sealed class AttachmentScannerTests
         return storage;
     }
 
-    private static ClamAvAttachmentScanner Scanner(Mock<IObjectStorageService> storage, int port) =>
-        new(storage.Object, Options.Create(new AttachmentScanningOptions { Host = "127.0.0.1", Port = port }));
-
+    private static ClamAvAttachmentScanner Scanner(
+        Mock<IObjectStorageService> storage,
+        int port) =>
+        new(
+            storage.Object,
+            Options.Create(new AttachmentScanningOptions
+            {
+                Host = "127.0.0.1",
+                Port = port,
+                MaxConcurrentScans = 2
+            }));
     private static async Task ReplyAsync(TcpListener listener, byte[] expected, string reply, bool terminator)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
