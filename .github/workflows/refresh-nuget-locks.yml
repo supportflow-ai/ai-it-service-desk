@@ -10,6 +10,7 @@ permissions:
 jobs:
   refresh-locks:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout security patch branch
         uses: actions/checkout@v4
