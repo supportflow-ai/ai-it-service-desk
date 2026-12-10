@@ -93,8 +93,14 @@ public sealed class AuthRateLimitingTests
         Assert.Equal(HttpStatusCode.OK, forgot.StatusCode);
     }
 
+<<<<<<< HEAD
     [Fact]
     public async Task FullEmailCapacityEvictsOldestAndStillEnforcesPerEmail429()
+=======
+// Capacity exhaustion must reject old and new email keys consistently.
+[Fact]
+    public async Task FullEmailCapacityReturnsTheSame429AndRetryAfterForOldAndNewEmails()
+>>>>>>> ee75498 (test: align email rate-limit capacity contract in CI)
     {
         await using var factory = new RateLimitFactory(null, o => o.EmailPermitLimit = 1);
         using var client = factory.CreateClient();
