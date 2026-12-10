@@ -93,14 +93,9 @@ public sealed class AuthRateLimitingTests
         Assert.Equal(HttpStatusCode.OK, forgot.StatusCode);
     }
 
-<<<<<<< HEAD
+    // Capacity exhaustion must reject old and new email keys consistently.
     [Fact]
-    public async Task FullEmailCapacityEvictsOldestAndStillEnforcesPerEmail429()
-=======
-// Capacity exhaustion must reject old and new email keys consistently.
-[Fact]
     public async Task FullEmailCapacityReturnsTheSame429AndRetryAfterForOldAndNewEmails()
->>>>>>> ee75498 (test: align email rate-limit capacity contract in CI)
     {
         await using var factory = new RateLimitFactory(null, o => o.EmailPermitLimit = 1);
         using var client = factory.CreateClient();
@@ -111,14 +106,15 @@ public sealed class AuthRateLimitingTests
         using var oldEmail = await client.PostAsJsonAsync("/api/auth/forgot-password", new ForgotPasswordRequest("full-0@test.invalid"));
         using var newFirst = await client.PostAsJsonAsync("/api/auth/forgot-password", new ForgotPasswordRequest("unknown@test.invalid"));
         using var newSecond = await client.PostAsJsonAsync("/api/auth/forgot-password", new ForgotPasswordRequest("unknown@test.invalid"));
-        Assert.Equal(HttpStatusCode.OK, newFirst.StatusCode);
-        foreach (var response in new[] { oldEmail, newSecond })
+        foreach (var response in new[] { oldEmail, newFirst, newSecond })
         {
             Assert.Equal(HttpStatusCode.TooManyRequests, response.StatusCode);
             Assert.True(response.Headers.RetryAfter?.Delta > TimeSpan.Zero);
             Assert.Contains(AuthRateLimiting.RejectionMessage, await response.Content.ReadAsStringAsync());
         }
-        Assert.Equal(await oldEmail.Content.ReadAsStringAsync(), await newSecond.Content.ReadAsStringAsync());
+        var oldResponse = await oldEmail.Content.ReadAsStringAsync();
+        Assert.Equal(oldResponse, await newFirst.Content.ReadAsStringAsync());
+        Assert.Equal(oldResponse, await newSecond.Content.ReadAsStringAsync());
     }
 
     [Theory]
