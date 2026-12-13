@@ -42,16 +42,12 @@ BEGIN
         failed := array_append(failed, 'application role owns objects in public schema');
     END IF;
 
-    IF NOT has_table_privilege(current_user, 'public."__EFMigrationsHistory"', 'SELECT')
-       AND to_regclass('public."__EFMigrationsHistory"') IS NOT NULL THEN
-        failed := array_append(failed, 'application role lacks expected migration-history visibility check');
-    END IF;
-
     IF to_regclass('public."__EFMigrationsHistory"') IS NOT NULL
-       AND (has_table_privilege(current_user, 'public."__EFMigrationsHistory"', 'INSERT')
+       AND (has_table_privilege(current_user, 'public."__EFMigrationsHistory"', 'SELECT')
+         OR has_table_privilege(current_user, 'public."__EFMigrationsHistory"', 'INSERT')
          OR has_table_privilege(current_user, 'public."__EFMigrationsHistory"', 'UPDATE')
          OR has_table_privilege(current_user, 'public."__EFMigrationsHistory"', 'DELETE')) THEN
-        failed := array_append(failed, 'application role can modify EF migration history');
+        failed := array_append(failed, 'application role can access or modify EF migration history');
     END IF;
 
     FOR item IN
