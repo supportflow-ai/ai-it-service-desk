@@ -47,9 +47,12 @@ Build trước khi dùng `--no-build`, cùng mã và cấu hình `Release`:
 ```sh
 dotnet restore src/backend/ServiceDesk.sln --locked-mode
 dotnet build src/backend/ServiceDesk.sln -c Release --no-restore
-dotnet test src/backend/ServiceDesk.sln -c Release --no-build --filter "Category!=Integration"
+dotnet test src/backend/ServiceDesk.sln -c Release --no-build --filter "Category!=Integration&Category!=R2Live"
 dotnet test src/backend/ServiceDesk.sln -c Release --no-build --filter "Category=Integration"
+python scripts/run_r2_tests.py --no-build
 ```
+
+Lưu ý: `dotnet test` không có `--filter` sẽ chọn toàn bộ các nhóm gồm cả `Category=R2Live`. Nhóm `R2Live` chỉ chạy khi cấu hình đủ bốn biến `R2_TEST__*` cho bucket test riêng (không fallback sang `R2__*`).
 
 Chạy riêng một project, kiểm thử kiến trúc hoặc lọc theo tên (thay `TEN_TEST_DAY_DU` bằng tên thực tế):
 

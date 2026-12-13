@@ -14,8 +14,9 @@ namespace ServiceDesk.Modules.Ticketing.Infrastructure;
 internal sealed class ClamAvAttachmentScanner(IObjectStorageService storage, IOptions<AttachmentScanningOptions> options)
     : IAttachmentScanner, IDisposable
 {
-    private readonly SemaphoreSlim _slots = new(4);
-
+    private readonly SemaphoreSlim _slots = new(
+        options.Value.MaxConcurrentScans,
+        options.Value.MaxConcurrentScans);
     public Task ScanAsync(string key, long expectedSize, string contentType, CancellationToken cancellationToken = default) =>
         ProcessAsync(key, expectedSize, contentType, copy: false, cancellationToken);
 

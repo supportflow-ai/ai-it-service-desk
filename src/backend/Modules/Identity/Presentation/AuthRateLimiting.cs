@@ -151,44 +151,64 @@ public sealed class AuthEmailRateLimiter : IDisposable
     public bool TryAcquire(AuthEmailOperation operation, string? email, out TimeSpan retryAfter)
     {
         retryAfter = TimeSpan.Zero;
-        if (!options.Enabled || string.IsNullOrWhiteSpace(email)) return true;
+
+        if (!options.Enabled || string.IsNullOrWhiteSpace(email))
+            return true;
 
         var window = TimeSpan.FromSeconds(options.EmailWindowSeconds);
         var trimmed = email.AsSpan().Trim();
+
         if (trimmed.Length > MaxEmailLength)
         {
             retryAfter = window;
             return false;
         }
+
         var key = operation + ":" + trimmed.ToString().ToLowerInvariant();
 
         lock (sync)
         {
             var now = clock.UtcNow;
-            if (!counters.TryGetValue(key, out var counter))
+            WindowCounter counter;
+
+            if (counters.TryGetValue(key, out var existing))
+            {
+                counter = now - existing.Start >= window
+                    ? new WindowCounter(now, 0)
+                    : existing;
+            }
+            else
             {
                 if (counters.Count >= MaxPartitions)
                 {
-                    string? oldestKey = null;
-                    var oldestStart = DateTimeOffset.MaxValue;
+                    var expiredKeys = new List<string>();
+
                     foreach (var pair in counters)
                     {
-                        var remaining = pair.Value.Start + window - now;
-                        if (remaining <= TimeSpan.Zero)
-                            counters.Remove(pair.Key);
-                        else if (pair.Value.Start < oldestStart)
-                        {
-                            oldestStart = pair.Value.Start;
-                            oldestKey = pair.Key;
-                        }
+                        if (pair.Value.Start + window <= now)
+                            expiredKeys.Add(pair.Key);
                     }
-                    if (counters.Count >= MaxPartitions && oldestKey is not null)
-                        counters.Remove(oldestKey);
+
+                    foreach (var expiredKey in expiredKeys)
+                        counters.Remove(expiredKey);
+
+                    if (counters.Count >= MaxPartitions)
+                    {
+                        var earliestExpiry = DateTimeOffset.MaxValue;
+
+                        foreach (var pair in counters)
+                        {
+                            var expiry = pair.Value.Start + window;
+
+                            if (expiry < earliestExpiry)
+                                earliestExpiry = expiry;
+                        }
+
+                        retryAfter = earliestExpiry - now;
+                        return false;
+                    }
                 }
-                counter = new WindowCounter(now, 0);
-            }
-            else if (now - counter.Start >= window)
-            {
+
                 counter = new WindowCounter(now, 0);
             }
 

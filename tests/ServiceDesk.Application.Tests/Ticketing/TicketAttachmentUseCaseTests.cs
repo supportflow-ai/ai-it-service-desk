@@ -72,14 +72,14 @@ public sealed class TicketAttachmentUseCaseTests
     }
 
     [Fact]
-    public async Task DownloadUrl_MinIOThrows_ThrowsServiceUnavailable()
+    public async Task DownloadUrl_ObjectStorageThrows_ThrowsServiceUnavailable()
     {
         var validKey = $"tickets/{_ticketId}/document.pdf";
         var attachment = new TicketAttachmentDto(Guid.NewGuid(), _ticketId, "document.pdf", 5, "application/pdf", validKey, _userId, _now.UtcDateTime);
         _attachmentStore.Setup(s => s.GetByStorageKeyAsync(_ticketId, validKey, It.IsAny<CancellationToken>())).ReturnsAsync(attachment);
         _scanner.Setup(s => s.PrepareDownloadAsync(attachment, It.IsAny<CancellationToken>())).ReturnsAsync(validKey);
         _storageService.Setup(s => s.GetPresignedDownloadUrlAsync("servicedesk-test", validKey, 300, It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new Exception("MinIO offline"));
+            .ThrowsAsync(new Exception("Object storage offline"));
 
         var useCase = new GetAttachmentDownloadUrlUseCase(_ticketQueries.Object, _storageService.Object, _attachmentStore.Object, _user.Object, _scanner.Object);
 
