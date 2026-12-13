@@ -25,4 +25,8 @@
     <PackageReference Include="Testcontainers.PostgreSql" Version="4.16.0" />
   </ItemGroup>
 
+  <ItemGroup>
+    <None Include="..\..\scripts\sql\*.sql" CopyToOutputDirectory="PreserveNewest" Link="scripts\sql\%(Filename)%(Extension)" />
+  </ItemGroup>
+
 </Project>
