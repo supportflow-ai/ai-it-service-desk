@@ -21,7 +21,7 @@ Ghi lại commit backend/giao diện/hạ tầng, kết quả CI, tên dự án 
 
 Khi chuyển kho hoặc tên dự án Compose, cấu hình vùng dữ liệu ngoài trỏ tới đúng vùng cũ; kiểm tra để tránh vô tình tạo vùng trống thay thế. Sao lưu cơ sở dữ liệu và xác minh phục hồi ở môi trường thử nghiệm. Lệnh `down -v` chỉ dành cho hệ thống CI được xác nhận dùng một lần.
 
-Chuẩn bị cửa sổ bảo trì, người phụ trách, phiên bản khôi phục và tiêu chí dừng. Quyền ứng dụng chỉ gồm quyền đọc/ghi dữ liệu, sequence/hàm cần thiết; tài khoản sở hữu cấu trúc dùng riêng cho migration.
+Chuẩn bị cửa sổ bảo trì, người phụ trách, phiên bản khôi phục và tiêu chí dừng. Quyền ứng dụng chỉ gồm quyền đọc/ghi dữ liệu, sequence/hàm cần thiết; tài khoản sở hữu cấu trúc dùng riêng cho migration (quy trình bootstrap và xác minh role PostgreSQL xem tại [hướng dẫn cấp quyền PostgreSQL](postgresql-role-provisioning.md)).
 
 ## Các bước ở môi trường thử nghiệm hoặc production
 
