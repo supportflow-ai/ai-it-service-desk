@@ -78,13 +78,20 @@ builder.Services.AddSwaggerGen(options =>
     });
 });
 
-// --- Cấu hình CORS cho môi trường phát triển ---
+// --- Cấu hình CORS (hỗ trợ cả mảng AllowedOrigins:0..n và chuỗi ngăn cách bằng dấu phẩy/chấm phẩy) ---
+var allowedOrigins = (builder.Configuration.GetSection("AllowedOrigins").Get<string[]>() ?? [])
+    .Append(builder.Configuration["AllowedOrigins"])
+    .Where(v => !string.IsNullOrWhiteSpace(v))
+    .SelectMany(v => v!.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+    .Distinct(StringComparer.OrdinalIgnoreCase)
+    .ToArray();
+if (allowedOrigins.Length == 0) allowedOrigins = ["http://localhost:5173"];
+
 builder.Services.AddCors(options =>
 {
     options.AddDefaultPolicy(policy =>
     {
-        policy.WithOrigins(
-                builder.Configuration.GetSection("AllowedOrigins").Get<string[]>() ?? ["http://localhost:5173"])
+        policy.WithOrigins(allowedOrigins)
             .AllowAnyHeader()
             .AllowAnyMethod()
             .AllowCredentials();
@@ -122,8 +129,8 @@ else
 
 app.UseStatusCodePages();
 app.UseCors();
-app.UseRateLimiter();
 app.UseAuthentication();
+app.UseRateLimiter();
 app.UseAuthorization();
 
 // Đăng ký các nhóm route API (mỗi module sở hữu endpoint của mình trong thư mục Presentation)

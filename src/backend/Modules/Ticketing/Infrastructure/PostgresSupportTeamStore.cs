@@ -1,5 +1,7 @@
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using ServiceDesk.Modules.Ticketing.Application.Ports;
+using ServiceDesk.Modules.Ticketing.Application.SupportTeams;
 using ServiceDesk.Modules.Ticketing.Domain;
 
 namespace ServiceDesk.Modules.Ticketing.Infrastructure;
@@ -28,7 +30,14 @@ internal sealed class PostgresSupportTeamStore(DbContext context) : ISupportTeam
     public async Task AddTeamAsync(SupportTeam team, CancellationToken cancellationToken = default)
     {
         context.Set<SupportTeam>().Add(team);
-        await context.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            throw new SupportTeamConflictException("Mã nhóm hỗ trợ đã tồn tại.");
+        }
     }
 
     public async Task UpdateTeamAsync(SupportTeam team, CancellationToken cancellationToken = default)
@@ -50,7 +59,14 @@ internal sealed class PostgresSupportTeamStore(DbContext context) : ISupportTeam
     public async Task AddMemberAsync(SupportTeamMember member, CancellationToken cancellationToken = default)
     {
         context.Set<SupportTeamMember>().Add(member);
-        await context.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            throw new TeamMemberConflictException("Người dùng đã là thành viên của nhóm hỗ trợ này.");
+        }
     }
 
     public async Task RemoveMemberAsync(Guid teamId, Guid userId, CancellationToken cancellationToken = default)

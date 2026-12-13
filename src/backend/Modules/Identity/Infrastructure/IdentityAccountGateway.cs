@@ -147,14 +147,14 @@ internal sealed class IdentityAccountGateway(UserManager<IdentityUser> users, Db
         DateTime revokeSessionsAt, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        await UserSessionLock.LockAsync(context, userId, cancellationToken);
         var user = await users.FindByIdAsync(userId);
         if (user is null)
         {
             return IdentityOperationResult.Failed("User not found.");
         }
 
-        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
-        await UserSessionLock.LockAsync(context, user.Id, cancellationToken);
         var result = await users.ChangePasswordAsync(user, currentPassword, newPassword);
         if (!result.Succeeded)
         {
@@ -176,23 +176,23 @@ internal sealed class IdentityAccountGateway(UserManager<IdentityUser> users, Db
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var user = await users.FindByIdAsync(userId);
-        if (user is null)
-        {
-            return IdentityOperationResult.Failed("User not found.");
-        }
-
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         // Khóa dòng vai trò Admin: mọi lần gán vai trò chờ nhau tại đây, nên phép đếm Admin bên dưới luôn thấy
         // kết quả của lần trước và hai yêu cầu đồng thời không thể cùng gỡ hai Admin cuối cùng.
         await context.Database.ExecuteSqlInterpolatedAsync(
             $"SELECT 1 FROM public.\"AspNetRoles\" WHERE \"NormalizedName\" = {RoleNames.Admin.ToUpperInvariant()} FOR UPDATE",
             cancellationToken);
-        await UserSessionLock.LockAsync(context, user.Id, cancellationToken);
+        await UserSessionLock.LockAsync(context, userId, cancellationToken);
+        var user = await users.FindByIdAsync(userId);
+        if (user is null)
+        {
+            return IdentityOperationResult.Failed("User not found.");
+        }
+
         var currentRoles = await users.GetRolesAsync(user);
         if (currentRoles.Contains(RoleNames.Admin, StringComparer.OrdinalIgnoreCase) &&
             !roles.Contains(RoleNames.Admin, StringComparer.OrdinalIgnoreCase) &&
-            (await users.GetUsersInRoleAsync(RoleNames.Admin)).Count <= 1)
+            (await users.GetUsersInRoleAsync(RoleNames.Admin)).Count(a => a.LockoutEnd != DateTimeOffset.MaxValue) <= 1)
         {
             return IdentityOperationResult.Failed("Không thể gỡ vai trò Admin của quản trị viên cuối cùng.");
         }

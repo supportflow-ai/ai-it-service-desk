@@ -58,7 +58,7 @@ public static class SupportTeamEndpoints
             return Results.Created($"/api/support-teams/{id}/members/{member.UserId}", member);
         })
         .WithName("AddSupportTeamMember")
-        .RequireAuthorization()
+        .RequireAuthorization(PolicyNames.RequireAgent)
         .Produces<SupportTeamMemberDto>(StatusCodes.Status201Created)
         .Produces(StatusCodes.Status400BadRequest)
         .Produces(StatusCodes.Status401Unauthorized)
@@ -76,7 +76,7 @@ public static class SupportTeamEndpoints
             return Results.NoContent();
         })
         .WithName("RemoveSupportTeamMember")
-        .RequireAuthorization()
+        .RequireAuthorization(PolicyNames.RequireAgent)
         .Produces(StatusCodes.Status204NoContent)
         .Produces(StatusCodes.Status401Unauthorized)
         .Produces(StatusCodes.Status404NotFound);

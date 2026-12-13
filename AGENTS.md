@@ -22,7 +22,7 @@ Kho này sở hữu API, nghiệp vụ, phân quyền, truy cập dữ liệu, t
 | `src/backend/Hosts/Api` | Host HTTP: ghép module, middleware, health, JWT |
 | `src/backend/Hosts/Worker` | Host tiến trình nền, không phụ thuộc HTTP |
 | `src/backend/Hosts/Migrator` | CLI vận hành: `migrate`, `seed-roles`, `seed-demo`, `bootstrap-admin`, `check-production` |
-| `src/backend/Platform` | `ApplicationDbContext`, migration, bảo trì DB, MinIO, đồng hồ hệ thống; không chứa nghiệp vụ |
+| `src/backend/Platform` | `ApplicationDbContext`, migration, bảo trì DB, lưu trữ tệp (Cloudflare R2 theo ADR-017), đồng hồ hệ thống; không chứa nghiệp vụ |
 | `src/backend/BuildingBlocks/SharedKernel`, `SharedKernel.Web` | Kiểu dùng chung nhiều module; thành phần HTTP dùng chung |
 | `src/backend/Modules/<Module>` | Identity, Ticketing, Knowledge, AIAssistance; mỗi module một project `ServiceDesk.Modules.<Module>` |
 | `tests/` | `Domain.Tests`, `Application.Tests`, `ArchitectureTests`, `IntegrationTests` (PostgreSQL thật) |
@@ -47,9 +47,12 @@ Build trước khi dùng `--no-build`, cùng mã và cấu hình `Release`:
 ```sh
 dotnet restore src/backend/ServiceDesk.sln --locked-mode
 dotnet build src/backend/ServiceDesk.sln -c Release --no-restore
-dotnet test src/backend/ServiceDesk.sln -c Release --no-build --filter "Category!=Integration"
+dotnet test src/backend/ServiceDesk.sln -c Release --no-build --filter "Category!=Integration&Category!=R2Live"
 dotnet test src/backend/ServiceDesk.sln -c Release --no-build --filter "Category=Integration"
+python scripts/run_r2_tests.py --no-build
 ```
+
+Lưu ý: `dotnet test` không có `--filter` sẽ chọn toàn bộ các nhóm gồm cả `Category=R2Live`. Nhóm `R2Live` chỉ chạy khi cấu hình đủ bốn biến `R2_TEST__*` cho bucket test riêng (không fallback sang `R2__*`).
 
 Chạy riêng một project, kiểm thử kiến trúc hoặc lọc theo tên (thay `TEN_TEST_DAY_DU` bằng tên thực tế):
 
@@ -93,7 +96,7 @@ Sau refactor không chủ đích đổi schema, dùng `has-pending-model-changes
 
 ## 3. Kiến trúc và ranh giới module
 
-Modular Monolith, tổ chức **module trước, Clean Architecture bên trong module** ([ADR-015](docs/adr/ADR-015-module-first-clean-architecture.md); ADR đã hợp nhất vào `dev`, chờ nhóm duyệt). Tài liệu bằng chứng và đề xuất cũ (`docs/reviews`, `docs/sprint-1`, `artifacts`, `docs/architecture/0[1-6]-*.md`) còn ghi đường dẫn `ServiceDesk.Domain/Application/...` của mốc cũ: chỉ dùng để truy vết, không dùng làm chỗ đặt mã mới.
+Modular Monolith, tổ chức **module trước, Clean Architecture bên trong module** ([ADR-015](docs/adr/ADR-015-module-first-clean-architecture.md); ADR đã được chấp nhận ngày 2026-11-13). Tài liệu bằng chứng và đề xuất cũ (`docs/reviews`, `docs/sprint-1`, `artifacts`, `docs/architecture/0[1-6]-*.md`) còn ghi đường dẫn `ServiceDesk.Domain/Application/...` của mốc cũ: chỉ dùng để truy vết, không dùng làm chỗ đặt mã mới.
 
 | Cần viết | Đặt ở |
 | --- | --- |
@@ -103,7 +106,7 @@ Modular Monolith, tổ chức **module trước, Clean Architecture bên trong m
 | Endpoint và request body | `.../Presentation/` |
 | Đăng ký DI của module | `<Module>Module.cs`: `Add<Module>Application`, `Add<Module>Infrastructure`, `Add<Module>Module` |
 | Kiểu dùng chung nhiều module (vai trò, actor, đồng hồ, cổng lưu trữ, ngoại lệ nghiệp vụ) | `src/backend/BuildingBlocks/SharedKernel/`; thành phần HTTP dùng chung ở `src/backend/BuildingBlocks/SharedKernel.Web/` |
-| `ApplicationDbContext`, migration, bảo trì DB, MinIO, đồng hồ hệ thống | `src/backend/Platform/` (không đặt nghiệp vụ ở đây) |
+| `ApplicationDbContext`, migration, bảo trì DB, lưu trữ tệp (Cloudflare R2 theo ADR-017), đồng hồ hệ thống | `src/backend/Platform/` (không đặt nghiệp vụ ở đây) |
 | Ghép module, middleware | `src/backend/Hosts/Api/Program.cs`, `src/backend/Hosts/Worker/WorkerServices.cs`; Identity đăng ký JWT qua `AddIdentityAuthentication` |
 
 ### Quy tắc nào do máy kiểm
@@ -118,6 +121,7 @@ Modular Monolith, tổ chức **module trước, Clean Architecture bên trong m
 
 Các quy tắc dưới đây **không có máy kiểm**, người viết và người duyệt tự giữ:
 
+- **Lưu trữ tệp theo [ADR-017](docs/adr/ADR-017-cloudflare-r2-object-storage.md) (Cloudflare R2, chấp nhận 2026-11-16).** Lưu trữ tệp dùng `R2ObjectStorageService` và presigned PUT/GET qua `IObjectStorageService`. Không thêm lại mã, cấu hình, kiểm thử hay tài liệu mới dựa trên MinIO; xem thêm [kế hoạch R2](docs/architecture/r2-storage-plan.md).
 - Trong module, phụ thuộc chỉ đi vào trong: Presentation → Application → Domain; Infrastructure → Application → Domain. Các tầng cùng nằm trong một project nên vi phạm chỉ bị chặn khi chạy kiểm thử kiến trúc.
 - Application xác thực actor và phân quyền nghiệp vụ. Mẫu: [CreateTicketUseCase](src/backend/Modules/Ticketing/Application/CreateTicket/CreateTicketUseCase.cs). Tách ghi và truy vấn; không tự thêm mediator hoặc Generic Repository.
 - Dùng gateway chuyên biệt, không đưa `DbSet`/`IQueryable`/transaction EF qua cổng Application. Adapter persistence nhận `DbContext` dùng chung (bí danh của `ApplicationDbContext` theo scope) và dùng `Set<T>()`; không tham chiếu `ApplicationDbContext` từ module. API không truy cập persistence để xử lý nghiệp vụ.
@@ -202,9 +206,8 @@ Bàn giao ngắn: tệp và phạm vi chính; cách sửa và hợp đồng ch�
 
 ### Lỗi đã biết khi kiểm thử
 
-Hai test từng đỏ ngẫu nhiên khi máy đang bận (quan sát 2026-11-12 và 2026-11-13, thường ngay sau build), đạt khi chạy riêng và khi chạy lại:
+Test sau từng đỏ ngẫu nhiên khi máy đang bận (quan sát 2026-11-12 và 2026-11-13, thường ngay sau build), đạt khi chạy riêng và khi chạy lại:
 
 - `HttpClassificationAdapterTests.RejectsMismatchedOrExtendedClosedContract`: nhận `Timeout` thay vì `InvalidResponse` do timeout 3 giây của adapter.
-- `MinioAttachmentUploadTests.SignedPolicyEnforcesSizeAndCopyIsNotWritableByOldUploadForm`: `NullReferenceException` trong thư viện Minio khi container MinIO chưa sẵn sàng.
 
 Khi gặp, chạy riêng lớp test (`--filter "FullyQualifiedName~<Lớp>"`) ba lần và chạy lại cả bước; chỉ coi là lỗi thật nếu đỏ ổn định. Nêu rõ trong báo cáo, không giấu và không "sửa" mã không liên quan.

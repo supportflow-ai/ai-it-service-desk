@@ -9,8 +9,9 @@ Thay đổi chỉ tài liệu theo [DoR/DoD](../process/definition-of-ready-done
 ```sh
 dotnet restore src/backend/ServiceDesk.sln --locked-mode
 dotnet build src/backend/ServiceDesk.sln -c Release --no-restore
-dotnet test src/backend/ServiceDesk.sln -c Release --no-build --filter "Category!=Integration"
+dotnet test src/backend/ServiceDesk.sln -c Release --no-build --filter "Category!=Integration&Category!=R2Live"
 dotnet test src/backend/ServiceDesk.sln -c Release --no-build --filter "Category=Integration"
+python scripts/run_r2_tests.py --no-build
 ```
 
 Chỉ dùng `--no-build` sau build thành công cùng mã/cấu hình. Kiểm tra số test thực chạy lớn hơn 0 khi lọc; exit code thành công với không test không là bằng chứng đạt. PostgreSQL dùng Testcontainers với Docker local/runner được giao, không thay bằng SQLite/EF InMemory. Nếu không chạy được tại local, ghi rõ và chờ CI đúng commit; không dùng kết quả cũ làm nghiệm thu.

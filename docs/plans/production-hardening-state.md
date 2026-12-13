@@ -4,6 +4,13 @@ Tệp trạng thái duy nhất của [kế hoạch củng cố production](produ
 
 Trạng thái hợp lệ: Pending, In Progress, Implemented, Verified, Blocked, Not Applicable. `Implemented` không đồng nghĩa `Verified`.
 
+## Bỏ phần MinIO còn sót khỏi Backend — 09/12/2026
+
+- Đối chiếu trên nền `dev@a3fedde`: dọn nốt phần MinIO còn sót ở Backend theo ADR-017 (BE-only, giữ nguyên `docs/team-handbook.md` để đồng bộ 4 repo ở đợt riêng).
+- Đã gỡ 5 alias `MINIO_*` khỏi `scripts/run_backend.py`, bỏ khối `Minio__*` trong `.env.example` (thêm khối `R2_TEST__*` trống) và thêm `.env.r2-test` vào `.gitignore`.
+- Đã thay `AttachmentContentFixture` (container MinIO) bằng `R2AttachmentContentFixture` + `R2TestConfiguration` + `TrackedObjectStorage` (cleanup exact key trước `await` cho pending/final/quarantine, giữ nguyên lỗi test gốc khi cleanup lỗi), chuyển `AttachmentContentIntegrationTests` sang `Category=R2Live`, bổ sung `scripts/run_r2_tests.py`, cập nhật `.github/workflows/ci.yml` (`Category!=Integration&Category!=R2Live` và job `r2_live` ở chế độ chủ động bật qua `workflow_dispatch` với `run_r2_live=true` trong lúc chờ 4 secrets `R2_TEST_*`).
+- Phần còn chờ nghiệm thu ngoài phạm vi offline: chạy `Category=Integration` và `Category=R2Live` với Docker + bucket test Cloudflare R2 thật (`R2_TEST__*`) và xác minh trên CI tin cậy.
+
 ## Cập nhật sau khảo sát & bổ sung API production — 02/12/2026
 
 - Đối chiếu `dev@2565591`: đã bổ sung 9 API production (`classify-draft`, `users/{id}/status`, `users/{id}/unlock`, `attachments/{attachmentId}` DELETE, `sla-policies`, `rag-suggestions`, `reports/ai-performance`, `tickets/{id}/similar`, `reports/export`), tách `AiReportEndpoints.cs`, bật `FallbackPolicy`, giới hạn `/api/diag/*` cho Development, thêm `IRegistrationPolicy` (`Auth:Registration`), và escape wildcard `ILike` trong `PostgresKnowledgeQueries`.
@@ -86,7 +93,7 @@ Hệ quả: chưa task nào có thể chuyển `Verified` trên máy này cho t�
 | G3-03 | Implemented | PostgreSQL request/outbox nguyên tử, payload AES-GCM, claim/lease và retry cùng mã. Đã kiểm capacity/claim đồng thời, rollback, upgrade, lỗi SMTP và restart process thật; toàn suite nguồn cuối 994/994, ba image đạt. Chờ CI/duyệt đúng SHA; bằng chứng tiếp tục sau bàn giao tạm dừng ở cuối tệp. |
 | G3-04 | Implemented | OTP HMAC v1 gắn email/mục đích với khóa riêng bắt buộc. HTTP negative, concurrent reset, rollback password/stamp/OTP/session và log redaction đã kiểm PostgreSQL. Chờ CI/duyệt. |
 | G3-06 | Implemented | Actor bắt buộc ở Application, profile nguyên tử/kiểm IdentityResult, phòng ban kiểm input/conflict đồng thời, trả tên đã lưu và sửa status OpenAPI. RED/GREEN, review, toàn suite 1270 test nguồn cuối và web contract đạt; chờ CI/duyệt đúng SHA. |
-| G3-05 | Implemented | Admission/expiry/counter cùng khóa, tối đa 4096 partition email và 320 ký tự sau trim; đầy trả 429, giữ ngân sách cũ. RED/GREEN, proxy, toàn suite và image đạt local; chờ CI/duyệt đúng SHA. |
+| G3-05 | Implemented | Admission/expiry/counter cùng khóa, tối đa 4096 partition email và 320 ký tự sau trim; chạm giới hạn 4096 sẽ loại entry cũ nhất (chống DoS khóa đăng nhập toàn hệ thống). RED/GREEN, proxy, toàn suite và image đạt local; chờ CI/duyệt đúng SHA. |
 | G4-01 | Implemented | Ma trận canonical và 96 ca source/target cho 12 lệnh, giữ DEC-09; sửa triage enum sai gây mutation một phần sau RED 4 ca. Domain, use case, HTTP lifecycle/quyền/revision/audit và review/gate local cuối đạt; chờ CI/duyệt. |
 | G4-02 | Implemented | 6 ca race mutation hai host dùng chung PostgreSQL, rendezvous trước SaveChanges; một winner/một audit, stale retry không ghi lần hai. Hồi quy idempotency/commit failure/cancellation, review/gate local cuối đạt; chờ CI/duyệt. |
 | G4-03 | Implemented | Policy team/Lead/assignment hiện có đạt; thêm HTTP metadata/download sau revoke, inactive, transfer và direct assignment; không cấp URL cho actor ngoài scope. Hồi quy, review/gate local cuối đạt; chờ CI/duyệt. |

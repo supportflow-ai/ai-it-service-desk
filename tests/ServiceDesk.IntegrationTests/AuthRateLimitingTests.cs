@@ -93,7 +93,8 @@ public sealed class AuthRateLimitingTests
         Assert.Equal(HttpStatusCode.OK, forgot.StatusCode);
     }
 
-[Fact]
+    // Capacity exhaustion must reject old and new email keys consistently.
+    [Fact]
     public async Task FullEmailCapacityReturnsTheSame429AndRetryAfterForOldAndNewEmails()
     {
         await using var factory = new RateLimitFactory(null, o => o.EmailPermitLimit = 1);
@@ -103,14 +104,17 @@ public sealed class AuthRateLimitingTests
             Assert.True(limiter.TryAcquire(AuthEmailOperation.ForgotPassword, $"full-{i}@test.invalid", out _));
 
         using var oldEmail = await client.PostAsJsonAsync("/api/auth/forgot-password", new ForgotPasswordRequest("full-0@test.invalid"));
-        using var newEmail = await client.PostAsJsonAsync("/api/auth/forgot-password", new ForgotPasswordRequest("unknown@test.invalid"));
-        foreach (var response in new[] { oldEmail, newEmail })
+        using var newFirst = await client.PostAsJsonAsync("/api/auth/forgot-password", new ForgotPasswordRequest("unknown@test.invalid"));
+        using var newSecond = await client.PostAsJsonAsync("/api/auth/forgot-password", new ForgotPasswordRequest("unknown@test.invalid"));
+        foreach (var response in new[] { oldEmail, newFirst, newSecond })
         {
             Assert.Equal(HttpStatusCode.TooManyRequests, response.StatusCode);
             Assert.True(response.Headers.RetryAfter?.Delta > TimeSpan.Zero);
             Assert.Contains(AuthRateLimiting.RejectionMessage, await response.Content.ReadAsStringAsync());
         }
-        Assert.Equal(await oldEmail.Content.ReadAsStringAsync(), await newEmail.Content.ReadAsStringAsync());
+        var oldResponse = await oldEmail.Content.ReadAsStringAsync();
+        Assert.Equal(oldResponse, await newFirst.Content.ReadAsStringAsync());
+        Assert.Equal(oldResponse, await newSecond.Content.ReadAsStringAsync());
     }
 
     [Theory]

@@ -59,7 +59,9 @@ public sealed class SlaEvaluationWorker(
         {
             await using var scope = scopeFactory.CreateAsyncScope();
             var useCase = scope.ServiceProvider.GetRequiredService<IEvaluateSla>();
-            var result = await useCase.ExecuteAsync(cancellationToken);
+            using var sweepTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            sweepTimeout.CancelAfter(TimeSpan.FromMinutes(5));
+            var result = await useCase.ExecuteAsync(sweepTimeout.Token);
             cancellationToken.ThrowIfCancellationRequested();
             var completed = UtcNow;
             Volatile.Write(ref _snapshot, new(result.Outcome, started, completed,
@@ -76,7 +78,7 @@ public sealed class SlaEvaluationWorker(
         catch (Exception ex)
         {
             Volatile.Write(ref _snapshot, new("Failure", started, UtcNow, previous.LastSuccessfulAt, null, ex.GetType().Name));
-            logger.LogError("SLA sweep thất bại ({FailureType}).", ex.GetType().Name);
+            logger.LogError(ex, "SLA sweep thất bại ({FailureType}).", ex.GetType().Name);
             throw;
         }
         finally { _sweep.Release(); }

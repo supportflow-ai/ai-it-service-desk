@@ -93,8 +93,13 @@ public static class TicketingModule
     /// <summary>Đăng ký adapter PostgreSQL cho các cổng dữ liệu của Ticketing.</summary>
     public static IServiceCollection AddTicketingInfrastructure(this IServiceCollection services)
     {
-        services.AddOptions<AttachmentScanningOptions>().BindConfiguration("Attachments:MalwareScanning")
-            .Validate(options => options.Port is >= 1 and <= 65535 && options.Host.Length <= 253, "Invalid attachment scanner endpoint.")
+        services.AddOptions<AttachmentScanningOptions>()
+            .BindConfiguration("Attachments:MalwareScanning")
+            .Validate(
+                options => options.Port is >= 1 and <= 65535 &&
+                        options.Host.Length <= 253 &&
+                        options.MaxConcurrentScans is >= 1 and <= 100,
+                "Invalid attachment scanner configuration.")
             .ValidateOnStart();
         services.AddSingleton<IAttachmentScanner, ClamAvAttachmentScanner>();
         services.AddScoped<ITicketWriter, PostgresTicketWriter>();

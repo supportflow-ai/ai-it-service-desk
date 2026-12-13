@@ -51,7 +51,7 @@ API chạy tại `http://localhost:5000`; mở `http://localhost:5000/swagger` �
 
 Database mới cần được người phụ trách chạy `migrate` và `seed-roles` bằng công cụ Migrator sau khi xác minh đích. API/Worker không tự thực hiện các bước này. Database dùng chung đã khởi tạo thì thành viên chỉ cần kết nối, không chạy migration lại theo nhánh cá nhân.
 
-Đăng ký, đăng nhập và thao tác ticket không cần object storage. Luồng tệp dùng `R2__Endpoint`, `R2__AccessKeyId`, `R2__SecretAccessKey`, `R2__Bucket`; bucket phải riêng tư và đích phải được xác nhận. URL upload mặc định 900 giây, download 300 giây, cấu hình bằng `R2__UploadExpirySeconds`/`R2__DownloadExpirySeconds`; TTL sai chặn startup. Các khóa `Minio__*` legacy không cấu hình adapter R2 hiện hành; profile infra cũ cần đối chiếu đúng source/image khi chuẩn bị R2 cutover. Quên mật khẩu ghi yêu cầu vào PostgreSQL; worker nhúng trong API gửi qua `Email__Smtp__*`. Chưa cấu hình SMTP thì job thất bại, không gửi (xem [.env.example](.env.example)). API bắt buộc khóa OTP riêng; các replica dùng cùng khóa và migration `AddDurablePasswordResetJobs` trước khi khởi động. Phản hồi 200 chỉ xác nhận tiếp nhận, không xác nhận thư đã gửi; queue đầy trả 503. AI mặc định NoOp, không cần khóa hay dịch vụ AI. Nếu cần chạy host Worker cho các tác vụ khác, dùng `python scripts/run_backend.py --no-build worker` ở terminal riêng.
+Đăng ký, đăng nhập và thao tác ticket không cần object storage. Luồng tệp dùng `R2__Endpoint`, `R2__AccessKeyId`, `R2__SecretAccessKey`, `R2__Bucket`; bucket phải riêng tư và đích phải được xác nhận. URL upload mặc định 900 giây, download 300 giây, cấu hình bằng `R2__UploadExpirySeconds`/`R2__DownloadExpirySeconds`; TTL sai chặn startup. Quên mật khẩu ghi yêu cầu vào PostgreSQL; worker nhúng trong API gửi qua `Email__Smtp__*`. Chưa cấu hình SMTP thì job thất bại, không gửi (xem [.env.example](.env.example)). API bắt buộc khóa OTP riêng; các replica dùng cùng khóa và migration `AddDurablePasswordResetJobs` trước khi khởi động. Phản hồi 200 chỉ xác nhận tiếp nhận, không xác nhận thư đã gửi; queue đầy trả 503. AI mặc định NoOp, không cần khóa hay dịch vụ AI. Nếu cần chạy host Worker cho các tác vụ khác, dùng `python scripts/run_backend.py --no-build worker` ở terminal riêng.
 
 Luồng xác nhận và tải tệp bắt buộc dùng ClamAV qua `Attachments__MalwareScanning__Host`/`Port` trên mạng riêng. Thiếu scanner hoặc scanner lỗi trả 503; tệp không qua kiểm tra không có URL tải. Dùng [cấu hình ClamAV](config/clamav/clamd.conf) để các giới hạn archive/encrypted không bị bỏ qua; vận hành phải cập nhật cơ sở dữ liệu chữ ký. Tệp legacy cũng được quét, download cấp URL cho bản sao riêng đã quét; mỗi URL phát sinh thêm một lần copy và scan. Object quarantine và bản sao chưa dọn vẫn riêng tư, thời hạn dọn chờ chính sách G4-07; không tự triển khai dịch vụ hoặc dùng bucket thật.
 
@@ -132,17 +132,18 @@ Cần SDK đúng phiên bản trong [global.json](global.json). Dependency đư�
 ```sh
 dotnet restore src/backend/ServiceDesk.sln --locked-mode
 dotnet build src/backend/ServiceDesk.sln -c Release --no-restore
-dotnet test src/backend/ServiceDesk.sln -c Release --no-build --filter "Category!=Integration"
+dotnet test src/backend/ServiceDesk.sln -c Release --no-build --filter "Category!=Integration&Category!=R2Live"
 dotnet test src/backend/ServiceDesk.sln -c Release --no-build --filter "Category=Integration"
+python scripts/run_r2_tests.py --no-build
 ```
 
-Integration tests dùng PostgreSQL 17 Testcontainers và cần Docker đang hoạt động. Application unit tests không cần database: chúng tham chiếu project module nhưng thay cổng dữ liệu bằng mock.
+Integration tests (`Category=Integration`) dùng PostgreSQL 17 Testcontainers và cần Docker đang hoạt động. Nhóm `Category=R2Live` dùng ClamAV Testcontainers và bucket test Cloudflare R2 riêng qua `R2_TEST__*` (không fallback sang `R2__*`); lưu ý chạy `dotnet test` không truyền `--filter` sẽ chọn cả `R2Live`. Application unit tests không cần database: chúng tham chiếu project module nhưng thay cổng dữ liệu bằng mock.
 
 Đợt củng cố Identity thêm hai migration (`AddOtpFailedAttempts`, `AddRefreshTokenFamily`) và một migration tương thích triển khai cuốn chiếu (`DefaultRefreshTokenFamilyForLegacyWriters`); thứ tự áp dụng và quay lui nằm trong runbook. Xem [runbook kiểm chứng](docs/runbooks/backend-hardening-verification.md) để kiểm tra đúng commit và phân biệt test offline với PostgreSQL thật.
 
 ## CI bằng GitHub Actions
 
-[Backend quality gates](.github/workflows/ci.yml) chạy khi mở/cập nhật PR, push vào main/dev/staging hoặc nhánh `codex/**`, và khi chạy thủ công trong tab Actions. Pipeline restore khóa phiên bản, build, unit/architecture/compatibility tests, integration PostgreSQL thật, kiểm tra AI contract và build ba image API, Worker và Migrator. Kết quả test TRX và AI contract được lưu thành workflow artifacts.
+[Backend quality gates](.github/workflows/ci.yml) chạy khi mở/cập nhật PR, push vào main/dev/staging hoặc nhánh `codex/**`, và khi chạy thủ công trong tab Actions. Pipeline restore khóa phiên bản, build, unit/architecture/compatibility tests (`Category!=Integration&Category!=R2Live`), integration PostgreSQL thật (`Category=Integration`), kiểm tra AI contract và build ba image API, Worker và Migrator. Job `r2_live` chạy khi chủ động bật `workflow_dispatch` với `run_r2_live=true` (yêu cầu đủ bốn secrets `R2_TEST_*`, thiếu cấu hình thì fail); trên PR/push mặc định và fork PR (không nhận secrets), bước ghi chú xác nhận rõ `R2Live` chưa chạy. Kết quả test TRX và AI contract được lưu thành workflow artifacts.
 
 Frontend và AI Service kiểm thử và build ở kho riêng. Infra dùng SHA Backend/Web đã ghim cho smoke. Job phát hành GHCR của Backend, Web và AI dùng `workflow_dispatch` với `publish_images=true` khi ref và kho thỏa điều kiện trong workflow. Job này cần quyền ghi package để công bố image và hiện vật truy vết. Việc triển khai production theo runbook Infra. [Hướng dẫn CI và phát hành](docs/runbooks/github-actions.md) · [Truy vết image Backend](docs/runbooks/backend-ghcr-traceability.md)
 
