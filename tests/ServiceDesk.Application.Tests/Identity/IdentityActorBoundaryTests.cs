@@ -1,10 +1,8 @@
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
-using ServiceDesk.Modules.Identity.Application.AssignUserRoles;
+using ServiceDesk.Modules.Identity.Application.Users;
 using ServiceDesk.Modules.Identity.Application.Contracts;
 using ServiceDesk.Modules.Identity.Application.Departments;
-using ServiceDesk.Modules.Identity.Application.GetDepartments;
-using ServiceDesk.Modules.Identity.Application.GetUsersByRole;
 using ServiceDesk.Modules.Identity.Application.Ports;
 using ServiceDesk.Modules.Identity.Domain;
 using ServiceDesk.SharedKernel.Application.Abstractions;

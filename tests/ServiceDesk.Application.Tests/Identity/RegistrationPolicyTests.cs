@@ -3,8 +3,11 @@ using Microsoft.Extensions.Options;
 using Moq;
 using ServiceDesk.Modules.Identity.Application.Contracts;
 using ServiceDesk.Modules.Identity.Application.Ports;
-using ServiceDesk.Modules.Identity.Application.RegisterUser;
-using ServiceDesk.Modules.Identity.Infrastructure;
+using ServiceDesk.Modules.Identity.Application.Auth;
+using ServiceDesk.Modules.Identity.Infrastructure.Accounts;
+using ServiceDesk.Modules.Identity.Infrastructure.Notifications;
+using ServiceDesk.Modules.Identity.Infrastructure.Persistence;
+using ServiceDesk.Modules.Identity.Infrastructure.Security;
 using ServiceDesk.Modules.Identity.Infrastructure.Options;
 using Xunit;
 

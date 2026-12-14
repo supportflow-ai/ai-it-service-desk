@@ -1,7 +1,6 @@
 using Moq;
 using ServiceDesk.SharedKernel.Application.Abstractions;
-using ServiceDesk.Modules.Identity.Application.RegisterUser;
-using ServiceDesk.Modules.Identity.Application.LoginUser;
+using ServiceDesk.Modules.Identity.Application.Auth;
 using ServiceDesk.Modules.Identity.Application.Ports;
 using ServiceDesk.Modules.Identity.Application.Contracts;
 using ServiceDesk.SharedKernel.Authorization;

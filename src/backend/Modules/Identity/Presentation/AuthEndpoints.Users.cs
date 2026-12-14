@@ -2,13 +2,8 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
-using ServiceDesk.Modules.Identity.Application.AssignUserRoles;
+using ServiceDesk.Modules.Identity.Application.Users;
 using ServiceDesk.Modules.Identity.Application.Contracts;
-using ServiceDesk.Modules.Identity.Application.GetCurrentUser;
-using ServiceDesk.Modules.Identity.Application.GetUsersByRole;
-using ServiceDesk.Modules.Identity.Application.UnlockUser;
-using ServiceDesk.Modules.Identity.Application.UpdateCurrentUserProfile;
-using ServiceDesk.Modules.Identity.Application.UpdateUserStatus;
 using ServiceDesk.SharedKernel.Authorization;
 using ServiceDesk.SharedKernel.Web;
 

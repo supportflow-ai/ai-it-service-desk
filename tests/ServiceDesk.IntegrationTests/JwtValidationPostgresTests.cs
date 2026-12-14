@@ -14,10 +14,13 @@ using Npgsql;
 using ServiceDesk.Platform.Persistence;
 using Microsoft.IdentityModel.Tokens;
 using ServiceDesk.Modules.Identity.Application.Contracts;
-using ServiceDesk.Modules.Identity.Application.Common;
+using ServiceDesk.Modules.Identity.Application.Auth;
 using ServiceDesk.Modules.Identity.Domain;
 using ServiceDesk.Modules.Identity.Application.Ports;
-using ServiceDesk.Modules.Identity.Infrastructure;
+using ServiceDesk.Modules.Identity.Infrastructure.Accounts;
+using ServiceDesk.Modules.Identity.Infrastructure.Notifications;
+using ServiceDesk.Modules.Identity.Infrastructure.Persistence;
+using ServiceDesk.Modules.Identity.Infrastructure.Security;
 using ServiceDesk.SharedKernel.Authorization;
 using Xunit;
 

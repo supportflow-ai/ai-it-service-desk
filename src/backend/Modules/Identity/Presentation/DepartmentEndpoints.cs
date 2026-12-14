@@ -4,7 +4,6 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using ServiceDesk.Modules.Identity.Application.Contracts;
 using ServiceDesk.Modules.Identity.Application.Departments;
-using ServiceDesk.Modules.Identity.Application.GetDepartments;
 using ServiceDesk.SharedKernel.Authorization;
 using ServiceDesk.SharedKernel.Web;
 

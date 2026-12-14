@@ -1,6 +1,6 @@
 using Moq;
 using ServiceDesk.SharedKernel.Application.Abstractions;
-using ServiceDesk.Modules.Identity.Application.GetCurrentUser;
+using ServiceDesk.Modules.Identity.Application.Users;
 using ServiceDesk.Modules.Identity.Application.Ports;
 using ServiceDesk.Modules.Identity.Application.Contracts;
 using Xunit;

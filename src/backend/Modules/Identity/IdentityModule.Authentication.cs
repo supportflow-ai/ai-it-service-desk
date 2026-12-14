@@ -6,7 +6,10 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
-using ServiceDesk.Modules.Identity.Infrastructure;
+using ServiceDesk.Modules.Identity.Infrastructure.Accounts;
+using ServiceDesk.Modules.Identity.Infrastructure.Notifications;
+using ServiceDesk.Modules.Identity.Infrastructure.Persistence;
+using ServiceDesk.Modules.Identity.Infrastructure.Security;
 using ServiceDesk.Modules.Identity.Infrastructure.Options;
 
 namespace ServiceDesk.Modules.Identity;

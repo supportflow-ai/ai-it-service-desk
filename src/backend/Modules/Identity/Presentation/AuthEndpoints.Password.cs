@@ -2,10 +2,8 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
-using ServiceDesk.Modules.Identity.Application.ChangePassword;
+using ServiceDesk.Modules.Identity.Application.Passwords;
 using ServiceDesk.Modules.Identity.Application.Contracts;
-using ServiceDesk.Modules.Identity.Application.ForgotPassword;
-using ServiceDesk.Modules.Identity.Application.ResetPassword;
 using ServiceDesk.SharedKernel.Web;
 
 namespace ServiceDesk.Modules.Identity.Presentation;

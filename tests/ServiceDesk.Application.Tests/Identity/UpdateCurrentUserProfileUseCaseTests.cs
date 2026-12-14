@@ -1,7 +1,7 @@
 using Moq;
 using ServiceDesk.Modules.Identity.Application.Contracts;
 using ServiceDesk.Modules.Identity.Application.Ports;
-using ServiceDesk.Modules.Identity.Application.UpdateCurrentUserProfile;
+using ServiceDesk.Modules.Identity.Application.Users;
 using ServiceDesk.SharedKernel.Application.Abstractions;
 using Xunit;
 

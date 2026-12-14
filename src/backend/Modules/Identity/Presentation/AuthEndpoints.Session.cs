@@ -3,10 +3,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using ServiceDesk.Modules.Identity.Application.Contracts;
-using ServiceDesk.Modules.Identity.Application.LoginUser;
-using ServiceDesk.Modules.Identity.Application.RefreshAuth;
-using ServiceDesk.Modules.Identity.Application.RegisterUser;
-using ServiceDesk.Modules.Identity.Application.RevokeToken;
+using ServiceDesk.Modules.Identity.Application.Auth;
 
 namespace ServiceDesk.Modules.Identity.Presentation;
 
