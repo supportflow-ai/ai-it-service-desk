@@ -33,7 +33,7 @@ public sealed class IdentityActorBoundaryTests
         actor.SetupGet(u => u.IsAuthenticated).Returns(authenticated);
         actor.SetupGet(u => u.UserId).Returns(id);
         actor.Setup(u => u.IsInRole(It.IsAny<string>())).Returns(true);
-        var accounts = new Mock<IUserAccountGateway>();
+        var accounts = new Mock<IUserAdminGateway>();
         accounts.Setup(a => a.AssignRolesAsync(It.IsAny<string>(), It.IsAny<IReadOnlyList<string>>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(IdentityOperationResult.Success());
         accounts.Setup(a => a.GetUsersInRoleAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync([]);

@@ -17,14 +17,14 @@ public interface ILoginUser
 /// - Trả về token JWT, refresh token và thông tin user nếu xác thực thành công.
 /// </summary>
 internal sealed class LoginUserUseCase(
-    IUserAccountGateway accounts,
+    IAuthAccountGateway accounts,
     IAccessTokenIssuer tokens,
     IClock clock) : ILoginUser
 {
     public async Task<AuthResult> ExecuteAsync(LoginRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        // Kiểm mật khẩu và lưu refresh token trong cùng một giao dịch (xem IUserAccountGateway.SignInAsync).
+        // Kiểm mật khẩu và lưu refresh token trong cùng một giao dịch (xem IAuthAccountGateway.SignInAsync).
         var signIn = await accounts.SignInAsync(request.Email, request.Password, clock.UtcNow.UtcDateTime, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         if (signIn is null)

@@ -12,7 +12,7 @@ namespace ServiceDesk.Application.Tests.Identity;
 
 public sealed class IdentityUseCaseTests
 {
-    private readonly Mock<IUserAccountGateway> _accounts = new(MockBehavior.Strict);
+    private readonly Mock<IAuthAccountGateway> _accounts = new(MockBehavior.Strict);
     private readonly Mock<IAccessTokenIssuer> _tokens = new(MockBehavior.Strict);
     private readonly Mock<IRefreshTokenStore> _refreshTokens = new();
     private readonly Mock<IClock> _clock = new();

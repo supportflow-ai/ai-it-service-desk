@@ -35,7 +35,7 @@ public sealed class OtpVerificationPostgresTests(TicketIdempotencyPostgresFixtur
         const string newPassword = "Changed@1234";
         using var client = fixture.Second!.CreateClient();
         await using var scope = fixture.First!.Services.CreateAsyncScope();
-        var accounts = scope.ServiceProvider.GetRequiredService<IUserAccountGateway>();
+        var accounts = scope.ServiceProvider.GetRequiredService<IAuthAccountGateway>();
         var user = (await accounts.CreateRequesterAsync($"otp-{Guid.NewGuid():N}@test.invalid", originalPassword, null, default)).User!;
         var protector = scope.ServiceProvider.GetRequiredService<IOtpCodeProtector>();
         var hash = protector.Hash(user.Email, mode == "wrong-purpose" ? "OtherPurpose" : OtpCode.ResetPasswordPurpose, code);
@@ -65,7 +65,7 @@ public sealed class OtpVerificationPostgresTests(TicketIdempotencyPostgresFixtur
     private async Task<(UserInfo User, OtpCode Code)> SeedAsync(string code)
     {
         await using var scope = fixture.First!.Services.CreateAsyncScope();
-        var user = (await scope.ServiceProvider.GetRequiredService<IUserAccountGateway>()
+        var user = (await scope.ServiceProvider.GetRequiredService<IAuthAccountGateway>()
             .CreateRequesterAsync($"reset-{Guid.NewGuid():N}@test.invalid", "Test@1234", null, default)).User!;
         var hash = scope.ServiceProvider.GetRequiredService<IOtpCodeProtector>().Hash(user.Email, OtpCode.ResetPasswordPurpose, code);
         var otp = OtpCode.Issue(user.Email, OtpCode.ResetPasswordPurpose, hash, DateTime.UtcNow);

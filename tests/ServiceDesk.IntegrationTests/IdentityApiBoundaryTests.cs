@@ -24,12 +24,12 @@ public sealed class IdentityApiBoundaryTests(ServiceDeskWebApplicationFactory fa
     private async Task<(HttpClient Client, UserInfo User)> ActorAsync(string role = RoleNames.Requester)
     {
         await using var scope = factory.Services.CreateAsyncScope();
-        var accounts = scope.ServiceProvider.GetRequiredService<IUserAccountGateway>();
-        var user = (await accounts.CreateRequesterAsync($"g306-{Guid.NewGuid():N}@test.invalid", Password, "Original", default)).User!;
+        var authAccounts = scope.ServiceProvider.GetRequiredService<IAuthAccountGateway>();
+        var user = (await authAccounts.CreateRequesterAsync($"g306-{Guid.NewGuid():N}@test.invalid", Password, "Original", default)).User!;
         if (role != RoleNames.Requester)
         {
-            Assert.True((await accounts.AssignRolesAsync(user.UserId, [role], DateTime.UtcNow, default)).Succeeded);
-            user = (await accounts.FindByIdAsync(user.UserId, default))!;
+            Assert.True((await scope.ServiceProvider.GetRequiredService<IUserAdminGateway>().AssignRolesAsync(user.UserId, [role], DateTime.UtcNow, default)).Succeeded);
+            user = (await scope.ServiceProvider.GetRequiredService<IUserProfileGateway>().FindByIdAsync(user.UserId, default))!;
         }
         var client = factory.CreateClient();
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer",
@@ -145,10 +145,10 @@ public sealed class IdentityApiBoundaryTests(ServiceDeskWebApplicationFactory fa
         using var client = actor.Client;
         await using var scope = factory.Services.CreateAsyncScope();
         scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser>>().UserValidators.Add(new RejectProfileValidator());
-        await Assert.ThrowsAsync<InvalidOperationException>(() => scope.ServiceProvider.GetRequiredService<IUserAccountGateway>()
+        await Assert.ThrowsAsync<InvalidOperationException>(() => scope.ServiceProvider.GetRequiredService<IUserProfileGateway>()
             .UpdateProfileAsync(actor.User.UserId, "Rejected", null, default));
         await using var fresh = factory.Services.CreateAsyncScope();
-        var persisted = await fresh.ServiceProvider.GetRequiredService<IUserAccountGateway>().FindByIdAsync(actor.User.UserId, default);
+        var persisted = await fresh.ServiceProvider.GetRequiredService<IUserProfileGateway>().FindByIdAsync(actor.User.UserId, default);
         Assert.Equal("Original", persisted!.FullName);
     }
 

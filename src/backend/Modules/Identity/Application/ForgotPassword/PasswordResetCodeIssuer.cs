@@ -7,7 +7,7 @@ namespace ServiceDesk.Modules.Identity.Application.ForgotPassword;
 
 /// <summary>Phát mã và outbox nguyên tử; retry gửi lại cùng mã đã mã hóa, không phát mã mới.</summary>
 internal sealed class PasswordResetCodeIssuer(
-    IUserAccountGateway accounts,
+    IAuthAccountGateway accounts,
     IPasswordResetJobStore jobs,
     IOtpSender sender,
     IClock clock,

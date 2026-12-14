@@ -15,7 +15,7 @@ public interface IRegisterUser
 /// - Phát sinh access token JWT ngay sau khi đăng ký thành công.
 /// </summary>
 internal sealed class RegisterUserUseCase(
-    IUserAccountGateway accounts,
+    IAuthAccountGateway accounts,
     IAccessTokenIssuer tokens,
     IRegistrationPolicy? registrationPolicy = null) : IRegisterUser
 {

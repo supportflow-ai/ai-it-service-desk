@@ -24,7 +24,9 @@ public sealed class ExtendedIdentityUseCaseTests
     private readonly Mock<IRefreshTokenStore> _refreshTokens = new();
     private readonly Mock<IPasswordResetJobStore> _jobs = new();
     private readonly Mock<IDepartmentQueries> _departmentQueries = new();
-    private readonly Mock<IUserAccountGateway> _accounts = new();
+    private readonly Mock<IAuthAccountGateway> _authAccounts = new();
+    private readonly Mock<IUserProfileGateway> _profileAccounts = new();
+    private readonly Mock<IUserAdminGateway> _adminAccounts = new();
     private readonly Mock<IAccessTokenIssuer> _tokens = new();
     private readonly Mock<ICurrentUser> _currentUser = new();
     private readonly Mock<IClock> _clock = new();
@@ -51,7 +53,7 @@ public sealed class ExtendedIdentityUseCaseTests
         return token;
     }
 
-    private RefreshAuthUseCase Refresh() => new(_refreshTokens.Object, _accounts.Object, _tokens.Object, _clock.Object);
+    private RefreshAuthUseCase Refresh() => new(_refreshTokens.Object, _profileAccounts.Object, _tokens.Object, _clock.Object);
 
     [Fact]
     public async Task RefreshAuth_WithValidToken_RotatesAndReturnsNewTokens()
@@ -61,7 +63,7 @@ public sealed class ExtendedIdentityUseCaseTests
         var stored = StoredToken(userId);
         _refreshTokens.Setup(r => r.FindByHashAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(stored);
         _refreshTokens.Setup(r => r.TryRotateAsync(stored.Id, It.IsAny<RefreshToken>(), _now.UtcDateTime, It.IsAny<CancellationToken>())).ReturnsAsync(true);
-        _accounts.Setup(a => a.FindByIdAsync(userId, It.IsAny<CancellationToken>())).ReturnsAsync(user);
+        _profileAccounts.Setup(a => a.FindByIdAsync(userId, It.IsAny<CancellationToken>())).ReturnsAsync(user);
         _tokens.Setup(t => t.GenerateToken(user)).Returns("new-jwt-token");
 
         var result = await Refresh().ExecuteAsync(new RefreshAuthRequest("raw-refresh-token"));
@@ -106,7 +108,7 @@ public sealed class ExtendedIdentityUseCaseTests
         var stored = StoredToken(userId);
         _refreshTokens.Setup(r => r.FindByHashAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(stored);
         _refreshTokens.Setup(r => r.TryRotateAsync(stored.Id, It.IsAny<RefreshToken>(), _now.UtcDateTime, It.IsAny<CancellationToken>())).ReturnsAsync(false);
-        _accounts.Setup(a => a.FindByIdAsync(userId, It.IsAny<CancellationToken>()))
+        _profileAccounts.Setup(a => a.FindByIdAsync(userId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new UserInfo { UserId = userId, Email = "user@test.com", Roles = [RoleNames.Requester] });
 
         var result = await Refresh().ExecuteAsync(new RefreshAuthRequest("raced-token"));
@@ -156,7 +158,7 @@ public sealed class ExtendedIdentityUseCaseTests
         Assert.Equal("IT", result[0].Code);
     }
 
-    private ChangePasswordUseCase ChangePassword() => new(_accounts.Object, _currentUser.Object, _clock.Object);
+    private ChangePasswordUseCase ChangePassword() => new(_profileAccounts.Object, _currentUser.Object, _clock.Object);
 
     [Fact]
     public async Task ChangePassword_PassesClockTimeSoGatewayRevokesSessionsInSameTransaction()
@@ -164,13 +166,13 @@ public sealed class ExtendedIdentityUseCaseTests
         var userId = Guid.NewGuid();
         _currentUser.SetupGet(u => u.IsAuthenticated).Returns(true);
         _currentUser.SetupGet(u => u.UserId).Returns(userId.ToString());
-        _accounts.Setup(a => a.ChangePasswordAsync(userId.ToString(), "oldpass", "newpass", _now.UtcDateTime, It.IsAny<CancellationToken>()))
+        _profileAccounts.Setup(a => a.ChangePasswordAsync(userId.ToString(), "oldpass", "newpass", _now.UtcDateTime, It.IsAny<CancellationToken>()))
             .ReturnsAsync(IdentityOperationResult.Success());
 
         var result = await ChangePassword().ExecuteAsync(new ChangePasswordRequest("oldpass", "newpass"));
 
         Assert.True(result.Succeeded);
-        _accounts.Verify(a => a.ChangePasswordAsync(userId.ToString(), "oldpass", "newpass", _now.UtcDateTime, It.IsAny<CancellationToken>()), Times.Once);
+        _profileAccounts.Verify(a => a.ChangePasswordAsync(userId.ToString(), "oldpass", "newpass", _now.UtcDateTime, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -179,7 +181,7 @@ public sealed class ExtendedIdentityUseCaseTests
         var userId = Guid.NewGuid();
         _currentUser.SetupGet(u => u.IsAuthenticated).Returns(true);
         _currentUser.SetupGet(u => u.UserId).Returns(userId.ToString());
-        _accounts.Setup(a => a.ChangePasswordAsync(userId.ToString(), "wrong", "newpass", It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
+        _profileAccounts.Setup(a => a.ChangePasswordAsync(userId.ToString(), "wrong", "newpass", It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(IdentityOperationResult.Failed("Incorrect password."));
 
         var result = await ChangePassword().ExecuteAsync(new ChangePasswordRequest("wrong", "newpass"));
@@ -192,7 +194,7 @@ public sealed class ExtendedIdentityUseCaseTests
 
     private ForgotPasswordUseCase ForgotPassword() => new(_resetQueue.Object);
 
-    private PasswordResetCodeIssuer Issuer() => new(_accounts.Object, _jobs.Object, _otpSender.Object, _clock.Object, _protector);
+    private PasswordResetCodeIssuer Issuer() => new(_authAccounts.Object, _jobs.Object, _otpSender.Object, _clock.Object, _protector);
 
     [Theory]
     [InlineData(" User@Test.com ")]
@@ -203,7 +205,7 @@ public sealed class ExtendedIdentityUseCaseTests
 
         Assert.True(result.Succeeded);
         _resetQueue.Verify(q => q.EnqueueAsync(email.Trim().ToLowerInvariant(), It.IsAny<CancellationToken>()), Times.Once);
-        _accounts.VerifyNoOtherCalls();
+        _authAccounts.VerifyNoOtherCalls();
     }
 
     [Fact]
@@ -218,7 +220,7 @@ public sealed class ExtendedIdentityUseCaseTests
     [Fact]
     public async Task ResetCodeIssuer_ForKnownEmail_IssuesHashedCodeAndSendsIt()
     {
-        _accounts.Setup(a => a.EmailExistsAsync("user@test.com", It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        _authAccounts.Setup(a => a.EmailExistsAsync("user@test.com", It.IsAny<CancellationToken>())).ReturnsAsync(true);
         _jobs.Setup(s => s.PrepareAsync(It.IsAny<PasswordResetJob>(), It.IsAny<OtpCode>(), It.IsAny<string>(), _now.UtcDateTime, It.IsAny<CancellationToken>()))
             .ReturnsAsync((PasswordResetJob job, OtpCode otp, string cipher, DateTime now, CancellationToken token) => { job.Prepare(otp, cipher); return job; });
         _jobs.Setup(s => s.RenewForSendAsync(It.IsAny<PasswordResetJob>(), _now.UtcDateTime, It.IsAny<CancellationToken>())).ReturnsAsync(true);
@@ -238,7 +240,7 @@ public sealed class ExtendedIdentityUseCaseTests
     [Fact]
     public async Task ResetCodeIssuer_ForUnknownEmail_IssuesNothing()
     {
-        _accounts.Setup(a => a.EmailExistsAsync("nobody@test.com", It.IsAny<CancellationToken>())).ReturnsAsync(false);
+        _authAccounts.Setup(a => a.EmailExistsAsync("nobody@test.com", It.IsAny<CancellationToken>())).ReturnsAsync(false);
         await Issuer().ProcessAsync(PasswordResetJob.Request("nobody@test.com", _now.UtcDateTime));
         _jobs.Verify(s => s.PrepareAsync(It.IsAny<PasswordResetJob>(), It.IsAny<OtpCode>(), It.IsAny<string>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()), Times.Never);
         _otpSender.Verify(s => s.SendPasswordResetCodeAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()), Times.Never);
@@ -247,7 +249,7 @@ public sealed class ExtendedIdentityUseCaseTests
     [Fact]
     public async Task ResetCodeIssuer_OverHourlyLimit_SendsNothing()
     {
-        _accounts.Setup(a => a.EmailExistsAsync("user@test.com", It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        _authAccounts.Setup(a => a.EmailExistsAsync("user@test.com", It.IsAny<CancellationToken>())).ReturnsAsync(true);
         _jobs.Setup(s => s.PrepareAsync(It.IsAny<PasswordResetJob>(), It.IsAny<OtpCode>(), It.IsAny<string>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((PasswordResetJob?)null);
         await Issuer().ProcessAsync(PasswordResetJob.Request("user@test.com", _now.UtcDateTime));
@@ -278,7 +280,7 @@ public sealed class ExtendedIdentityUseCaseTests
         _passwordReset.Verify(g => g.ResetWithOtpAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
-    private AssignUserRolesUseCase AssignRoles() => new(_accounts.Object, _currentUser.Object, _clock.Object);
+    private AssignUserRolesUseCase AssignRoles() => new(_adminAccounts.Object, _currentUser.Object, _clock.Object);
 
     [Fact]
     public async Task AssignUserRoles_WhenNotAdmin_ThrowsUnauthorizedAccessException()
@@ -296,13 +298,13 @@ public sealed class ExtendedIdentityUseCaseTests
         _currentUser.SetupGet(u => u.UserId).Returns(Guid.NewGuid().ToString());
         var targetId = Guid.NewGuid();
         _currentUser.Setup(u => u.IsInRole(RoleNames.Admin)).Returns(true);
-        _accounts.Setup(a => a.AssignRolesAsync(targetId.ToString(), It.IsAny<IReadOnlyList<string>>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
+        _adminAccounts.Setup(a => a.AssignRolesAsync(targetId.ToString(), It.IsAny<IReadOnlyList<string>>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(IdentityOperationResult.Success());
 
         var result = await AssignRoles().ExecuteAsync(targetId, new AssignRolesRequest([RoleNames.Agent, RoleNames.Requester]));
 
         Assert.True(result.Succeeded);
-        _accounts.Verify(a => a.AssignRolesAsync(targetId.ToString(), It.Is<IReadOnlyList<string>>(r => r.Contains(RoleNames.Agent)),
+        _adminAccounts.Verify(a => a.AssignRolesAsync(targetId.ToString(), It.Is<IReadOnlyList<string>>(r => r.Contains(RoleNames.Agent)),
             _now.UtcDateTime, It.IsAny<CancellationToken>()), Times.Once);
     }
 
@@ -313,7 +315,7 @@ public sealed class ExtendedIdentityUseCaseTests
         _currentUser.SetupGet(u => u.UserId).Returns(Guid.NewGuid().ToString());
         var targetId = Guid.NewGuid();
         _currentUser.Setup(u => u.IsInRole(RoleNames.Admin)).Returns(true);
-        _accounts.Setup(a => a.AssignRolesAsync(targetId.ToString(), It.IsAny<IReadOnlyList<string>>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
+        _adminAccounts.Setup(a => a.AssignRolesAsync(targetId.ToString(), It.IsAny<IReadOnlyList<string>>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(IdentityOperationResult.Failed("Không thể gỡ vai trò Admin của quản trị viên cuối cùng."));
 
         var result = await AssignRoles().ExecuteAsync(targetId, new AssignRolesRequest([RoleNames.Requester]));

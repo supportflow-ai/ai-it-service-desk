@@ -15,7 +15,7 @@ public interface IUpdateUserStatus
 }
 
 internal sealed class UpdateUserStatusUseCase(
-    IUserAccountGateway accounts,
+    IUserAdminGateway accounts,
     ICurrentUser currentUser,
     IClock clock) : IUpdateUserStatus
 {

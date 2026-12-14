@@ -14,7 +14,7 @@ public interface IGetUsersByRole
     Task<IReadOnlyList<UserDirectoryEntry>> ExecuteAsync(GetUsersByRoleQuery query, CancellationToken cancellationToken = default);
 }
 
-internal sealed class GetUsersByRoleUseCase(IUserAccountGateway userGateway, ICurrentUser currentUser) : IGetUsersByRole
+internal sealed class GetUsersByRoleUseCase(IUserAdminGateway userGateway, ICurrentUser currentUser) : IGetUsersByRole
 {
     public async Task<IReadOnlyList<UserDirectoryEntry>> ExecuteAsync(GetUsersByRoleQuery query, CancellationToken cancellationToken = default)
     {

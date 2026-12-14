@@ -10,7 +10,7 @@ namespace ServiceDesk.Application.Tests.Identity;
 
 public sealed class GetUsersByRoleUseCaseTests
 {
-    private readonly Mock<IUserAccountGateway> _userGateway = new();
+    private readonly Mock<IUserAdminGateway> _userGateway = new();
     private readonly Mock<ICurrentUser> _user = new();
 
     public GetUsersByRoleUseCaseTests()

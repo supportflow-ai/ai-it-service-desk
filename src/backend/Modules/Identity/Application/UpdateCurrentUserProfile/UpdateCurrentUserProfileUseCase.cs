@@ -6,7 +6,7 @@ using ServiceDesk.Modules.Identity.Application.Contracts;
 using ServiceDesk.Modules.Identity.Application.Ports;
 
 internal sealed class UpdateCurrentUserProfileUseCase(
-    IUserAccountGateway accounts,
+    IUserProfileGateway accounts,
     ICurrentUser currentUser) : IUpdateCurrentUserProfile
 {
     public async Task<UserInfo?> ExecuteAsync(UpdateCurrentUserProfileCommand command, CancellationToken cancellationToken = default)

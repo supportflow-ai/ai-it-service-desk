@@ -73,7 +73,7 @@ public sealed class PasswordResetJobPostgresTests(TicketIdempotencyPostgresFixtu
     {
         await using var scope = provider.CreateAsyncScope();
         var email = $"delivery-{Guid.NewGuid():N}@test.invalid";
-        var result = await scope.ServiceProvider.GetRequiredService<IUserAccountGateway>().CreateRequesterAsync(email, "Test@1234", null, default);
+        var result = await scope.ServiceProvider.GetRequiredService<IAuthAccountGateway>().CreateRequesterAsync(email, "Test@1234", null, default);
         Assert.NotNull(result.User);
         return email;
     }
@@ -277,7 +277,7 @@ public sealed class PasswordResetJobPostgresTests(TicketIdempotencyPostgresFixtu
         var claim = Assert.IsType<PasswordResetJob>(await ClaimAsync(provider, clock));
         await using var scope = provider.CreateAsyncScope();
         var services = scope.ServiceProvider;
-        var issuer = new PasswordResetCodeIssuer(services.GetRequiredService<IUserAccountGateway>(), services.GetRequiredService<IPasswordResetJobStore>(),
+        var issuer = new PasswordResetCodeIssuer(services.GetRequiredService<IAuthAccountGateway>(), services.GetRequiredService<IPasswordResetJobStore>(),
             sender, clock, new ExpiringProtector(services.GetRequiredService<IOtpCodeProtector>(), clock));
         await issuer.ProcessAsync(claim);
         Assert.Empty(sender.Codes);

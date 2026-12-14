@@ -17,7 +17,7 @@ public interface IAssignUserRoles
 /// Không cho gỡ vai trò Admin của quản trị viên cuối cùng (kiểm tra trong gateway).
 /// </summary>
 internal sealed class AssignUserRolesUseCase(
-    IUserAccountGateway accounts,
+    IUserAdminGateway accounts,
     ICurrentUser currentUser,
     IClock clock) : IAssignUserRoles
 {

@@ -18,7 +18,7 @@ public class UserStatusAndUnlockTests
         var adminId = Guid.NewGuid();
         var user = Mock.Of<ICurrentUser>(u => u.IsAuthenticated && u.UserId == adminId.ToString() && u.IsInRole(RoleNames.Admin));
         var clock = Mock.Of<IClock>(c => c.UtcNow == DateTimeOffset.UtcNow);
-        var sut = new UpdateUserStatusUseCase(Mock.Of<IUserAccountGateway>(), user, clock);
+        var sut = new UpdateUserStatusUseCase(Mock.Of<IUserAdminGateway>(), user, clock);
 
         var result = await sut.ExecuteAsync(adminId, new(false, "Tự khóa"));
 
@@ -32,7 +32,7 @@ public class UserStatusAndUnlockTests
         var actorId = Guid.NewGuid().ToString();
         var user = Mock.Of<ICurrentUser>(u => u.IsAuthenticated && u.UserId == actorId && u.IsInRole(RoleNames.Agent));
         var clock = Mock.Of<IClock>(c => c.UtcNow == DateTimeOffset.UtcNow);
-        var sut = new UpdateUserStatusUseCase(Mock.Of<IUserAccountGateway>(), user, clock);
+        var sut = new UpdateUserStatusUseCase(Mock.Of<IUserAdminGateway>(), user, clock);
 
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => sut.ExecuteAsync(Guid.NewGuid(), new(false)));
     }
@@ -43,7 +43,7 @@ public class UserStatusAndUnlockTests
         var targetId = Guid.NewGuid();
         var actorId = Guid.NewGuid().ToString();
         var user = Mock.Of<ICurrentUser>(u => u.IsAuthenticated && u.UserId == actorId && u.IsInRole(RoleNames.Admin));
-        var gateway = new Mock<IUserAccountGateway>();
+        var gateway = new Mock<IUserAdminGateway>();
         gateway.Setup(g => g.UnlockUserAsync(targetId.ToString(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(IdentityOperationResult.Success());
 

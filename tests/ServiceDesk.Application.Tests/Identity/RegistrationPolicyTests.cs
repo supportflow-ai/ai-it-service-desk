@@ -40,7 +40,7 @@ public class RegistrationPolicyTests
     [Fact]
     public async Task RegisterUserUseCase_PolicyRejects_DoesNotCallAccountGateway()
     {
-        var gateway = new Mock<IUserAccountGateway>(MockBehavior.Strict);
+        var gateway = new Mock<IAuthAccountGateway>(MockBehavior.Strict);
         var tokens = new Mock<IAccessTokenIssuer>(MockBehavior.Strict);
         var policy = new ConfiguredRegistrationPolicy(Options.Create(new RegistrationOptions { Enabled = false }));
         var sut = new RegisterUserUseCase(gateway.Object, tokens.Object, policy);

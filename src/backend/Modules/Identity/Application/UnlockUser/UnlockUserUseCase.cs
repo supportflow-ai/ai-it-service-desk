@@ -12,7 +12,7 @@ public interface IUnlockUser
 }
 
 internal sealed class UnlockUserUseCase(
-    IUserAccountGateway accounts,
+    IUserAdminGateway accounts,
     ICurrentUser currentUser) : IUnlockUser
 {
     public async Task<IdentityOperationResult> ExecuteAsync(

@@ -12,7 +12,7 @@ public interface IChangePassword
 
 /// <summary>Đổi mật khẩu của người đang đăng nhập; thành công thì thu hồi mọi refresh token để đăng xuất các phiên khác.</summary>
 internal sealed class ChangePasswordUseCase(
-    IUserAccountGateway accounts,
+    IUserProfileGateway accounts,
     ICurrentUser currentUser,
     IClock clock) : IChangePassword
 {

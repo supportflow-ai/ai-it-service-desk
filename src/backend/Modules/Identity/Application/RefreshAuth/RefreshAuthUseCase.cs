@@ -18,7 +18,7 @@ public interface IRefreshAuth
 /// </summary>
 internal sealed class RefreshAuthUseCase(
     IRefreshTokenStore refreshTokens,
-    IUserAccountGateway accounts,
+    IUserProfileGateway accounts,
     IAccessTokenIssuer tokens,
     IClock clock) : IRefreshAuth
 {
