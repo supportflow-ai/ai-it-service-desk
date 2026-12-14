@@ -1,6 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
-using ServiceDesk.Modules.Ticketing.Application.ConfirmAttachmentUpload;
+using ServiceDesk.Modules.Ticketing.Application.Attachments;
 using ServiceDesk.Modules.Ticketing.Domain;
 using ServiceDesk.Modules.Ticketing.Infrastructure;
 using Xunit;

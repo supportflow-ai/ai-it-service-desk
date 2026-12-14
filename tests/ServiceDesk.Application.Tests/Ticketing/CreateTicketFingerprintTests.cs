@@ -1,5 +1,5 @@
 using FluentAssertions;
-using ServiceDesk.Modules.Ticketing.Application.CreateTicket;
+using ServiceDesk.Modules.Ticketing.Application.Crud;
 using ServiceDesk.Modules.Ticketing.Application.Idempotency;
 using Xunit;
 

@@ -33,13 +33,13 @@
       "notice": "đề xuất chờ quyết định",
       "replacement": "docs/architecture/current-backend-contract.md"
     },
-    "docs/reviews/README.md": {
+    "docs/archive/reviews/README.md": {
       "kind": "current"
     },
-    "docs/sprint-1/README.md": {
+    "docs/archive/sprint-1/README.md": {
       "kind": "current"
     },
-    "artifacts/README.md": {
+    "docs/archive/artifacts/README.md": {
       "kind": "current"
     },
     "contracts/ai/v1/README.md": {
@@ -95,42 +95,32 @@
       "notice": "Superseded by",
       "replacement": "docs/adr/ADR-013-github-actions.md"
     },
-    "artifacts/TESTER-DEVOPS-REPORT.md": {
+    "docs/archive/artifacts/TESTER-DEVOPS-REPORT.md": {
       "kind": "historical",
       "notice": "Tài liệu lịch sử",
       "replacement": "docs/runbooks/backend-hardening-verification.md"
     },
-    "artifacts/devops/audit-report.md": {
+    "docs/archive/artifacts/devops/audit-report.md": {
       "kind": "historical",
       "notice": "Tài liệu lịch sử",
       "replacement": "docs/runbooks/backend-hardening-verification.md"
     },
-    "artifacts/devops/ci-quality-gates.md": {
+    "docs/archive/artifacts/devops/ci-quality-gates.md": {
       "kind": "historical",
       "notice": "Tài liệu lịch sử",
       "replacement": "docs/runbooks/github-actions.md"
     },
-    "artifacts/devops/clean-integration-environment.md": {
+    "docs/archive/artifacts/devops/clean-integration-environment.md": {
       "kind": "historical",
       "notice": "Tài liệu lịch sử",
       "replacement": "docs/runbooks/environment-runbook.md"
     },
-    "artifacts/devops/dor-dod-review-rules.md": {
-      "kind": "historical",
-      "notice": "Tài liệu lịch sử",
-      "replacement": "docs/process/definition-of-ready-done.md"
-    },
-    "artifacts/devops/pr-branch-jira-convention.md": {
-      "kind": "historical",
-      "notice": "Tài liệu lịch sử",
-      "replacement": "docs/process/branch-commit-pr-convention.md"
-    },
-    "artifacts/devops/smoke-test-report.md": {
+    "docs/archive/artifacts/devops/smoke-test-report.md": {
       "kind": "historical",
       "notice": "Tài liệu lịch sử",
       "replacement": "docs/runbooks/backend-hardening-verification.md"
     },
-    "artifacts/smoke/persistence.md": {
+    "docs/archive/artifacts/smoke/persistence.md": {
       "kind": "historical",
       "notice": "Tài liệu lịch sử",
       "replacement": "docs/runbooks/backend-hardening-verification.md"
@@ -177,9 +167,9 @@
     "docs/runbooks/": "current",
     "docs/process/": "current",
     ".github/": "current",
-    "docs/reviews/": "evidence",
-    "docs/sprint-1/": "evidence",
-    "artifacts/": "evidence",
+    "docs/archive/reviews/": "evidence",
+    "docs/archive/sprint-1/": "evidence",
+    "docs/archive/artifacts/": "evidence",
     "docs/plans/": "current"
   }
 }

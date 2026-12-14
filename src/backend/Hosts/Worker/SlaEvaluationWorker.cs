@@ -1,7 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using ServiceDesk.Modules.Ticketing.Application.EvaluateSla;
+using ServiceDesk.Modules.Ticketing.Application.Sla;
 using ServiceDesk.SharedKernel.Application.Abstractions;
 
 namespace ServiceDesk.Worker;

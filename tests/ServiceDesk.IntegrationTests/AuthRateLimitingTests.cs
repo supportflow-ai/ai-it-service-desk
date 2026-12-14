@@ -10,8 +10,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using ServiceDesk.Modules.Identity.Application.Contracts;
-using ServiceDesk.Modules.Identity.Application.ForgotPassword;
-using ServiceDesk.Modules.Identity.Application.RefreshAuth;
+using ServiceDesk.Modules.Identity.Application.Passwords;
+using ServiceDesk.Modules.Identity.Application.Auth;
 using ServiceDesk.Modules.Identity.Presentation;
 using Xunit;
 

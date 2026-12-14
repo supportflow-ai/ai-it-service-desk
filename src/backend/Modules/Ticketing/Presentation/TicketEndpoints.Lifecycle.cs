@@ -2,14 +2,9 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
-using ServiceDesk.Modules.Ticketing.Application.CancelTicket;
-using ServiceDesk.Modules.Ticketing.Application.CloseTicket;
+using ServiceDesk.Modules.Ticketing.Application.Lifecycle;
 using ServiceDesk.Modules.Ticketing.Application.Contracts;
-using ServiceDesk.Modules.Ticketing.Application.PendingTicket;
-using ServiceDesk.Modules.Ticketing.Application.ReopenTicket;
-using ServiceDesk.Modules.Ticketing.Application.ResolveTicket;
-using ServiceDesk.Modules.Ticketing.Application.ResumeTicket;
-using ServiceDesk.Modules.Ticketing.Application.TriageTicket;
+using ServiceDesk.Modules.Ticketing.Application.Triage;
 using ServiceDesk.Modules.Ticketing.Domain;
 using ServiceDesk.SharedKernel.Authorization;
 

@@ -78,4 +78,31 @@ public class AnalysisDecisionTests
 
         act.Should().Throw<InvalidOperationException>();
     }
+
+    [Fact]
+    public void MatchesDecision_ReturnsTrueOnlyForExactReplay()
+    {
+        var analysis = Analysis();
+        var reviewer = Guid.NewGuid();
+        analysis.RecordDecision(SuggestionDecision.Accepted, reviewer, Now, previous: Before, applied: After, expectedRevision: 3);
+
+        analysis.MatchesDecision(SuggestionDecision.Accepted, reviewer, 3, null).Should().BeTrue();
+        analysis.MatchesDecision(SuggestionDecision.Accepted, Guid.NewGuid(), 3, null).Should().BeFalse();
+        analysis.MatchesDecision(SuggestionDecision.Accepted, reviewer, 4, null).Should().BeFalse();
+        analysis.MatchesDecision(SuggestionDecision.Rejected, reviewer, 3, "Sai").Should().BeFalse();
+    }
+
+    [Fact]
+    public void MatchesDecision_OverrideChecksAppliedValuesAndFallbackCategory()
+    {
+        var analysis = Analysis();
+        var reviewer = Guid.NewGuid();
+        var sameCategoryApplied = new TriageValues(Before.CategoryId, "High", "High", "P1");
+        analysis.RecordDecision(SuggestionDecision.Overridden, reviewer, Now, "Đổi mức", Before, sameCategoryApplied, expectedRevision: 2);
+
+        analysis.MatchesDecision(SuggestionDecision.Overridden, reviewer, 2, "Đổi mức", "High", "High", null).Should().BeTrue();
+        analysis.MatchesDecision(SuggestionDecision.Overridden, reviewer, 2, "Đổi mức", "High", "High", Before.CategoryId).Should().BeTrue();
+        analysis.MatchesDecision(SuggestionDecision.Overridden, reviewer, 2, "Đổi mức", "Low", "High", null).Should().BeFalse();
+        analysis.MatchesDecision(SuggestionDecision.Overridden, reviewer, 2, "Đổi mức", "High", "High", "NET").Should().BeFalse();
+    }
 }

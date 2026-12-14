@@ -1,9 +1,7 @@
 using Moq;
 using ServiceDesk.SharedKernel.Application.Abstractions;
-using ServiceDesk.Modules.Ticketing.Application.GetMyTickets;
-using ServiceDesk.Modules.Ticketing.Application.GetTicketDetail;
+using ServiceDesk.Modules.Ticketing.Application.Crud;
 using ServiceDesk.Modules.Ticketing.Application.Authorization;
-using ServiceDesk.Modules.Ticketing.Application.CreateTicket;
 using ServiceDesk.Modules.Ticketing.Application.Contracts;
 using ServiceDesk.Modules.Ticketing.Application.Idempotency;
 using ServiceDesk.Modules.Ticketing.Application.Ports;

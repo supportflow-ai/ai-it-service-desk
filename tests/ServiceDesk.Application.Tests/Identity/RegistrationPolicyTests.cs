@@ -3,8 +3,11 @@ using Microsoft.Extensions.Options;
 using Moq;
 using ServiceDesk.Modules.Identity.Application.Contracts;
 using ServiceDesk.Modules.Identity.Application.Ports;
-using ServiceDesk.Modules.Identity.Application.RegisterUser;
-using ServiceDesk.Modules.Identity.Infrastructure;
+using ServiceDesk.Modules.Identity.Application.Auth;
+using ServiceDesk.Modules.Identity.Infrastructure.Accounts;
+using ServiceDesk.Modules.Identity.Infrastructure.Notifications;
+using ServiceDesk.Modules.Identity.Infrastructure.Persistence;
+using ServiceDesk.Modules.Identity.Infrastructure.Security;
 using ServiceDesk.Modules.Identity.Infrastructure.Options;
 using Xunit;
 
@@ -40,7 +43,7 @@ public class RegistrationPolicyTests
     [Fact]
     public async Task RegisterUserUseCase_PolicyRejects_DoesNotCallAccountGateway()
     {
-        var gateway = new Mock<IUserAccountGateway>(MockBehavior.Strict);
+        var gateway = new Mock<IAuthAccountGateway>(MockBehavior.Strict);
         var tokens = new Mock<IAccessTokenIssuer>(MockBehavior.Strict);
         var policy = new ConfiguredRegistrationPolicy(Options.Create(new RegistrationOptions { Enabled = false }));
         var sut = new RegisterUserUseCase(gateway.Object, tokens.Object, policy);

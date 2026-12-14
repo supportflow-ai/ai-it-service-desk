@@ -1,7 +1,6 @@
 using Moq;
 using ServiceDesk.SharedKernel.Application.Abstractions;
-using ServiceDesk.Modules.Identity.Application.RegisterUser;
-using ServiceDesk.Modules.Identity.Application.LoginUser;
+using ServiceDesk.Modules.Identity.Application.Auth;
 using ServiceDesk.Modules.Identity.Application.Ports;
 using ServiceDesk.Modules.Identity.Application.Contracts;
 using ServiceDesk.SharedKernel.Authorization;
@@ -12,7 +11,7 @@ namespace ServiceDesk.Application.Tests.Identity;
 
 public sealed class IdentityUseCaseTests
 {
-    private readonly Mock<IUserAccountGateway> _accounts = new(MockBehavior.Strict);
+    private readonly Mock<IAuthAccountGateway> _accounts = new(MockBehavior.Strict);
     private readonly Mock<IAccessTokenIssuer> _tokens = new(MockBehavior.Strict);
     private readonly Mock<IRefreshTokenStore> _refreshTokens = new();
     private readonly Mock<IClock> _clock = new();

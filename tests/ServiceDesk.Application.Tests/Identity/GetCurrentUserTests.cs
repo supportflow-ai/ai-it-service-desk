@@ -1,6 +1,6 @@
 using Moq;
 using ServiceDesk.SharedKernel.Application.Abstractions;
-using ServiceDesk.Modules.Identity.Application.GetCurrentUser;
+using ServiceDesk.Modules.Identity.Application.Users;
 using ServiceDesk.Modules.Identity.Application.Ports;
 using ServiceDesk.Modules.Identity.Application.Contracts;
 using Xunit;
@@ -19,7 +19,7 @@ public sealed class GetCurrentUserTests
         var actor = new Mock<ICurrentUser>();
         actor.SetupGet(u => u.IsAuthenticated).Returns(authenticated);
         actor.SetupGet(u => u.UserId).Returns(id);
-        var accounts = new Mock<IUserAccountGateway>(MockBehavior.Strict);
+        var accounts = new Mock<IUserProfileGateway>(MockBehavior.Strict);
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => new GetCurrentUserUseCase(accounts.Object, actor.Object).ExecuteAsync());
         accounts.VerifyNoOtherCalls();
     }
@@ -33,7 +33,7 @@ public sealed class GetCurrentUserTests
         var actor = new Mock<ICurrentUser>();
         actor.SetupGet(u => u.IsAuthenticated).Returns(true);
         actor.SetupGet(u => u.UserId).Returns(id.ToString());
-        var accounts = new Mock<IUserAccountGateway>(MockBehavior.Strict);
+        var accounts = new Mock<IUserProfileGateway>(MockBehavior.Strict);
         UserInfo? expected = missing ? null : new() { UserId = id.ToString(), Email = "self@test.invalid" };
         accounts.Setup(a => a.FindByIdAsync(id.ToString("D"), It.IsAny<CancellationToken>())).ReturnsAsync(expected);
         Assert.Same(expected, await new GetCurrentUserUseCase(accounts.Object, actor.Object).ExecuteAsync());

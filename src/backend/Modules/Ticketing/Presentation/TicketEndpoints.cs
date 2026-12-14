@@ -3,7 +3,8 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using ServiceDesk.Modules.Ticketing.Application.Contracts;
-using ServiceDesk.Modules.Ticketing.Application.GetTicketCategories;
+using ServiceDesk.Modules.Ticketing.Application.Crud;
+using ServiceDesk.SharedKernel.Authorization;
 using ServiceDesk.SharedKernel.Web;
 
 namespace ServiceDesk.Modules.Ticketing.Presentation;
@@ -42,7 +43,7 @@ public static partial class TicketEndpoints
 
         // GET /api/sla-policies: Lấy bảng ngưỡng SLA (FirstResponse, Resolution) theo mức ưu tiên P1-P4
         app.MapGet("/api/sla-policies", async (
-            [FromServices] Application.GetSlaPolicies.IGetSlaPolicies getSlaPolicies,
+            [FromServices] Application.Crud.IGetSlaPolicies getSlaPolicies,
             CancellationToken ct) =>
         {
             var policies = await getSlaPolicies.ExecuteAsync(ct);
@@ -51,8 +52,8 @@ public static partial class TicketEndpoints
         .AddEndpointFilter<ApiErrorFilter>()
         .WithTags("SLA")
         .WithName("GetSlaPolicies")
-        .RequireAuthorization("RequireAgent")
-        .Produces<IReadOnlyList<Application.GetSlaPolicies.SlaPolicyDto>>(StatusCodes.Status200OK)
+        .RequireAuthorization(PolicyNames.RequireAgent)
+        .Produces<IReadOnlyList<Application.Crud.SlaPolicyDto>>(StatusCodes.Status200OK)
         .Produces(StatusCodes.Status401Unauthorized)
         .Produces(StatusCodes.Status403Forbidden);
 

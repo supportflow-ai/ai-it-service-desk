@@ -1,7 +1,7 @@
 using Moq;
 using ServiceDesk.SharedKernel.Application.Abstractions;
 using ServiceDesk.Modules.Identity.Application.Contracts;
-using ServiceDesk.Modules.Identity.Application.GetUsersByRole;
+using ServiceDesk.Modules.Identity.Application.Users;
 using ServiceDesk.Modules.Identity.Application.Ports;
 using ServiceDesk.SharedKernel.Authorization;
 using Xunit;
@@ -10,7 +10,7 @@ namespace ServiceDesk.Application.Tests.Identity;
 
 public sealed class GetUsersByRoleUseCaseTests
 {
-    private readonly Mock<IUserAccountGateway> _userGateway = new();
+    private readonly Mock<IUserAdminGateway> _userGateway = new();
     private readonly Mock<ICurrentUser> _user = new();
 
     public GetUsersByRoleUseCaseTests()

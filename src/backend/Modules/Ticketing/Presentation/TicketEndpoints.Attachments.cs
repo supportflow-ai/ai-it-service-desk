@@ -2,11 +2,8 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
-using ServiceDesk.Modules.Ticketing.Application.ConfirmAttachmentUpload;
+using ServiceDesk.Modules.Ticketing.Application.Attachments;
 using ServiceDesk.Modules.Ticketing.Application.Contracts;
-using ServiceDesk.Modules.Ticketing.Application.GenerateAttachmentUploadUrl;
-using ServiceDesk.Modules.Ticketing.Application.GetAttachmentDownloadUrl;
-using ServiceDesk.Modules.Ticketing.Application.GetTicketAttachments;
 using ServiceDesk.SharedKernel.Authorization;
 
 namespace ServiceDesk.Modules.Ticketing.Presentation;
@@ -90,7 +87,7 @@ public static partial class TicketEndpoints
         group.MapDelete("/{id:guid}/attachments/{attachmentId:guid}", async (
             Guid id,
             Guid attachmentId,
-            [FromServices] Application.DeleteAttachment.IDeleteTicketAttachment deleteAttachment,
+            [FromServices] Application.Attachments.IDeleteTicketAttachment deleteAttachment,
             CancellationToken ct) =>
         {
             await deleteAttachment.ExecuteAsync(new(id, attachmentId), ct);

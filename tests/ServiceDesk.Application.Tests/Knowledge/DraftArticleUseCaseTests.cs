@@ -1,9 +1,8 @@
 using Moq;
 using ServiceDesk.SharedKernel.Application;
 using ServiceDesk.SharedKernel.Application.Abstractions;
-using ServiceDesk.Modules.Knowledge.Application.CreateDraftArticle;
+using ServiceDesk.Modules.Knowledge.Application.Authoring;
 using ServiceDesk.Modules.Knowledge.Application.Ports;
-using ServiceDesk.Modules.Knowledge.Application.UpdateDraftArticle;
 using ServiceDesk.SharedKernel.Authorization;
 using ServiceDesk.Modules.Knowledge.Domain;
 using Xunit;

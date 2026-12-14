@@ -8,7 +8,7 @@ using ServiceDesk.Modules.AIAssistance.Application.Contracts;
 using ServiceDesk.Modules.AIAssistance.Application.Triage;
 using ServiceDesk.Modules.AIAssistance.Domain;
 using ServiceDesk.Modules.AIAssistance.Infrastructure;
-using ServiceDesk.Modules.Ticketing.Application.TriageTicket;
+using ServiceDesk.Modules.Ticketing.Application.Triage;
 using ServiceDesk.Modules.Ticketing.Domain;
 using ServiceDesk.Modules.Ticketing.Infrastructure;
 using ServiceDesk.Platform.Clock;

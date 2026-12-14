@@ -10,7 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Moq;
 using ServiceDesk.Modules.Ticketing.Presentation;
 using ServiceDesk.SharedKernel.Application.Abstractions;
-using ServiceDesk.Modules.Ticketing.Application.CreateTicket;
+using ServiceDesk.Modules.Ticketing.Application.Crud;
 using ServiceDesk.Modules.Ticketing.Application.Contracts;
 using ServiceDesk.Modules.Ticketing.Application.Idempotency;
 using ServiceDesk.SharedKernel.Authorization;
@@ -33,16 +33,16 @@ public class TicketIdempotencyEndpointTests(TicketIdempotencyPostgresFixture fix
         builder.Services.AddHttpContextAccessor();
         builder.Services.AddScoped<ICurrentUser, HttpCurrentUser>();
         builder.Services.AddSingleton(service);
-        builder.Services.AddSingleton(Mock.Of<ServiceDesk.Modules.Ticketing.Application.GetMyTickets.IGetMyTickets>());
-        builder.Services.AddSingleton(Mock.Of<ServiceDesk.Modules.Ticketing.Application.GetTicketDetail.IGetTicketDetail>());
-        builder.Services.AddSingleton(Mock.Of<ServiceDesk.Modules.Ticketing.Application.UpdateTicket.IUpdateTicket>());
-        builder.Services.AddSingleton(Mock.Of<ServiceDesk.Modules.Ticketing.Application.ClaimTicket.IClaimTicket>());
-        builder.Services.AddSingleton(Mock.Of<ServiceDesk.Modules.Ticketing.Application.PendingTicket.IPendingTicket>());
-        builder.Services.AddSingleton(Mock.Of<ServiceDesk.Modules.Ticketing.Application.ResumeTicket.IResumeTicket>());
-        builder.Services.AddSingleton(Mock.Of<ServiceDesk.Modules.Ticketing.Application.ResolveTicket.IResolveTicket>());
-        builder.Services.AddSingleton(Mock.Of<ServiceDesk.Modules.Ticketing.Application.ReopenTicket.IReopenTicket>());
-        builder.Services.AddSingleton(Mock.Of<ServiceDesk.Modules.Ticketing.Application.CloseTicket.ICloseTicket>());
-        builder.Services.AddSingleton(Mock.Of<ServiceDesk.Modules.Ticketing.Application.CancelTicket.ICancelTicket>());
+        builder.Services.AddSingleton(Mock.Of<ServiceDesk.Modules.Ticketing.Application.Crud.IGetMyTickets>());
+        builder.Services.AddSingleton(Mock.Of<ServiceDesk.Modules.Ticketing.Application.Crud.IGetTicketDetail>());
+        builder.Services.AddSingleton(Mock.Of<ServiceDesk.Modules.Ticketing.Application.Crud.IUpdateTicket>());
+        builder.Services.AddSingleton(Mock.Of<ServiceDesk.Modules.Ticketing.Application.Assignment.IClaimTicket>());
+        builder.Services.AddSingleton(Mock.Of<ServiceDesk.Modules.Ticketing.Application.Lifecycle.IPendingTicket>());
+        builder.Services.AddSingleton(Mock.Of<ServiceDesk.Modules.Ticketing.Application.Lifecycle.IResumeTicket>());
+        builder.Services.AddSingleton(Mock.Of<ServiceDesk.Modules.Ticketing.Application.Lifecycle.IResolveTicket>());
+        builder.Services.AddSingleton(Mock.Of<ServiceDesk.Modules.Ticketing.Application.Lifecycle.IReopenTicket>());
+        builder.Services.AddSingleton(Mock.Of<ServiceDesk.Modules.Ticketing.Application.Lifecycle.ICloseTicket>());
+        builder.Services.AddSingleton(Mock.Of<ServiceDesk.Modules.Ticketing.Application.Lifecycle.ICancelTicket>());
         builder.Services.Configure<JwtOptions>(options =>
         {
             options.SecretKey = TicketIdempotencyPostgresFixture.Secret;

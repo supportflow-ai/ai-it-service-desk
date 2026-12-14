@@ -15,7 +15,7 @@ using Moq;
 using Npgsql;
 using ServiceDesk.Modules.Identity.Application.Contracts;
 using ServiceDesk.Modules.Ticketing.Application.Contracts;
-using ServiceDesk.Modules.Ticketing.Application.CreateTicket;
+using ServiceDesk.Modules.Ticketing.Application.Crud;
 using ServiceDesk.Platform;
 using ServiceDesk.Platform.Persistence;
 using ServiceDesk.SharedKernel.Application.Abstractions;

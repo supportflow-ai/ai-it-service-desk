@@ -1,7 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Moq;
-using ServiceDesk.Modules.Ticketing.Application.EvaluateSla;
+using ServiceDesk.Modules.Ticketing.Application.Sla;
 using ServiceDesk.Worker;
 using Xunit;
 
