@@ -2,7 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using ServiceDesk.Modules.Ticketing.Application.ReconcileAttachments;
+using ServiceDesk.Modules.Ticketing.Application.Attachments;
 
 namespace ServiceDesk.Worker;
 

@@ -1,7 +1,7 @@
 using Moq;
 using ServiceDesk.Modules.Identity.Application.Contracts;
 using ServiceDesk.Modules.Identity.Application.Ports;
-using ServiceDesk.Modules.Identity.Application.UpdateCurrentUserProfile;
+using ServiceDesk.Modules.Identity.Application.Users;
 using ServiceDesk.SharedKernel.Application.Abstractions;
 using Xunit;
 
@@ -9,7 +9,7 @@ namespace ServiceDesk.Application.Tests.Identity;
 
 public sealed class UpdateCurrentUserProfileUseCaseTests
 {
-    private readonly Mock<IUserAccountGateway> _accounts = new();
+    private readonly Mock<IUserProfileGateway> _accounts = new();
     private readonly Mock<ICurrentUser> _currentUser = new();
     private readonly Guid _userId = Guid.NewGuid();
 

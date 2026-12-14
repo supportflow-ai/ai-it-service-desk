@@ -123,7 +123,7 @@ Các quy tắc dưới đây **không có máy kiểm**, người viết và ng�
 
 - **Lưu trữ tệp theo [ADR-017](docs/adr/ADR-017-cloudflare-r2-object-storage.md) (Cloudflare R2, chấp nhận 2026-11-16).** Lưu trữ tệp dùng `R2ObjectStorageService` và presigned PUT/GET qua `IObjectStorageService`. Không thêm lại mã, cấu hình, kiểm thử hay tài liệu mới dựa trên MinIO; xem thêm [kế hoạch R2](docs/architecture/r2-storage-plan.md).
 - Trong module, phụ thuộc chỉ đi vào trong: Presentation → Application → Domain; Infrastructure → Application → Domain. Các tầng cùng nằm trong một project nên vi phạm chỉ bị chặn khi chạy kiểm thử kiến trúc.
-- Application xác thực actor và phân quyền nghiệp vụ. Mẫu: [CreateTicketUseCase](src/backend/Modules/Ticketing/Application/CreateTicket/CreateTicketUseCase.cs). Tách ghi và truy vấn; không tự thêm mediator hoặc Generic Repository.
+- Application xác thực actor và phân quyền nghiệp vụ. Mẫu: [CreateTicketUseCase](src/backend/Modules/Ticketing/Application/Crud/CreateTicketUseCase.cs). Tách ghi và truy vấn; không tự thêm mediator hoặc Generic Repository.
 - Dùng gateway chuyên biệt, không đưa `DbSet`/`IQueryable`/transaction EF qua cổng Application. Adapter persistence nhận `DbContext` dùng chung (bí danh của `ApplicationDbContext` theo scope) và dùng `Set<T>()`; không tham chiếu `ApplicationDbContext` từ module. API không truy cập persistence để xử lý nghiệp vụ.
 - Hiện chỉ AIAssistance tham chiếu Ticketing và chỉ dùng `TicketCategory`, `Impact`, `Urgency`. Không đi vòng qua SharedKernel, helper hay generic; SharedKernel không chứa thực thể hay quy tắc của một module.
 - Module khác cần vai trò hoặc tên hiển thị thì dùng `IUserDirectory` (SharedKernel, Identity cài đặt); host nào ghép module đó phải gọi `AddIdentityUserDirectory`.

@@ -19,6 +19,19 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' && github.ref != 'refs/heads/dev' }}
 jobs:
+  secret_scan:
+    name: Quét bí mật (Gitleaks)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Quét bí mật trên mã nguồn và lịch sử commit gần nhất
+        run: docker run --rm -v "$GITHUB_WORKSPACE:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.24.2 detect --source /repo --redact --no-banner --log-opts="-n 50"
+
   backend:
     runs-on: ubuntu-24.04
     timeout-minutes: 20

@@ -112,7 +112,7 @@ Chủ dự án chỉ yêu cầu ánh xạ nguồn thay thế ở mức tệp. C�
 | [05-comment-and-internal-note-privacy-contract.md](https://github.com/supportflow-ai/ai-it-service-desk/blob/db756d27f07819cefca208548d8ecc8155fa0d48/docs/architecture/05-comment-and-internal-note-privacy-contract.md) | Ma trận quyền (mục ghi chú nội bộ), quy tắc bảo mật | DEC-02, DEC-03 |
 | [06-ticket-assignment-policy.md](https://github.com/supportflow-ai/ai-it-service-desk/blob/db756d27f07819cefca208548d8ecc8155fa0d48/docs/architecture/06-ticket-assignment-policy.md) | ADR-016, ma trận quyền | DEC-02 |
 | [07-attachment-security-limits-and-policy.md](https://github.com/supportflow-ai/ai-it-service-desk/blob/db756d27f07819cefca208548d8ecc8155fa0d48/docs/architecture/07-attachment-security-limits-and-policy.md) | Ma trận quyền (mục tệp đính kèm); 30 MiB/phiếu cũ bị thay bằng 50 MiB/phiếu đã duyệt | DEC-06, DEC-07 |
-| [08-sprint-acceptance-and-governance-record.md](https://github.com/supportflow-ai/ai-it-service-desk/blob/db756d27f07819cefca208548d8ecc8155fa0d48/docs/architecture/08-sprint-acceptance-and-governance-record.md) | [Hồ sơ Sprint 1](../sprint-1/README.md); nhãn nghiệm thu cũ không ký nhận mã mới | DEC-08 |
+| [08-sprint-acceptance-and-governance-record.md](https://github.com/supportflow-ai/ai-it-service-desk/blob/db756d27f07819cefca208548d8ecc8155fa0d48/docs/architecture/08-sprint-acceptance-and-governance-record.md) | [Hồ sơ Sprint 1](../archive/sprint-1/README.md); nhãn nghiệm thu cũ không ký nhận mã mới | DEC-08 |
 
 ## 3. Điều kiện và trạng thái đưa tệp ra khỏi HEAD
 

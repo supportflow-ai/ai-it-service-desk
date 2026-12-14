@@ -3,7 +3,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Moq;
-using ServiceDesk.Modules.Ticketing.Application.ReconcileAttachments;
+using ServiceDesk.Modules.Ticketing.Application.Attachments;
 using ServiceDesk.Worker;
 using Xunit;
 

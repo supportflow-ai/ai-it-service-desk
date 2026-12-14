@@ -1,34 +1,15 @@
 using Microsoft.Extensions.DependencyInjection;
-using ServiceDesk.Modules.Ticketing.Application.AddComment;
-using ServiceDesk.Modules.Ticketing.Application.AddInternalNote;
-using ServiceDesk.Modules.Ticketing.Application.AssignTicket;
-using ServiceDesk.Modules.Ticketing.Application.CancelTicket;
-using ServiceDesk.Modules.Ticketing.Application.ClaimTicket;
-using ServiceDesk.Modules.Ticketing.Application.CloseTicket;
-using ServiceDesk.Modules.Ticketing.Application.ConfirmAttachmentUpload;
+using ServiceDesk.Modules.Ticketing.Application.Conversation;
+using ServiceDesk.Modules.Ticketing.Application.Assignment;
+using ServiceDesk.Modules.Ticketing.Application.Lifecycle;
+using ServiceDesk.Modules.Ticketing.Application.Attachments;
 using ServiceDesk.Modules.Ticketing.Application.Contracts;
-using ServiceDesk.Modules.Ticketing.Application.CreateTicket;
-using ServiceDesk.Modules.Ticketing.Application.EvaluateSla;
-using ServiceDesk.Modules.Ticketing.Application.GenerateAttachmentUploadUrl;
-using ServiceDesk.Modules.Ticketing.Application.GetAgentQueue;
-using ServiceDesk.Modules.Ticketing.Application.GetAttachmentDownloadUrl;
-using ServiceDesk.Modules.Ticketing.Application.GetMyTickets;
-using ServiceDesk.Modules.Ticketing.Application.GetTicketAttachments;
-using ServiceDesk.Modules.Ticketing.Application.GetTicketCategories;
-using ServiceDesk.Modules.Ticketing.Application.GetTicketDetail;
-using ServiceDesk.Modules.Ticketing.Application.GetTicketTimeline;
-using ServiceDesk.Modules.Ticketing.Application.PendingTicket;
+using ServiceDesk.Modules.Ticketing.Application.Crud;
+using ServiceDesk.Modules.Ticketing.Application.Sla;
 using ServiceDesk.Modules.Ticketing.Application.Ports;
-using ServiceDesk.Modules.Ticketing.Application.ReopenTicket;
-using ServiceDesk.Modules.Ticketing.Application.ReconcileAttachments;
 using ServiceDesk.Modules.Ticketing.Application.Reports;
-using ServiceDesk.Modules.Ticketing.Application.ResolveTicket;
-using ServiceDesk.Modules.Ticketing.Application.ResumeTicket;
 using ServiceDesk.Modules.Ticketing.Application.SupportTeams;
-using ServiceDesk.Modules.Ticketing.Application.TransferTicket;
-using ServiceDesk.Modules.Ticketing.Application.TriageTicket;
-using ServiceDesk.Modules.Ticketing.Application.UnassignTicket;
-using ServiceDesk.Modules.Ticketing.Application.UpdateTicket;
+using ServiceDesk.Modules.Ticketing.Application.Triage;
 using ServiceDesk.Modules.Ticketing.Infrastructure;
 
 namespace ServiceDesk.Modules.Ticketing;
@@ -71,8 +52,8 @@ public static class TicketingModule
         services.AddScoped<IGetAttachmentDownloadUrl, GetAttachmentDownloadUrlUseCase>();
         services.AddScoped<IConfirmAttachmentUpload, ConfirmAttachmentUploadUseCase>();
         services.AddScoped<IGetTicketAttachments, GetTicketAttachmentsUseCase>();
-        services.AddScoped<Application.DeleteAttachment.IDeleteTicketAttachment, Application.DeleteAttachment.DeleteTicketAttachmentUseCase>();
-        services.AddScoped<Application.GetSlaPolicies.IGetSlaPolicies, Application.GetSlaPolicies.GetSlaPoliciesUseCase>();
+        services.AddScoped<Application.Attachments.IDeleteTicketAttachment, Application.Attachments.DeleteTicketAttachmentUseCase>();
+        services.AddScoped<Application.Crud.IGetSlaPolicies, Application.Crud.GetSlaPoliciesUseCase>();
         services.AddScoped<IGetSupportTeams, GetSupportTeamsUseCase>();
         services.AddScoped<IGetSupportTeamDetail, GetSupportTeamDetailUseCase>();
         services.AddScoped<IAddTeamMember, AddTeamMemberUseCase>();
@@ -86,7 +67,7 @@ public static class TicketingModule
         services.AddScoped<IGetSlaPerformanceReport, GetSlaPerformanceReportUseCase>();
         services.AddScoped<IGetTicketDistributionReport, GetTicketDistributionReportUseCase>();
         services.AddScoped<Application.Reports.IExportReport, Application.Reports.ExportReportUseCase>();
-        services.AddScoped<Application.SimilarTickets.IGetSimilarTickets, Application.SimilarTickets.GetSimilarTicketsUseCase>();
+        services.AddScoped<Application.Crud.IGetSimilarTickets, Application.Crud.GetSimilarTicketsUseCase>();
         return services;
     }
 

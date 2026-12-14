@@ -3,11 +3,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using ServiceDesk.Modules.Ticketing.Application.Contracts;
-using ServiceDesk.Modules.Ticketing.Application.CreateTicket;
-using ServiceDesk.Modules.Ticketing.Application.GetAgentQueue;
-using ServiceDesk.Modules.Ticketing.Application.GetMyTickets;
-using ServiceDesk.Modules.Ticketing.Application.GetTicketDetail;
-using ServiceDesk.Modules.Ticketing.Application.UpdateTicket;
+using ServiceDesk.Modules.Ticketing.Application.Crud;
 using ServiceDesk.SharedKernel.Authorization;
 
 namespace ServiceDesk.Modules.Ticketing.Presentation;
@@ -118,7 +114,7 @@ public static partial class TicketEndpoints
         group.MapGet("/{id:guid}/similar", async (
             Guid id,
             [FromQuery] int? limit,
-            [FromServices] Application.SimilarTickets.IGetSimilarTickets getSimilarTickets,
+            [FromServices] Application.Crud.IGetSimilarTickets getSimilarTickets,
             CancellationToken ct) =>
         {
             var items = await getSimilarTickets.ExecuteAsync(new(id, limit ?? 5), ct);

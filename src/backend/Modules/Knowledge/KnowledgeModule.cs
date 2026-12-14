@@ -1,14 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
-using ServiceDesk.Modules.Knowledge.Application.ArchiveArticle;
-using ServiceDesk.Modules.Knowledge.Application.CreateDraftArticle;
-using ServiceDesk.Modules.Knowledge.Application.GetArticleDetail;
-using ServiceDesk.Modules.Knowledge.Application.GetArticleVersions;
-using ServiceDesk.Modules.Knowledge.Application.GetKnowledgeTags;
+using ServiceDesk.Modules.Knowledge.Application.Authoring;
+using ServiceDesk.Modules.Knowledge.Application.Reading;
 using ServiceDesk.Modules.Knowledge.Application.Ports;
-using ServiceDesk.Modules.Knowledge.Application.PublishArticle;
-using ServiceDesk.Modules.Knowledge.Application.RepublishArticle;
-using ServiceDesk.Modules.Knowledge.Application.SearchKnowledge;
-using ServiceDesk.Modules.Knowledge.Application.UpdateDraftArticle;
 using ServiceDesk.Modules.Knowledge.Infrastructure;
 
 namespace ServiceDesk.Modules.Knowledge;

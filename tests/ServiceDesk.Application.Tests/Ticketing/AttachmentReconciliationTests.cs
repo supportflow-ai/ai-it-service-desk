@@ -1,6 +1,6 @@
 using Moq;
 using ServiceDesk.Modules.Ticketing.Application.Ports;
-using ServiceDesk.Modules.Ticketing.Application.ReconcileAttachments;
+using ServiceDesk.Modules.Ticketing.Application.Attachments;
 using ServiceDesk.SharedKernel.Application.Abstractions;
 using Xunit;
 

@@ -37,7 +37,7 @@ public sealed class WorkerRegistrationTests
         using var scope = host.Services.CreateScope();
         Assert.False(scope.ServiceProvider.GetRequiredService<ServiceDesk.SharedKernel.Application.Abstractions.ICurrentUser>().IsAuthenticated);
         Assert.Null(scope.ServiceProvider.GetService<Microsoft.AspNetCore.Http.IHttpContextAccessor>());
-        Assert.NotNull(scope.ServiceProvider.GetRequiredService<ServiceDesk.Modules.Ticketing.Application.CreateTicket.ICreateTicket>());
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<ServiceDesk.Modules.Ticketing.Application.Crud.ICreateTicket>());
         await host.StopAsync();
     }
 

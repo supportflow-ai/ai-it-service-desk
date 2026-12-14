@@ -19,7 +19,7 @@ public sealed class IdentitySessionPostgresTests(TicketIdempotencyPostgresFixtur
     private async Task<UserInfo> UserAsync()
     {
         await using var scope = fixture.First!.Services.CreateAsyncScope();
-        return (await scope.ServiceProvider.GetRequiredService<IUserAccountGateway>()
+        return (await scope.ServiceProvider.GetRequiredService<IAuthAccountGateway>()
             .CreateRequesterAsync($"session-{Guid.NewGuid():N}@test.invalid", Password, null, default)).User!;
     }
     private static string Hash(string value) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
