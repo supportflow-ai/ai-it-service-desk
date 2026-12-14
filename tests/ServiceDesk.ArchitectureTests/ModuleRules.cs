@@ -55,7 +55,8 @@ internal static class ModuleRules
         if (name.StartsWith("ServiceDesk.Platform.", StringComparison.Ordinal)) return new("Platform");
         if (name.StartsWith("ServiceDesk.Api.Endpoints.", StringComparison.Ordinal) ||
             name.StartsWith("ServiceDesk.Api.OpenApi.", StringComparison.Ordinal)) return new("HostPresentation");
-        if (name.StartsWith("ServiceDesk.Api.Authentication.", StringComparison.Ordinal)) return new("HostAdapter");
+        if (name.StartsWith("ServiceDesk.Api.Authentication.", StringComparison.Ordinal) ||
+            name.StartsWith("ServiceDesk.Api.Middleware.", StringComparison.Ordinal)) return new("HostAdapter");
         if (name.StartsWith("ServiceDesk.Worker.", StringComparison.Ordinal)) return new("HostWorker");
         foreach (var module in Modules)
         {

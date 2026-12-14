@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.OpenApi.Models;
 using ServiceDesk.Api.Authentication;
 using ServiceDesk.Api.Endpoints;
+using ServiceDesk.Api.Middleware;
 using ServiceDesk.Api.OpenApi;
 using ServiceDesk.Platform;
 using ServiceDesk.Modules.AIAssistance;
@@ -116,6 +117,7 @@ var app = builder.Build();
 
 // --- Pipeline Middleware HTTP ---
 app.UseForwardedHeaders();
+app.UseMiddleware<CorrelationIdMiddleware>();
 
 if (app.Environment.IsDevelopment())
 {

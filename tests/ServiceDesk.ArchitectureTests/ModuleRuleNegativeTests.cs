@@ -16,6 +16,7 @@ public sealed class ModuleRuleNegativeTests
     [InlineData("ServiceDesk.Api.OpenApi", "Filter", "ServiceDesk.Platform.Persistence", "ApplicationDbContext")]
     [InlineData("ServiceDesk.Api.Endpoints", "Helper", "ServiceDesk.Modules.Ticketing.Application.Crud", "ICreateTicket")]
     [InlineData("ServiceDesk.Api.Authentication", "Helper", "Microsoft.EntityFrameworkCore", "DbContext")]
+    [InlineData("ServiceDesk.Api.Middleware", "Correlation", "Microsoft.EntityFrameworkCore", "DbContext")]
     // Composition root ghép module qua điểm đăng ký và map route, không gọi use case hoặc đọc cấu hình nội bộ.
     [InlineData("ServiceDesk.Api", "Program", "ServiceDesk.Modules.Ticketing.Application.Crud", "ICreateTicket")]
     [InlineData("ServiceDesk.Api", "Program", "ServiceDesk.Modules.Identity.Infrastructure.Options", "JwtOptions")]
