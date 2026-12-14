@@ -59,7 +59,16 @@ public sealed class AttachmentReconciliationWorker(
             foreach (var prefix in _cursors.Keys.ToArray())
             {
                 var result = await useCase.ExecuteAsync(new(prefix, _cursors[prefix], TimeSpan.FromHours(hours)), timeout.Token);
-                _cursors[prefix] = result.ContinuationToken;
+                if (result.Failed == 0)
+                {
+                    _cursors[prefix] = result.ContinuationToken;
+                }
+                else
+                {
+                    logger.LogWarning(
+                        "Attachment reconciliation giữ cursor để retry page ({Prefix}, {Failed} object failures).",
+                        prefix, result.Failed);
+                }
                 examined += result.Examined; deleted += result.Deleted; failed += result.Failed; pruned += result.Pruned;
             }
             cancellationToken.ThrowIfCancellationRequested();
