@@ -13,6 +13,7 @@ public sealed class ModuleRuleNegativeTests
     [InlineData("ServiceDesk.Api.Other", "Helper", "ServiceDesk.Platform.Persistence", "ApplicationDbContext")]
     // Endpoint của host không được chạm DbContext.
     [InlineData("ServiceDesk.Api.Endpoints", "Helper", "ServiceDesk.Platform.Persistence", "ApplicationDbContext")]
+    [InlineData("ServiceDesk.Api.OpenApi", "Filter", "ServiceDesk.Platform.Persistence", "ApplicationDbContext")]
     [InlineData("ServiceDesk.Api.Endpoints", "Helper", "ServiceDesk.Modules.Ticketing.Application.CreateTicket", "ICreateTicket")]
     [InlineData("ServiceDesk.Api.Authentication", "Helper", "Microsoft.EntityFrameworkCore", "DbContext")]
     // Composition root ghép module qua điểm đăng ký và map route, không gọi use case hoặc đọc cấu hình nội bộ.

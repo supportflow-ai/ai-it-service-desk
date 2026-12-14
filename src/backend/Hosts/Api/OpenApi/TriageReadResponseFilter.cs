@@ -2,7 +2,7 @@ using Microsoft.OpenApi.Models;
 using Microsoft.AspNetCore.Http.Metadata;
 using Swashbuckle.AspNetCore.SwaggerGen;
 
-namespace ServiceDesk.Api.Endpoints;
+namespace ServiceDesk.Api.OpenApi;
 
 /// <summary>Cùng mã 200 có hai hình chiếu theo quyền; không để metadata cuối ghi đè hình chiếu trước.</summary>
 public sealed class TriageReadResponseFilter : IOperationFilter

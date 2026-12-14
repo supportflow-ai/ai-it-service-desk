@@ -38,6 +38,8 @@ public sealed class BoundaryTests
         {
             Assert.True(Types.InAssembly(typeof(ServiceDesk.Api.Program).Assembly).That()
                 .ResideInNamespace("ServiceDesk.Api.Endpoints").ShouldNot().HaveDependencyOn(forbidden).GetResult().IsSuccessful);
+            Assert.True(Types.InAssembly(typeof(ServiceDesk.Api.Program).Assembly).That()
+                .ResideInNamespace("ServiceDesk.Api.OpenApi").ShouldNot().HaveDependencyOn(forbidden).GetResult().IsSuccessful);
             foreach (var module in ModuleRules.Modules)
                 Assert.True(Types.InAssembly(Assembly.Load($"ServiceDesk.Modules.{module}")).That()
                     .ResideInNamespace($"ServiceDesk.Modules.{module}.Presentation")

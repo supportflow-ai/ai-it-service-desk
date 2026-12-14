@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using ServiceDesk.Modules.Ticketing.Application.Contracts;
 using ServiceDesk.Modules.Ticketing.Application.GetTicketCategories;
+using ServiceDesk.SharedKernel.Authorization;
 using ServiceDesk.SharedKernel.Web;
 
 namespace ServiceDesk.Modules.Ticketing.Presentation;
@@ -51,7 +52,7 @@ public static partial class TicketEndpoints
         .AddEndpointFilter<ApiErrorFilter>()
         .WithTags("SLA")
         .WithName("GetSlaPolicies")
-        .RequireAuthorization("RequireAgent")
+        .RequireAuthorization(PolicyNames.RequireAgent)
         .Produces<IReadOnlyList<Application.GetSlaPolicies.SlaPolicyDto>>(StatusCodes.Status200OK)
         .Produces(StatusCodes.Status401Unauthorized)
         .Produces(StatusCodes.Status403Forbidden);

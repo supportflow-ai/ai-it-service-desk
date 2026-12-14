@@ -46,7 +46,14 @@ internal sealed class DecideAiTriageUseCase(
             if (analysis.Decision != SuggestionDecision.Pending)
             {
                 // Gửi lại đúng quyết định đã commit (ví dụ mất phản hồi): trả kết quả cũ, không ghi lần hai.
-                return IsReplay(analysis, command, decision, reason, reviewerId)
+                return analysis.MatchesDecision(
+                    decision,
+                    reviewerId,
+                    command.ExpectedRevision,
+                    reason,
+                    command.Impact?.ToString(),
+                    command.Urgency?.ToString(),
+                    command.CategoryId)
                     ? Result(command, reason)
                     : throw new TriageDecisionConflictException("Kết quả phân tích AI này đã có quyết định khác.");
             }
@@ -122,16 +129,6 @@ internal sealed class DecideAiTriageUseCase(
         ticketBridge.ApplyTriageDecisionAsync(
             command.TicketId, command.Impact!.Value, command.Urgency!.Value, command.CategoryId,
             $"Ghi đè gợi ý AI: {reason}", command.ExpectedRevision, cancellationToken);
-
-    private static bool IsReplay(AIAnalysis analysis, TriageDecisionCommand command, SuggestionDecision decision, string? reason, Guid reviewerId) =>
-        analysis.Decision == decision &&
-        analysis.DecidedBy == reviewerId &&
-        analysis.DecisionRevision == command.ExpectedRevision &&
-        analysis.DecisionReason == reason &&
-        (decision != SuggestionDecision.Overridden ||
-            (analysis.Applied?.Impact == command.Impact.ToString() &&
-             analysis.Applied?.Urgency == command.Urgency.ToString() &&
-             analysis.Applied?.CategoryId == (command.CategoryId ?? analysis.Previous?.CategoryId)));
 
     private static TriageValues? Map(TicketTriageValues? values) =>
         values is null ? null : new TriageValues(values.CategoryId, values.Impact, values.Urgency, values.Priority);

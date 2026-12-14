@@ -1,7 +1,7 @@
 using Microsoft.OpenApi.Models;
 using Swashbuckle.AspNetCore.SwaggerGen;
 
-namespace ServiceDesk.Api.Endpoints;
+namespace ServiceDesk.Api.OpenApi;
 
 internal sealed class AdminHttpResponseMetadataFilter : IOperationFilter
 {
