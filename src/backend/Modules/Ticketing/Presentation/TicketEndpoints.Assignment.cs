@@ -2,11 +2,8 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
-using ServiceDesk.Modules.Ticketing.Application.AssignTicket;
-using ServiceDesk.Modules.Ticketing.Application.ClaimTicket;
+using ServiceDesk.Modules.Ticketing.Application.Assignment;
 using ServiceDesk.Modules.Ticketing.Application.Contracts;
-using ServiceDesk.Modules.Ticketing.Application.TransferTicket;
-using ServiceDesk.Modules.Ticketing.Application.UnassignTicket;
 using ServiceDesk.SharedKernel.Authorization;
 
 namespace ServiceDesk.Modules.Ticketing.Presentation;

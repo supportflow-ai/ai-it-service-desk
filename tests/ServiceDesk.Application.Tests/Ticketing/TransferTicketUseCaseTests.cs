@@ -2,7 +2,7 @@ using Moq;
 using ServiceDesk.Modules.Ticketing.Application.Authorization;
 using ServiceDesk.Modules.Ticketing.Application.Contracts;
 using ServiceDesk.Modules.Ticketing.Application.Ports;
-using ServiceDesk.Modules.Ticketing.Application.TransferTicket;
+using ServiceDesk.Modules.Ticketing.Application.Assignment;
 using ServiceDesk.Modules.Ticketing.Domain;
 using ServiceDesk.SharedKernel.Application.Abstractions;
 using ServiceDesk.SharedKernel.Authorization;

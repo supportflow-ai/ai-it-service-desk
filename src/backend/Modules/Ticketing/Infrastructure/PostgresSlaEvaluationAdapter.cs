@@ -3,7 +3,7 @@ using System.Data.Common;
 using Microsoft.Extensions.Logging;
 using ServiceDesk.Modules.Ticketing.Application.Ports;
 using ServiceDesk.Modules.Ticketing.Domain;
-using ServiceDesk.Modules.Ticketing.Application.EvaluateSla;
+using ServiceDesk.Modules.Ticketing.Application.Sla;
 
 namespace ServiceDesk.Modules.Ticketing.Infrastructure;
 

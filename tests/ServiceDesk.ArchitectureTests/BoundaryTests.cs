@@ -5,7 +5,7 @@ using ServiceDesk.Modules.AIAssistance.Domain;
 using ServiceDesk.Modules.Identity;
 using ServiceDesk.Modules.Identity.Application.Auth;
 using ServiceDesk.Modules.Ticketing;
-using ServiceDesk.Modules.Ticketing.Application.CreateTicket;
+using ServiceDesk.Modules.Ticketing.Application.Crud;
 using Xunit;
 namespace ServiceDesk.ArchitectureTests;
 

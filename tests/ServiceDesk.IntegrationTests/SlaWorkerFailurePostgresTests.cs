@@ -2,7 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using ServiceDesk.Modules.Ticketing.Application.EvaluateSla;
+using ServiceDesk.Modules.Ticketing.Application.Sla;
 using ServiceDesk.Modules.Ticketing.Application.Ports;
 using ServiceDesk.Modules.Ticketing.Domain;
 using ServiceDesk.Modules.Ticketing.Infrastructure;
