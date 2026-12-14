@@ -17,7 +17,16 @@ COPY src/backend/ src/backend/
 RUN dotnet publish src/backend/Hosts/Migrator/ServiceDesk.Migrator.csproj -c Release -o /app/publish --no-restore
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0.8 AS runtime
+
 WORKDIR /app
+
+# Required by PostgreSQL Npgsql GSSAPI runtime dependency.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libgssapi-krb5-2 \
+    && rm -rf /var/lib/apt/lists/*
+
 USER $APP_UID
+
 COPY --from=build /app/publish .
+
 ENTRYPOINT ["dotnet", "ServiceDesk.Migrator.dll"]
