@@ -22,7 +22,7 @@ public sealed class AttachmentReconciliationWorkerTests
         scopes.VerifyNoOtherCalls();
     }
 
-[Fact]
+    [Fact]
     public void EmptyComposeRetentionBindsToDisabledInsteadOfChoosingAPolicy()
     {
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Attachments:OrphanRetentionHours"] = "" }).Build();
@@ -33,24 +33,41 @@ public sealed class AttachmentReconciliationWorkerTests
     }
 
     [Fact]
-    public async Task CursorsAdvanceIndependentlyAndFailureNeverLooksLikeZeroSuccess()
+    public async Task FailedPrefixCursorDoesNotAdvanceWhileSuccessfulPrefixesContinue()
     {
         var useCase = new Mock<IReconcileAttachments>();
         var commands = new List<AttachmentReconciliationCommand>();
         useCase.Setup(s => s.ExecuteAsync(It.IsAny<AttachmentReconciliationCommand>(), It.IsAny<CancellationToken>()))
             .Callback<AttachmentReconciliationCommand, CancellationToken>((command, _) => commands.Add(command))
-            .ReturnsAsync(new AttachmentReconciliationResult(100, 2, 1, 0, "page-2"));
+            .Returns((AttachmentReconciliationCommand command, CancellationToken _) =>
+                Task.FromResult(new AttachmentReconciliationResult(100, 2, command.Prefix == "tickets/" ? 1 : 0, 0, "page-2")));
+
         await using var services = new ServiceCollection().AddSingleton(useCase.Object).BuildServiceProvider();
-        using var worker = new AttachmentReconciliationWorker(services.GetRequiredService<IServiceScopeFactory>(), Options.Create(new AttachmentReconciliationOptions { OrphanRetentionHours = 24 }), NullLogger<AttachmentReconciliationWorker>.Instance);
+        using var worker = new AttachmentReconciliationWorker(
+            services.GetRequiredService<IServiceScopeFactory>(),
+            Options.Create(new AttachmentReconciliationOptions { OrphanRetentionHours = 24 }),
+            NullLogger<AttachmentReconciliationWorker>.Instance);
+
         Assert.Equal(300, (await worker.RunSweepAsync())!.Examined);
         Assert.Equal("PartialFailure", worker.Status);
-        Assert.All(commands, command => Assert.Null(command.ContinuationToken)); commands.Clear();
+        Assert.All(commands, command => Assert.Null(command.ContinuationToken));
+
+        commands.Clear();
         await worker.RunSweepAsync();
-        Assert.All(commands, command => Assert.Equal("page-2", command.ContinuationToken));
-        useCase.Setup(s => s.ExecuteAsync(It.IsAny<AttachmentReconciliationCommand>(), It.IsAny<CancellationToken>())).ThrowsAsync(new IOException("dependency unavailable"));
+        Assert.Equal("page-2", Assert.Single(commands, command => command.Prefix == "uploads/pending/").ContinuationToken);
+        Assert.Null(Assert.Single(commands, command => command.Prefix == "tickets/").ContinuationToken);
+        Assert.Equal("page-2", Assert.Single(commands, command => command.Prefix == "downloads/quarantine/").ContinuationToken);
+        Assert.Equal(3, commands.Count);
+        Assert.Equal("PartialFailure", worker.Status);
+
+        useCase.Setup(s => s.ExecuteAsync(It.IsAny<AttachmentReconciliationCommand>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new IOException("dependency unavailable"));
         await Assert.ThrowsAsync<IOException>(() => worker.RunSweepAsync());
         Assert.Equal("Failure", worker.Status);
-        useCase.Setup(s => s.ExecuteAsync(It.IsAny<AttachmentReconciliationCommand>(), It.IsAny<CancellationToken>())).ReturnsAsync(new AttachmentReconciliationResult(0, 0, 0, 0, null));
-        await worker.RunSweepAsync(); Assert.Equal("NoWork", worker.Status);
+
+        useCase.Setup(s => s.ExecuteAsync(It.IsAny<AttachmentReconciliationCommand>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AttachmentReconciliationResult(0, 0, 0, 0, null));
+        await worker.RunSweepAsync();
+        Assert.Equal("NoWork", worker.Status);
     }
 }
