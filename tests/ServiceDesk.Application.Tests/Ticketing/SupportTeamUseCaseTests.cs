@@ -19,7 +19,6 @@ public class SupportTeamUseCaseTests
 
     private readonly Guid _adminId = Guid.NewGuid();
     private readonly Guid _agentId = Guid.NewGuid();
-    private readonly Guid _leadId = Guid.NewGuid();
     private readonly Guid _teamId = Guid.NewGuid();
 
     public SupportTeamUseCaseTests()
