@@ -50,6 +50,6 @@ Tám tệp sau giữ bản ghi ngày 2026-09-29 và **đã được đưa ra kh�
 | [Comment/privacy cũ](https://github.com/supportflow-ai/ai-it-service-desk/blob/db756d27f07819cefca208548d8ecc8155fa0d48/docs/architecture/05-comment-and-internal-note-privacy-contract.md) | Quy tắc bảo mật, DEC-03 |
 | [Assignment cũ](https://github.com/supportflow-ai/ai-it-service-desk/blob/db756d27f07819cefca208548d8ecc8155fa0d48/docs/architecture/06-ticket-assignment-policy.md) | Quy tắc quyền trước revision, DEC-02 |
 | [Attachment cũ](https://github.com/supportflow-ai/ai-it-service-desk/blob/db756d27f07819cefca208548d8ecc8155fa0d48/docs/architecture/07-attachment-security-limits-and-policy.md) | DEC-06–07 |
-| [Governance/nghiệm thu cũ](https://github.com/supportflow-ai/ai-it-service-desk/blob/db756d27f07819cefca208548d8ecc8155fa0d48/docs/architecture/08-sprint-acceptance-and-governance-record.md) | [Hồ sơ Sprint 1](../sprint-1/README.md), DEC-08 |
+| [Governance/nghiệm thu cũ](https://github.com/supportflow-ai/ai-it-service-desk/blob/db756d27f07819cefca208548d8ecc8155fa0d48/docs/architecture/08-sprint-acceptance-and-governance-record.md) | [Hồ sơ Sprint 1](../archive/sprint-1/README.md), DEC-08 |
 
 Không dùng một thứ bậc tuyệt đối cho toàn bộ thư mục này. Xung đột về sản phẩm cần người quyết định; lỗi trong chỉ dẫn kỹ thuật đã được đính chính tại phần hiện hành. Nhãn lịch sử không chứng minh feature đã có hoặc CI/QA đã đạt trên commit mới.

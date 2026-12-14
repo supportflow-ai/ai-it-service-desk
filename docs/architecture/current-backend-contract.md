@@ -41,7 +41,7 @@ Requester và Agent là chủ phiếu truy cập chi tiết, bình luận công 
 
 Application từ chối actor chưa xác thực, ID không phải GUID hợp lệ hoặc GUID rỗng trước persistence. Endpoint còn có policy role; role không được cấp bị từ chối tại HTTP. Worker dùng actor anonymous, không đăng ký HttpContext. Không chỉ dựa vào middleware để bảo vệ use case.
 
-Nguồn: [AuthEndpoints](../../src/backend/Modules/Identity/Presentation/AuthEndpoints.cs), [TicketEndpoints](../../src/backend/Modules/Ticketing/Presentation/TicketEndpoints.cs) (tách thành các tệp `TicketEndpoints.*.cs` cùng thư mục), [KnowledgeEndpoints](../../src/backend/Modules/Knowledge/Presentation/KnowledgeEndpoints.cs), [GetTicketDetail](../../src/backend/Modules/Ticketing/Application/GetTicketDetail/GetTicketDetailUseCase.cs).
+Nguồn: [AuthEndpoints](../../src/backend/Modules/Identity/Presentation/AuthEndpoints.cs), [TicketEndpoints](../../src/backend/Modules/Ticketing/Presentation/TicketEndpoints.cs) (tách thành các tệp `TicketEndpoints.*.cs` cùng thư mục), [KnowledgeEndpoints](../../src/backend/Modules/Knowledge/Presentation/KnowledgeEndpoints.cs), [GetTicketDetail](../../src/backend/Modules/Ticketing/Application/Crud/GetTicketDetailUseCase.cs).
 
 
 ## Kiểm cấu hình lúc khởi động
@@ -113,7 +113,7 @@ Các API claim bằng `FOR UPDATE SKIP LOCKED`, lease 60 giây và ID riêng, gi
 
 SMTP có thể đã nhận thư trước khi API chết hoặc mất ACK, nên có thể nhận thư trùng cùng mã. Kiểm tra freshness là tại đầu attempt; không thể thu hồi thư đã gửi, thư có thể tới sau khi mã hết hạn hoặc bị thay thế. Không công bố exactly-once hoặc bảo đảm thời điểm tới hộp thư. Job kết thúc xóa ciphertext; bản ghi kết quả giữ một ngày, dọn từng batch tối đa 100 khi worker chạy. SMTP thiếu cấu hình được ghi là thất bại, không coi `NoOpOtpSender` là delivery thành công. Log chỉ ghi loại lỗi, trạng thái SMTP hoặc job ID, không ghi email/OTP/khóa.
 
-Triển khai migration `AddDurablePasswordResetJobs` trước API/Worker; không chạy Down sau khi có job đang chờ. Thứ tự deploy toàn hệ thống và nghiệm thu cùng SHA thuộc infra. Nguồn và kiểm chứng: [job store](../../src/backend/Modules/Identity/Infrastructure/PostgresPasswordResetJobStore.cs), [hồi quy PostgreSQL](../../tests/ServiceDesk.IntegrationTests/PasswordResetJobPostgresTests.cs), [restart process thật](../../tests/ServiceDesk.IntegrationTests/PasswordResetProcessTests.cs).
+Triển khai migration `AddDurablePasswordResetJobs` trước API/Worker; không chạy Down sau khi có job đang chờ. Thứ tự deploy toàn hệ thống và nghiệm thu cùng SHA thuộc infra. Nguồn và kiểm chứng: [job store](../../src/backend/Modules/Identity/Infrastructure/Persistence/PostgresPasswordResetJobStore.cs), [hồi quy PostgreSQL](../../tests/ServiceDesk.IntegrationTests/PasswordResetJobPostgresTests.cs), [restart process thật](../../tests/ServiceDesk.IntegrationTests/PasswordResetProcessTests.cs).
 
 Bản vá G3-01 không có grace period cho token thiếu stamp. Register/Login/Refresh hiện cấp stamp; token tự cấp ngoài đường chuẩn phải được thay bằng đăng nhập lại. Không có bằng chứng phiên production cần cơ chế chuyển đổi, không nới xác thực để giữ token không hợp lệ.
 

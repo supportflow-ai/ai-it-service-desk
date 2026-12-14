@@ -1,14 +1,11 @@
 using Moq;
 using ServiceDesk.SharedKernel.Application.Abstractions;
-using ServiceDesk.Modules.Ticketing.Application.CancelTicket;
-using ServiceDesk.Modules.Ticketing.Application.ClaimTicket;
-using ServiceDesk.Modules.Ticketing.Application.CloseTicket;
+using ServiceDesk.Modules.Ticketing.Application.Lifecycle;
+using ServiceDesk.Modules.Ticketing.Application.Assignment;
 using ServiceDesk.Modules.Ticketing.Application.Authorization;
 using ServiceDesk.Modules.Ticketing.Application.Contracts;
 using ServiceDesk.Modules.Ticketing.Application.Ports;
-using ServiceDesk.Modules.Ticketing.Application.ReopenTicket;
-using ServiceDesk.Modules.Ticketing.Application.ResolveTicket;
-using ServiceDesk.Modules.Ticketing.Application.UpdateTicket;
+using ServiceDesk.Modules.Ticketing.Application.Crud;
 using ServiceDesk.SharedKernel.Authorization;
 using ServiceDesk.Modules.Ticketing.Domain;
 using Xunit;

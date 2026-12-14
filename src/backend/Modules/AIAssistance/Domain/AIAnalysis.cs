@@ -172,6 +172,24 @@ public class AIAnalysis
         Applied = applied;
     }
 
+    /// <summary>Kiểm tra một yêu cầu quyết định lặp lại có trùng khớp hoàn toàn với quyết định đã ghi hay không.</summary>
+    public bool MatchesDecision(
+        SuggestionDecision decision,
+        Guid reviewerId,
+        long? expectedRevision,
+        string? reason,
+        string? impact = null,
+        string? urgency = null,
+        string? categoryId = null) =>
+        Decision == decision &&
+        DecidedBy == reviewerId &&
+        DecisionRevision == expectedRevision &&
+        DecisionReason == reason &&
+        (decision != SuggestionDecision.Overridden ||
+            (Applied?.Impact == impact &&
+             Applied?.Urgency == urgency &&
+             Applied?.CategoryId == (categoryId ?? Previous?.CategoryId)));
+
     private static void ValidateSnapshot(Guid ticketId, long revision, string inputHash)
     {
         if (ticketId == Guid.Empty) throw new ArgumentException("Ticket identity is required.", nameof(ticketId));

@@ -16,25 +16,25 @@ public sealed class IdentityPersistenceTests(ServiceDeskWebApplicationFactory fa
         var email = $"lockout-{Guid.NewGuid()}@test.invalid";
         await using (var scope = factory.Services.CreateAsyncScope())
         {
-            var gateway = scope.ServiceProvider.GetRequiredService<IUserAccountGateway>();
+            var gateway = scope.ServiceProvider.GetRequiredService<IAuthAccountGateway>();
             Assert.NotNull((await gateway.CreateRequesterAsync(email, "Test@1234", null, default)).User);
         }
         for (var attempt = 0; attempt < 5; attempt++)
         {
             await using var scope = factory.Services.CreateAsyncScope();
-            Assert.Null(await scope.ServiceProvider.GetRequiredService<IUserAccountGateway>().SignInAsync(email, "wrong", DateTime.UtcNow, default));
+            Assert.Null(await scope.ServiceProvider.GetRequiredService<IAuthAccountGateway>().SignInAsync(email, "wrong", DateTime.UtcNow, default));
         }
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             var users = scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser>>();
             var user = (await users.FindByEmailAsync(email))!;
             Assert.True(await users.IsLockedOutAsync(user));
-            Assert.Null(await scope.ServiceProvider.GetRequiredService<IUserAccountGateway>().SignInAsync(email, "Test@1234", DateTime.UtcNow, default));
+            Assert.Null(await scope.ServiceProvider.GetRequiredService<IAuthAccountGateway>().SignInAsync(email, "Test@1234", DateTime.UtcNow, default));
             await users.SetLockoutEndDateAsync(user, DateTimeOffset.UtcNow.AddMinutes(-1));
         }
         await using (var scope = factory.Services.CreateAsyncScope())
         {
-            var gateway = scope.ServiceProvider.GetRequiredService<IUserAccountGateway>();
+            var gateway = scope.ServiceProvider.GetRequiredService<IAuthAccountGateway>();
             Assert.NotNull(await gateway.SignInAsync(email, "Test@1234", DateTime.UtcNow, default));
             Assert.Null(await gateway.SignInAsync(email, "wrong", DateTime.UtcNow, default));
             Assert.NotNull(await gateway.SignInAsync(email, "Test@1234", DateTime.UtcNow, default));
@@ -50,14 +50,14 @@ public sealed class IdentityPersistenceTests(ServiceDeskWebApplicationFactory fa
         string userId;
         await using (var scope = factory.Services.CreateAsyncScope())
         {
-            var result = await scope.ServiceProvider.GetRequiredService<IUserAccountGateway>()
+            var result = await scope.ServiceProvider.GetRequiredService<IAuthAccountGateway>()
                 .CreateRequesterAsync(email, "Test@1234", "  Example User  ", default);
             userId = result.User!.UserId;
             Assert.Equal("Example User", result.User.FullName);
         }
 
         await using var freshScope = factory.Services.CreateAsyncScope();
-        var user = await freshScope.ServiceProvider.GetRequiredService<IUserAccountGateway>()
+        var user = await freshScope.ServiceProvider.GetRequiredService<IUserProfileGateway>()
             .FindByIdAsync(userId, default);
         Assert.Equal("Example User", user!.FullName);
     }
@@ -76,7 +76,7 @@ public sealed class IdentityPersistenceTests(ServiceDeskWebApplicationFactory fa
             """);
         try
         {
-            await Assert.ThrowsAnyAsync<Exception>(() => scope.ServiceProvider.GetRequiredService<IUserAccountGateway>()
+            await Assert.ThrowsAnyAsync<Exception>(() => scope.ServiceProvider.GetRequiredService<IAuthAccountGateway>()
                 .CreateRequesterAsync(email, "Test@1234", null, default));
             context.ChangeTracker.Clear();
             Assert.False(await context.Users.AnyAsync(u => u.Email == email));

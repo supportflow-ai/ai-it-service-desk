@@ -2,7 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using ServiceDesk.Modules.Ticketing.Application.Contracts;
-using ServiceDesk.Modules.Ticketing.Application.CreateTicket;
+using ServiceDesk.Modules.Ticketing.Application.Crud;
 using ServiceDesk.Modules.Ticketing.Domain;
 using Xunit;
 

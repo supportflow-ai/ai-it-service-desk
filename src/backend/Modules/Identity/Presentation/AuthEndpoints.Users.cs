@@ -1,0 +1,144 @@
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Routing;
+using ServiceDesk.Modules.Identity.Application.Users;
+using ServiceDesk.Modules.Identity.Application.Contracts;
+using ServiceDesk.SharedKernel.Authorization;
+using ServiceDesk.SharedKernel.Web;
+
+namespace ServiceDesk.Modules.Identity.Presentation;
+
+public static partial class AuthEndpoints
+{
+    private static void MapUserEndpoints(RouteGroupBuilder group, IEndpointRouteBuilder app)
+    {
+        // GET /api/auth/me: Lấy thông tin tài khoản và danh sách vai trò (roles) của người dùng đang đăng nhập
+        group.MapGet("/me", async (
+            IGetCurrentUser getCurrentUser,
+            CancellationToken ct) =>
+        {
+            var user = await getCurrentUser.ExecuteAsync(ct);
+            if (user == null)
+            {
+                return Results.NotFound();
+            }
+
+            return Results.Ok(user);
+        })
+        .AddEndpointFilter<ApiErrorFilter>()
+        .WithName("GetCurrentUser")
+        .Produces(StatusCodes.Status200OK)
+        .Produces(StatusCodes.Status401Unauthorized)
+        .Produces(StatusCodes.Status404NotFound)
+        .RequireAuthorization();
+
+        // PUT /api/auth/me: Cập nhật thông tin tài khoản người dùng đang đăng nhập (họ tên, số điện thoại)
+        group.MapPut("/me", async (
+            [FromBody] UpdateCurrentUserProfileRequest request,
+            IUpdateCurrentUserProfile updateProfile,
+            CancellationToken ct) =>
+        {
+            var user = await updateProfile.ExecuteAsync(new(request.FullName, request.PhoneNumber), ct);
+            if (user == null)
+            {
+                return Results.NotFound();
+            }
+
+            return Results.Ok(user);
+        })
+        .AddEndpointFilter<ApiErrorFilter>()
+        .WithName("UpdateCurrentUserProfile")
+        .RequireAuthorization()
+        .Produces<UserInfo>(StatusCodes.Status200OK)
+        .Produces(StatusCodes.Status400BadRequest)
+        .Produces(StatusCodes.Status401Unauthorized)
+        .Produces(StatusCodes.Status404NotFound);
+
+        // GET /api/users: Lấy danh sách người dùng theo vai trò (Agent/Admin)
+        app.MapGet("/api/users", async (
+            [FromQuery] string? role,
+            [FromServices] IGetUsersByRole getUsersByRole,
+            CancellationToken ct) =>
+        {
+            var targetRole = string.IsNullOrWhiteSpace(role) ? RoleNames.Agent : role;
+            var users = await getUsersByRole.ExecuteAsync(new(targetRole), ct);
+            return Results.Ok(users.Select(user => new { user.UserId, user.FullName }));
+        })
+        .AddEndpointFilter<ApiErrorFilter>()
+        .WithName("GetUsers")
+        .RequireAuthorization(PolicyNames.RequireAgent)
+        .Produces<IReadOnlyList<object>>(StatusCodes.Status200OK)
+        .Produces(StatusCodes.Status401Unauthorized)
+        .Produces(StatusCodes.Status403Forbidden);
+
+        // PUT /api/users/{id}/roles: Quản trị viên phân quyền cho người dùng
+        app.MapPut("/api/users/{id:guid}/roles", async (
+            Guid id,
+            [FromBody] AssignRolesRequest request,
+            [FromServices] IAssignUserRoles assignRoles,
+            CancellationToken ct) =>
+        {
+            var result = await assignRoles.ExecuteAsync(id, request, ct);
+            if (!result.Succeeded)
+            {
+                return Results.BadRequest(new { errors = result.Errors });
+            }
+
+            return Results.Ok(new { message = "Cập nhật vai trò thành công." });
+        })
+        .AddEndpointFilter<ApiErrorFilter>()
+        .WithName("AssignUserRoles")
+        .RequireAuthorization(PolicyNames.RequireAdmin)
+        .Produces(StatusCodes.Status200OK)
+        .Produces(StatusCodes.Status400BadRequest)
+        .Produces(StatusCodes.Status401Unauthorized)
+        .Produces(StatusCodes.Status403Forbidden);
+
+        // PUT /api/users/{id}/status: Quản trị viên vô hiệu hóa hoặc kích hoạt lại tài khoản
+        app.MapPut("/api/users/{id:guid}/status", async (
+            Guid id,
+            [FromBody] UpdateUserStatusRequest request,
+            [FromServices] IUpdateUserStatus updateStatus,
+            CancellationToken ct) =>
+        {
+            var result = await updateStatus.ExecuteAsync(id, request, ct);
+            if (!result.Succeeded)
+            {
+                return Results.BadRequest(new { errors = result.Errors });
+            }
+
+            var message = request.IsActive ? "Kích hoạt tài khoản thành công." : "Vô hiệu hóa tài khoản thành công.";
+            return Results.Ok(new { message });
+        })
+        .AddEndpointFilter<ApiErrorFilter>()
+        .WithName("UpdateUserStatus")
+        .RequireAuthorization(PolicyNames.RequireAdmin)
+        .Produces(StatusCodes.Status200OK)
+        .Produces(StatusCodes.Status400BadRequest)
+        .Produces(StatusCodes.Status401Unauthorized)
+        .Produces(StatusCodes.Status403Forbidden);
+
+        // POST /api/users/{id}/unlock: Quản trị viên mở khóa tài khoản bị khóa tạm do sai mật khẩu
+        app.MapPost("/api/users/{id:guid}/unlock", async (
+            Guid id,
+            [FromServices] IUnlockUser unlockUser,
+            CancellationToken ct) =>
+        {
+            var result = await unlockUser.ExecuteAsync(id, ct);
+            if (!result.Succeeded)
+            {
+                return Results.BadRequest(new { errors = result.Errors });
+            }
+
+            return Results.Ok(new { message = "Mở khóa tài khoản thành công." });
+        })
+        .AddEndpointFilter<ApiErrorFilter>()
+        .WithName("UnlockUser")
+        .RequireAuthorization(PolicyNames.RequireAdmin)
+        .Produces(StatusCodes.Status200OK)
+        .Produces(StatusCodes.Status400BadRequest)
+        .Produces(StatusCodes.Status401Unauthorized)
+        .Produces(StatusCodes.Status403Forbidden);
+    }
+}

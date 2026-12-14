@@ -1,6 +1,6 @@
 using Moq;
 using ServiceDesk.Modules.Knowledge.Application.Contracts;
-using ServiceDesk.Modules.Knowledge.Application.GetKnowledgeTags;
+using ServiceDesk.Modules.Knowledge.Application.Reading;
 using ServiceDesk.Modules.Knowledge.Application.Ports;
 using Xunit;
 

@@ -1,7 +1,7 @@
 using Moq;
 using ServiceDesk.Modules.Knowledge.Application.Contracts;
 using ServiceDesk.Modules.Knowledge.Application.Ports;
-using ServiceDesk.Modules.Knowledge.Application.RepublishArticle;
+using ServiceDesk.Modules.Knowledge.Application.Authoring;
 using ServiceDesk.Modules.Knowledge.Domain;
 using ServiceDesk.SharedKernel.Application;
 using ServiceDesk.SharedKernel.Application.Abstractions;

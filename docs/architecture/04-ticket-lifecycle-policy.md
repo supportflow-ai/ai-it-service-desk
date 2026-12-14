@@ -13,7 +13,7 @@ Chú thích bổ sung ngày 2026-10-20; bản gốc tiếp tục được giữ 
 
 - Ngày: 2026-10-10 (Asia/Bangkok). Trạng thái: READY FOR REVIEW / Proposed implementation policy.
 - Source baseline: origin/dev@6b124e73e9cb95350a505a24a548cb663ab1b7de; branch docs/ticket-domain-lifecycle.
-- [Domain/fields/DEC register](03-ticket-domain-contract.md) và [findings/tests/migration](../reviews/ticket-contract-gap-analysis.md) là phần cùng contract.
+- [Domain/fields/DEC register](03-ticket-domain-contract.md) và [findings/tests/migration](../archive/reviews/ticket-contract-gap-analysis.md) là phần cùng contract.
 - Không có domain state machine hay transition endpoint trên dev hiện tại. Chỉ create Submitted và detail là Verified; mọi command trong ma trận trừ TR-01 là target Proposed hoặc disabled/TBD.
 - Các quyết định DEC-01–10 cần Backend/Frontend/Architect review; không coi label APPROVED của frontend reference là chứng cứ rollout/data compatibility.
 

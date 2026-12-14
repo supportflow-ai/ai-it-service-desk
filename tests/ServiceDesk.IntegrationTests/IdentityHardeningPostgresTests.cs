@@ -30,7 +30,7 @@ public sealed class IdentityHardeningPostgresTests(ServiceDeskWebApplicationFact
     {
         var email = $"{prefix}-{Guid.NewGuid():N}@test.invalid";
         await using var scope = factory.Services.CreateAsyncScope();
-        var created = await scope.ServiceProvider.GetRequiredService<IUserAccountGateway>().CreateRequesterAsync(email, Password, fullName, default);
+        var created = await scope.ServiceProvider.GetRequiredService<IAuthAccountGateway>().CreateRequesterAsync(email, Password, fullName, default);
         Assert.NotNull(created.User);
         return email;
     }
@@ -161,7 +161,7 @@ public sealed class IdentityHardeningPostgresTests(ServiceDeskWebApplicationFact
 
         await using (var scope = factory.Services.CreateAsyncScope())
         {
-            var result = await scope.ServiceProvider.GetRequiredService<IUserAccountGateway>()
+            var result = await scope.ServiceProvider.GetRequiredService<IUserAdminGateway>()
                 .AssignRolesAsync(lastAdminId, [RoleNames.Requester], DateTime.UtcNow, default);
             Assert.False(result.Succeeded);
         }
@@ -184,7 +184,7 @@ public sealed class IdentityHardeningPostgresTests(ServiceDeskWebApplicationFact
         }
 
         await using var read = factory.Services.CreateAsyncScope();
-        var agents = await read.ServiceProvider.GetRequiredService<IUserAccountGateway>().GetUsersInRoleAsync(RoleNames.Agent, default);
+        var agents = await read.ServiceProvider.GetRequiredService<IUserAdminGateway>().GetUsersInRoleAsync(RoleNames.Agent, default);
 
         var first = Assert.Single(agents, u => u.Email == named);
         Assert.Equal("Kỹ Thuật Viên A", first.FullName);
@@ -281,7 +281,7 @@ public sealed class IdentityHardeningPostgresTests(ServiceDeskWebApplicationFact
         async Task<bool> DemoteAsync(string userId)
         {
             await using var scope = factory.Services.CreateAsyncScope();
-            var result = await scope.ServiceProvider.GetRequiredService<IUserAccountGateway>()
+            var result = await scope.ServiceProvider.GetRequiredService<IUserAdminGateway>()
                 .AssignRolesAsync(userId, [RoleNames.Requester], DateTime.UtcNow, default);
             return result.Succeeded;
         }
@@ -305,7 +305,7 @@ public sealed class IdentityHardeningPostgresTests(ServiceDeskWebApplicationFact
 
         await using (var scope = factory.Services.CreateAsyncScope())
         {
-            var accounts = scope.ServiceProvider.GetRequiredService<IUserAccountGateway>();
+            var accounts = scope.ServiceProvider.GetRequiredService<IUserAdminGateway>();
             Assert.True((await accounts.AssignRolesAsync(userId, [RoleNames.Agent], DateTime.UtcNow, default)).Succeeded);
         }
         Assert.Equal(0, await ActiveRefreshTokensAsync(userId));
@@ -313,14 +313,14 @@ public sealed class IdentityHardeningPostgresTests(ServiceDeskWebApplicationFact
         await LoginForRefreshTokenAsync(client, email);
         await using (var scope = factory.Services.CreateAsyncScope())
         {
-            var accounts = scope.ServiceProvider.GetRequiredService<IUserAccountGateway>();
+            var accounts = scope.ServiceProvider.GetRequiredService<IUserProfileGateway>();
             Assert.False((await accounts.ChangePasswordAsync(userId, "Wrong@1234", "Changed@1234", DateTime.UtcNow, default)).Succeeded);
         }
         Assert.Equal(1, await ActiveRefreshTokensAsync(userId));
 
         await using (var scope = factory.Services.CreateAsyncScope())
         {
-            var accounts = scope.ServiceProvider.GetRequiredService<IUserAccountGateway>();
+            var accounts = scope.ServiceProvider.GetRequiredService<IUserProfileGateway>();
             Assert.True((await accounts.ChangePasswordAsync(userId, Password, "Changed@1234", DateTime.UtcNow, default)).Succeeded);
         }
         Assert.Equal(0, await ActiveRefreshTokensAsync(userId));
@@ -410,7 +410,7 @@ public sealed class IdentityHardeningPostgresTests(ServiceDeskWebApplicationFact
         var email = await CreateUserAsync("lock-password");
         var userId = await UserIdAsync(email);
         await RevocationWaitsForAnInFlightSessionAsync(userId, async services => Assert.True((await services
-            .GetRequiredService<IUserAccountGateway>().ChangePasswordAsync(userId, Password, "Changed@1234", DateTime.UtcNow, default)).Succeeded));
+            .GetRequiredService<IUserProfileGateway>().ChangePasswordAsync(userId, Password, "Changed@1234", DateTime.UtcNow, default)).Succeeded));
     }
 
     [Fact]
@@ -419,7 +419,7 @@ public sealed class IdentityHardeningPostgresTests(ServiceDeskWebApplicationFact
         var email = await CreateUserAsync("lock-role");
         var userId = await UserIdAsync(email);
         await RevocationWaitsForAnInFlightSessionAsync(userId, async services => Assert.True((await services
-            .GetRequiredService<IUserAccountGateway>().AssignRolesAsync(userId, [RoleNames.Agent], DateTime.UtcNow, default)).Succeeded));
+            .GetRequiredService<IUserAdminGateway>().AssignRolesAsync(userId, [RoleNames.Agent], DateTime.UtcNow, default)).Succeeded));
     }
 
     [Fact]

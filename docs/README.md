@@ -6,7 +6,7 @@ Chỉ mục hiện hành cập nhật ngày 21/11/2026, đối chiếu Backend `
 
 [Quy chuẩn tài liệu](process/documentation-standard.md) quy định cách viết tiếng Việt, ghi mốc nguồn và cập nhật theo thay đổi. [Bảng thuật ngữ](process/technical-glossary.md) thống nhất cách gọi giữa các tài liệu.
 
-[Bảng mốc mã nguồn](architecture/source-baseline.md) ghi cách xác định mốc đối chiếu. Mã nguồn tổ chức module trước, Clean bên trong module theo [ADR-015](adr/ADR-015-module-first-clean-architecture.md) (đã hợp nhất vào `dev`, ADR chờ nhóm duyệt). Bằng chứng, đề xuất và hồ sơ lịch sử vẫn ghi đường dẫn `src/backend/ServiceDesk.Domain|Application/...` của mốc cũ; dùng chúng để truy vết, không dùng làm vị trí đặt mã mới.
+[Bảng mốc mã nguồn](architecture/source-baseline.md) ghi cách xác định mốc đối chiếu. Mã nguồn tổ chức module trước, Clean bên trong module theo [ADR-015](adr/ADR-015-module-first-clean-architecture.md) (đã chấp nhận ngày 2026-11-13). Bằng chứng, đề xuất và hồ sơ lịch sử vẫn ghi đường dẫn `src/backend/ServiceDesk.Domain|Application/...` của mốc cũ; dùng chúng để truy vết, không dùng làm vị trí đặt mã mới.
 
 Đọc theo thứ tự: [AGENTS.md](../AGENTS.md) → [kiến trúc hiện hành](architecture/backend-modules-and-use-cases.md) → [hợp đồng đang triển khai](architecture/current-backend-contract.md) → tài liệu của nhiệm vụ. [Hướng dẫn môi trường](runbooks/environment-runbook.md) là nguồn lệnh chạy local và thao tác database.
 
@@ -22,7 +22,7 @@ Chỉ mục hiện hành cập nhật ngày 21/11/2026, đối chiếu Backend `
 | Vận hành | [Môi trường](runbooks/environment-runbook.md), [cấp quyền PostgreSQL Staging](runbooks/postgresql-role-provisioning.md), [kiểm chứng](runbooks/backend-hardening-verification.md), [triển khai](runbooks/backend-refactor-rollout.md), [CI](runbooks/github-actions.md), [truy vết image GHCR](runbooks/backend-ghcr-traceability.md) | Chạy đúng môi trường và phạm vi được giao |
 | Database nhóm | [VPS phát triển dùng chung](runbooks/shared-development-database.md) | Địa chỉ, SSH tunnel, tài khoản ứng dụng và giới hạn vận hành |
 | Bằng chứng khởi chạy tại mốc cũ | [Kết quả nạp cấu hình và kết nối giao diện/backend](runbooks/local-startup-verification.md) | Chỉ phản ánh lần chạy ngày 2026-10-19; không mô tả trạng thái môi trường hôm nay |
-| Bằng chứng lịch sử | [Reviews](reviews/README.md), [Sprint 1](sprint-1/README.md), [artifacts](../artifacts/README.md) | Chỉ chứng minh phạm vi/ngày/SHA ghi trong từng hồ sơ |
+| Bằng chứng lịch sử | [Reviews](archive/reviews/README.md), [Sprint 1](archive/sprint-1/README.md), [artifacts](archive/artifacts/README.md) | Chỉ chứng minh phạm vi/ngày/SHA ghi trong từng hồ sơ |
 
 Không có quy tắc “mọi tệp trong architecture luôn thắng OpenAPI”. Khi nguồn xung đột, xác định nhiệm vụ được giao, phạm vi, trạng thái và quan hệ thay thế trước. Nếu vẫn chưa có quyết định, ghi rõ hai nguồn và tác động, hỏi phần cần quyết định; tiếp tục phần độc lập. Không sửa mã hoặc baseline chỉ để khớp một nhãn APPROVED cũ.
 

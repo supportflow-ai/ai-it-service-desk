@@ -76,4 +76,23 @@ public sealed class ModuleEncapsulationTests
             .ResideInNamespace("ServiceDesk.Modules.AIAssistance.Application")
             .ShouldNot().HaveDependencyOn("System.Text.Json").GetResult().IsSuccessful);
     }
+
+    [Fact]
+    public void ApplicationPortsRemainCohesiveAndSegregated()
+    {
+        const int maxMethodsPerPort = 9;
+        var ports = ModuleAssemblies().SelectMany(assembly => assembly.GetTypes())
+            .Where(t => t.IsInterface && t.Namespace?.EndsWith(".Application.Ports", StringComparison.Ordinal) == true)
+            .ToArray();
+
+        Assert.NotEmpty(ports);
+        var oversized = ports
+            .Select(port => (port.FullName, Methods: port.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+                .Count(m => !m.IsSpecialName)))
+            .Where(item => item.Methods > maxMethodsPerPort)
+            .Select(item => $"{item.FullName} ({item.Methods} phương thức > {maxMethodsPerPort})")
+            .ToArray();
+
+        Assert.True(oversized.Length == 0, "Cổng Application quá phình (vi phạm ISP): " + string.Join(", ", oversized));
+    }
 }

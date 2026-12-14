@@ -1,10 +1,8 @@
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
-using ServiceDesk.Modules.Identity.Application.AssignUserRoles;
+using ServiceDesk.Modules.Identity.Application.Users;
 using ServiceDesk.Modules.Identity.Application.Contracts;
 using ServiceDesk.Modules.Identity.Application.Departments;
-using ServiceDesk.Modules.Identity.Application.GetDepartments;
-using ServiceDesk.Modules.Identity.Application.GetUsersByRole;
 using ServiceDesk.Modules.Identity.Application.Ports;
 using ServiceDesk.Modules.Identity.Domain;
 using ServiceDesk.SharedKernel.Application.Abstractions;
@@ -33,7 +31,7 @@ public sealed class IdentityActorBoundaryTests
         actor.SetupGet(u => u.IsAuthenticated).Returns(authenticated);
         actor.SetupGet(u => u.UserId).Returns(id);
         actor.Setup(u => u.IsInRole(It.IsAny<string>())).Returns(true);
-        var accounts = new Mock<IUserAccountGateway>();
+        var accounts = new Mock<IUserAdminGateway>();
         accounts.Setup(a => a.AssignRolesAsync(It.IsAny<string>(), It.IsAny<IReadOnlyList<string>>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(IdentityOperationResult.Success());
         accounts.Setup(a => a.GetUsersInRoleAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync([]);

@@ -87,7 +87,7 @@ public sealed class IdentityConcurrencyTests(TicketIdempotencyPostgresFixture fi
         await using (var scope = host.Services.CreateAsyncScope())
         {
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-                scope.ServiceProvider.GetRequiredService<IUserAccountGateway>()
+                scope.ServiceProvider.GetRequiredService<IAuthAccountGateway>()
                     .SignInAsync(email, "wrong", DateTime.UtcNow, cancellation.Token));
         }
         await using var db = fixture.CreateContext();

@@ -1,4 +1,4 @@
-using ServiceDesk.Modules.Ticketing.Application.EvaluateSla;
+using ServiceDesk.Modules.Ticketing.Application.Sla;
 
 namespace ServiceDesk.Worker;
 

@@ -14,10 +14,13 @@ using Npgsql;
 using ServiceDesk.Platform.Persistence;
 using Microsoft.IdentityModel.Tokens;
 using ServiceDesk.Modules.Identity.Application.Contracts;
-using ServiceDesk.Modules.Identity.Application.Common;
+using ServiceDesk.Modules.Identity.Application.Auth;
 using ServiceDesk.Modules.Identity.Domain;
 using ServiceDesk.Modules.Identity.Application.Ports;
-using ServiceDesk.Modules.Identity.Infrastructure;
+using ServiceDesk.Modules.Identity.Infrastructure.Accounts;
+using ServiceDesk.Modules.Identity.Infrastructure.Notifications;
+using ServiceDesk.Modules.Identity.Infrastructure.Persistence;
+using ServiceDesk.Modules.Identity.Infrastructure.Security;
 using ServiceDesk.SharedKernel.Authorization;
 using Xunit;
 
@@ -31,7 +34,7 @@ public sealed class JwtValidationPostgresTests(TicketIdempotencyPostgresFixture 
     private async Task<UserInfo> CreateUserAsync()
     {
         await using var scope = fixture.First!.Services.CreateAsyncScope();
-        var created = await scope.ServiceProvider.GetRequiredService<IUserAccountGateway>()
+        var created = await scope.ServiceProvider.GetRequiredService<IAuthAccountGateway>()
             .CreateRequesterAsync($"jwt-{Guid.NewGuid():N}@test.invalid", Password, null, default);
         Assert.NotNull(created.User);
         Assert.False(string.IsNullOrWhiteSpace(created.User.SecurityStamp));
@@ -121,9 +124,8 @@ public sealed class JwtValidationPostgresTests(TicketIdempotencyPostgresFixture 
         await AssertBothHostsAsync(auth.Token!, HttpStatusCode.OK);
         await using (var scope = fixture.First.Services.CreateAsyncScope())
         {
-            var accounts = scope.ServiceProvider.GetRequiredService<IUserAccountGateway>();
             if (change == "password")
-                Assert.True((await accounts.ChangePasswordAsync(user.UserId, Password, "Changed@1234", DateTime.UtcNow, default)).Succeeded);
+                Assert.True((await scope.ServiceProvider.GetRequiredService<IUserProfileGateway>().ChangePasswordAsync(user.UserId, Password, "Changed@1234", DateTime.UtcNow, default)).Succeeded);
             else if (change == "reset")
             {
                 var hash = TokenHasher.Hash("112233");
@@ -134,7 +136,7 @@ public sealed class JwtValidationPostgresTests(TicketIdempotencyPostgresFixture 
                     .ResetWithOtpAsync(user.Email, hash, "Changed@1234", now)).Succeeded);
             }
             else if (change == "roles")
-                Assert.True((await accounts.AssignRolesAsync(user.UserId, [RoleNames.Agent], DateTime.UtcNow, default)).Succeeded);
+                Assert.True((await scope.ServiceProvider.GetRequiredService<IUserAdminGateway>().AssignRolesAsync(user.UserId, [RoleNames.Agent], DateTime.UtcNow, default)).Succeeded);
             else
                 Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsJsonAsync("/api/auth/revoke", new { refreshToken = auth.RefreshToken })).StatusCode);
         }
