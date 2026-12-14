@@ -15,7 +15,7 @@ Chú thích bổ sung ngày 2026-10-20; bản gốc tiếp tục được giữ 
 - Checkout: docs/ticket-domain-lifecycle, từ origin/dev@6b124e73e9cb95350a505a24a548cb663ab1b7de; fetch và pull --ff-only thành công, checkout sạch trước audit.
 - Phạm vi: đặc tả Ticket, ownership, persistence/API compatibility và handoff cho Backend/Frontend. Không sửa business code, enum, migration hoặc authentication.
 - Quy ước: **Verified** = đọc source/chạy kiểm chứng nêu rõ; **Proposed** = target đề xuất; **TBD** = quyết định nghiệp vụ chưa có evidence phê duyệt. Rule mới chỉ dùng triển khai sau review các DEC tương ứng.
-- Tài liệu đi cùng: [lifecycle](04-ticket-lifecycle-policy.md), [gap analysis](../reviews/ticket-contract-gap-analysis.md).
+- Tài liệu đi cùng: [lifecycle](04-ticket-lifecycle-policy.md), [gap analysis](../archive/reviews/ticket-contract-gap-analysis.md).
 - RBAC tham chiếu: docs/tc-246-247-rbac@6b124e73, docs/architecture/01-actor-use-cases.md và 02-rbac-permission-matrix.md hiện đang staged ở worktree riêng, chưa thuộc dev; không copy hoặc thay đổi index đó.
 
 ## 1. Evidence và Jira

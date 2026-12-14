@@ -26,7 +26,7 @@ Kết quả CI gắn với SHA của từng lượt chạy. Kết quả nghiệm
 
 Từ `a182c9f` đến `07ce07a`, PR #59–#60 bổ sung nền dữ liệu nhóm hỗ trợ, #64 giới hạn phạm vi Agent theo nhóm hoặc phân công trực tiếp và #65 thêm hạn mức tệp theo phiếu cùng xử lý lock timeout. Các mốc #68, #70 và `07ce07a` đổi cấu trúc thư mục và tên project. Mốc cuối trong khoảng này thay hợp đồng hoặc hành vi người dùng thấy được là `dcd104e` (PR #65). [ADR-016](../adr/ADR-016-support-team-routing-and-agent-scope.md)
 
-Mốc `dev@47634bc` (sau PR #28 và #29) và bản local `codex/backend-clean-architecture@334485d` được lưu để truy vết. [Báo cáo rà soát](../reviews/documentation-audit-20261020.md)
+Mốc `dev@47634bc` (sau PR #28 và #29) và bản local `codex/backend-clean-architecture@334485d` được lưu để truy vết. [Báo cáo rà soát](../archive/reviews/documentation-audit-20261020.md)
 
 ## Nhánh tái tổ chức theo module (2026-11-07)
 
@@ -46,7 +46,7 @@ Checkout mới có đủ công cụ để làm theo [hướng dẫn môi trườ
 
 ## Kiểm chứng theo đúng mốc
 
-- Kết quả khắc phục và kiểm tra thay đổi này nằm trong [báo cáo rà soát](../reviews/documentation-audit-20261020.md).
+- Kết quả khắc phục và kiểm tra thay đổi này nằm trong [báo cáo rà soát](../archive/reviews/documentation-audit-20261020.md).
 - [CI dev tại commit nền](https://github.com/supportflow-ai/ai-it-service-desk/actions/runs/39424511333) chỉ chứng minh mốc dev đó; trước hợp nhất cần CI tại HEAD của thay đổi mới.
 - [Kiểm chứng khởi chạy cũ](../runbooks/local-startup-verification.md) là bằng chứng ngày 2026-10-19, không xác nhận trạng thái VPS hôm nay.
 - Kho hạ tầng tại nhánh `codex/infra-handoff` ghim backend `9dd0746450dca4348d6d0fa8a09cfc2a48860020` trong `sources.lock.json` lúc rà soát. Kiểm tra hệ thống theo khóa đó không chứng nhận backend mới.

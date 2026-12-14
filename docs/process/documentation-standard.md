@@ -65,7 +65,7 @@ Bản chuẩn `contracts/backend/openapi-baseline.json` phải được rà soá
 
 Kiểm thử `PublishedApiMatchesBaseline` so sánh toàn bộ OpenAPI, đồng thời giữ kiểm tra chi tiết các đường dẫn/lược đồ đã công bố. Đường dẫn hoặc schema mới chưa có trong bản chuẩn, mô tả và cấu hình bảo mật thay đổi đều phải được phát hiện. Ảnh chụp OpenAPI không xác nhận thứ tự kiểm tra quyền, che giấu tài nguyên hoặc xử lý ghi đồng thời; các phần đó cần kiểm thử hành vi.
 
-Đợt đồng bộ ngày 2026-10-20 được chuẩn bị trên dev sau PR #29: bản chuẩn có 16 đường dẫn, gồm sáu thao tác vòng đời mới và `UpdateTicketRequest`. Xem mốc nguồn và bằng chứng trong [báo cáo rà soát](../reviews/documentation-audit-20261020.md).
+Đợt đồng bộ ngày 2026-10-20 được chuẩn bị trên dev sau PR #29: bản chuẩn có 16 đường dẫn, gồm sáu thao tác vòng đời mới và `UpdateTicketRequest`. Xem mốc nguồn và bằng chứng trong [báo cáo rà soát](../archive/reviews/documentation-audit-20261020.md).
 
 ## Ngoại lệ lưu trữ
 
@@ -82,7 +82,7 @@ Ngoại lệ lưu trữ duy nhất: tám tệp `historical` trong `docs/architec
 7. `07-attachment-security-limits-and-policy`
 8. `08-sprint-acceptance-and-governance-record`
 
-Ngoại lệ này không áp dụng cho `evidence`, `proposal` hay tệp khác.
+Ngoại lệ lưu trữ bổ sung (2026-12-14, theo quyết định của chủ dự án): toàn bộ hồ sơ lịch sử `docs/sprint-1/`, `docs/reviews/` và `artifacts/` được gom về `docs/archive/` (`docs/archive/sprint-1/`, `docs/archive/reviews/`, `docs/archive/artifacts/`), gộp 9 bản sao trùng SHA-256 `verification-results.json` thành một bản tại `docs/archive/sprint-1/verification-results.json`, và gỡ 2 bản trùng lặp quy trình (`dor-dod-review-rules.md`, `pr-branch-jira-convention.md`) vốn đã có nguồn chính tại `docs/process/`. Nội dung bằng chứng gốc được giữ nguyên; chỉ điều chỉnh liên kết tương đối để `validate_project_docs.py` hợp lệ.
 
 ## Kiểm tra trước khi bàn giao
 
