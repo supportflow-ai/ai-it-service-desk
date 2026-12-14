@@ -1,25 +1,32 @@
-namespace ServiceDesk.Modules.Knowledge.Application.ArchiveArticle;
-
-using ServiceDesk.SharedKernel.Application;
-using ServiceDesk.SharedKernel.Application.Abstractions;
 using ServiceDesk.Modules.Knowledge.Application.Authorization;
 using ServiceDesk.Modules.Knowledge.Application.Contracts;
 using ServiceDesk.Modules.Knowledge.Application.Ports;
+using ServiceDesk.SharedKernel.Application.Abstractions;
+using ServiceDesk.SharedKernel.Application;
 using ServiceDesk.SharedKernel.Authorization;
 
-internal sealed class ArchiveArticleUseCase(
+namespace ServiceDesk.Modules.Knowledge.Application.Authoring;
+
+public record PublishArticleCommand(Guid Id, uint? ExpectedRevision = null);
+
+public interface IPublishArticle
+{
+    Task<ArticleDto> ExecuteAsync(PublishArticleCommand command, CancellationToken cancellationToken = default);
+}
+
+internal sealed class PublishArticleUseCase(
     IKnowledgeWriter writer,
     ICurrentUser currentUser,
-    IClock clock) : IArchiveArticle
+    IClock clock) : IPublishArticle
 {
-    public async Task<ArticleDto> ExecuteAsync(ArchiveArticleCommand command, CancellationToken cancellationToken = default)
+    public async Task<ArticleDto> ExecuteAsync(PublishArticleCommand command, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(command);
         var callerId = AuthenticatedActor.RequireId(currentUser);
 
         if (!KnowledgePermissions.IsStaff(currentUser))
         {
-            throw new UnauthorizedAccessException("Chỉ kỹ thuật viên hoặc quản trị viên mới có thể lưu trữ bài viết.");
+            throw new UnauthorizedAccessException("Chỉ kỹ thuật viên hoặc quản trị viên mới có thể xuất bản bài viết.");
         }
 
         var article = await writer.GetForUpdateAsync(command.Id, cancellationToken);
@@ -30,7 +37,7 @@ internal sealed class ArchiveArticleUseCase(
 
         if (!KnowledgePermissions.CanManage(article, callerId, currentUser))
         {
-            throw new UnauthorizedAccessException("Chỉ tác giả hoặc quản trị viên mới có quyền lưu trữ bài viết.");
+            throw new UnauthorizedAccessException("Chỉ tác giả hoặc quản trị viên mới có quyền xuất bản bài viết.");
         }
 
         if (!command.ExpectedRevision.HasValue || command.ExpectedRevision.Value == 0)
@@ -43,9 +50,11 @@ internal sealed class ArchiveArticleUseCase(
             throw new ConcurrencyConflictException("Phiên bản bài viết đã thay đổi. Vui lòng tải lại.");
         }
 
-        article.Archive(clock.UtcNow.UtcDateTime);
+        var publisherId = AuthenticatedActor.RequireId(currentUser);
+        article.Publish(publisherId, clock.UtcNow.UtcDateTime);
 
         var updated = await writer.UpdateArticleAsync(article, command.ExpectedRevision, cancellationToken);
-        return ArticleDtoMapper.ToDto(updated, writer.GetRevision(updated));
+        var revision = writer.GetRevision(updated);
+        return ArticleDtoMapper.ToDto(updated, revision);
     }
 }

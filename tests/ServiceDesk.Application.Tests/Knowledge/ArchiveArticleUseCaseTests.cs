@@ -1,7 +1,7 @@
 using Moq;
 using ServiceDesk.SharedKernel.Application;
 using ServiceDesk.SharedKernel.Application.Abstractions;
-using ServiceDesk.Modules.Knowledge.Application.ArchiveArticle;
+using ServiceDesk.Modules.Knowledge.Application.Authoring;
 using ServiceDesk.Modules.Knowledge.Application.Ports;
 using ServiceDesk.SharedKernel.Authorization;
 using ServiceDesk.Modules.Knowledge.Domain;

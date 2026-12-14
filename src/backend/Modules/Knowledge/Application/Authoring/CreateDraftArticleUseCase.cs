@@ -1,12 +1,23 @@
-namespace ServiceDesk.Modules.Knowledge.Application.CreateDraftArticle;
-
-using ServiceDesk.SharedKernel.Application;
-using ServiceDesk.SharedKernel.Application.Abstractions;
 using ServiceDesk.Modules.Knowledge.Application.Authorization;
 using ServiceDesk.Modules.Knowledge.Application.Contracts;
 using ServiceDesk.Modules.Knowledge.Application.Ports;
-using ServiceDesk.SharedKernel.Authorization;
 using ServiceDesk.Modules.Knowledge.Domain;
+using ServiceDesk.SharedKernel.Application.Abstractions;
+using ServiceDesk.SharedKernel.Application;
+using ServiceDesk.SharedKernel.Authorization;
+
+namespace ServiceDesk.Modules.Knowledge.Application.Authoring;
+
+public record CreateDraftArticleCommand(
+    string Title,
+    string Content,
+    IReadOnlyList<string>? Tags = null
+);
+
+public interface ICreateDraftArticle
+{
+    Task<ArticleDto> ExecuteAsync(CreateDraftArticleCommand command, CancellationToken cancellationToken = default);
+}
 
 internal sealed class CreateDraftArticleUseCase(
     IKnowledgeWriter writer,

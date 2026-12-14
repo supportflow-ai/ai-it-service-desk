@@ -1,11 +1,25 @@
-namespace ServiceDesk.Modules.Knowledge.Application.SearchKnowledge;
-
-using ServiceDesk.SharedKernel.Application;
-using ServiceDesk.SharedKernel.Application.Abstractions;
 using ServiceDesk.Modules.Knowledge.Application.Authorization;
 using ServiceDesk.Modules.Knowledge.Application.Contracts;
 using ServiceDesk.Modules.Knowledge.Application.Ports;
+using ServiceDesk.Modules.Knowledge.Domain;
+using ServiceDesk.SharedKernel.Application.Abstractions;
+using ServiceDesk.SharedKernel.Application;
 using ServiceDesk.SharedKernel.Authorization;
+
+namespace ServiceDesk.Modules.Knowledge.Application.Reading;
+
+public record SearchKnowledgeQuery(
+    string? Query = null,
+    string? Tag = null,
+    ArticleStatus? Status = null,
+    int Page = 1,
+    int PageSize = 10
+);
+
+public interface ISearchKnowledge
+{
+    Task<PagedArticleResult> ExecuteAsync(SearchKnowledgeQuery query, CancellationToken cancellationToken = default);
+}
 
 internal sealed class SearchKnowledgeUseCase(
     IKnowledgeQueries queries,

@@ -1,11 +1,24 @@
-namespace ServiceDesk.Modules.Knowledge.Application.RepublishArticle;
-
-using ServiceDesk.SharedKernel.Application;
-using ServiceDesk.SharedKernel.Application.Abstractions;
 using ServiceDesk.Modules.Knowledge.Application.Authorization;
 using ServiceDesk.Modules.Knowledge.Application.Contracts;
 using ServiceDesk.Modules.Knowledge.Application.Ports;
+using ServiceDesk.SharedKernel.Application.Abstractions;
+using ServiceDesk.SharedKernel.Application;
 using ServiceDesk.SharedKernel.Authorization;
+
+namespace ServiceDesk.Modules.Knowledge.Application.Authoring;
+
+public record RepublishArticleCommand(
+    Guid Id,
+    string Title,
+    string Content,
+    IReadOnlyList<string>? Tags = null,
+    uint? ExpectedRevision = null
+);
+
+public interface IRepublishArticle
+{
+    Task<ArticleDto> ExecuteAsync(RepublishArticleCommand command, CancellationToken cancellationToken = default);
+}
 
 internal sealed class RepublishArticleUseCase(
     IKnowledgeWriter writer,

@@ -1,7 +1,7 @@
 using Moq;
 using ServiceDesk.Modules.Knowledge.Application.Authorization;
 using ServiceDesk.Modules.Knowledge.Application.Contracts;
-using ServiceDesk.Modules.Knowledge.Application.GetArticleVersions;
+using ServiceDesk.Modules.Knowledge.Application.Reading;
 using ServiceDesk.Modules.Knowledge.Application.Ports;
 using ServiceDesk.SharedKernel.Application.Abstractions;
 using ServiceDesk.SharedKernel.Authorization;

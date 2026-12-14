@@ -1,25 +1,38 @@
-namespace ServiceDesk.Modules.Knowledge.Application.PublishArticle;
-
-using ServiceDesk.SharedKernel.Application;
-using ServiceDesk.SharedKernel.Application.Abstractions;
 using ServiceDesk.Modules.Knowledge.Application.Authorization;
 using ServiceDesk.Modules.Knowledge.Application.Contracts;
 using ServiceDesk.Modules.Knowledge.Application.Ports;
+using ServiceDesk.SharedKernel.Application.Abstractions;
+using ServiceDesk.SharedKernel.Application;
 using ServiceDesk.SharedKernel.Authorization;
 
-internal sealed class PublishArticleUseCase(
+namespace ServiceDesk.Modules.Knowledge.Application.Authoring;
+
+public record UpdateDraftArticleCommand(
+    Guid Id,
+    string Title,
+    string Content,
+    IReadOnlyList<string>? Tags = null,
+    uint? ExpectedRevision = null
+);
+
+public interface IUpdateDraftArticle
+{
+    Task<ArticleDto> ExecuteAsync(UpdateDraftArticleCommand command, CancellationToken cancellationToken = default);
+}
+
+internal sealed class UpdateDraftArticleUseCase(
     IKnowledgeWriter writer,
     ICurrentUser currentUser,
-    IClock clock) : IPublishArticle
+    IClock clock) : IUpdateDraftArticle
 {
-    public async Task<ArticleDto> ExecuteAsync(PublishArticleCommand command, CancellationToken cancellationToken = default)
+    public async Task<ArticleDto> ExecuteAsync(UpdateDraftArticleCommand command, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(command);
         var callerId = AuthenticatedActor.RequireId(currentUser);
 
         if (!KnowledgePermissions.IsStaff(currentUser))
         {
-            throw new UnauthorizedAccessException("Chỉ kỹ thuật viên hoặc quản trị viên mới có thể xuất bản bài viết.");
+            throw new UnauthorizedAccessException("Chỉ kỹ thuật viên hoặc quản trị viên mới có thể chỉnh sửa bài viết.");
         }
 
         var article = await writer.GetForUpdateAsync(command.Id, cancellationToken);
@@ -30,7 +43,7 @@ internal sealed class PublishArticleUseCase(
 
         if (!KnowledgePermissions.CanManage(article, callerId, currentUser))
         {
-            throw new UnauthorizedAccessException("Chỉ tác giả hoặc quản trị viên mới có quyền xuất bản bài viết.");
+            throw new UnauthorizedAccessException("Chỉ tác giả hoặc quản trị viên mới có quyền chỉnh sửa bản nháp.");
         }
 
         if (!command.ExpectedRevision.HasValue || command.ExpectedRevision.Value == 0)
@@ -43,9 +56,7 @@ internal sealed class PublishArticleUseCase(
             throw new ConcurrencyConflictException("Phiên bản bài viết đã thay đổi. Vui lòng tải lại.");
         }
 
-        var publisherId = AuthenticatedActor.RequireId(currentUser);
-        article.Publish(publisherId, clock.UtcNow.UtcDateTime);
-
+        article.UpdateDraft(command.Title, command.Content, command.Tags, clock.UtcNow.UtcDateTime);
         var updated = await writer.UpdateArticleAsync(article, command.ExpectedRevision, cancellationToken);
         var revision = writer.GetRevision(updated);
         return ArticleDtoMapper.ToDto(updated, revision);
