@@ -252,13 +252,8 @@ jobs:
         run: |
           set -euo pipefail
           if [[ -z "${INFRA_DISPATCH_TOKEN}" ]]; then
-            {
-              echo "### Đã phát hành 3 image Backend lên GHCR cho nhánh \`staging\`"
-              echo "- Commit: \`${GITHUB_SHA}\`"
-              echo "- Chưa cấu hình secret \`INFRA_DISPATCH_TOKEN\` (fine-grained PAT với quyền \`Actions: write\` trên \`supportflow-ai-infra\`), nên chưa tự kích hoạt \`staging-release.yml\` từ repo Backend."
-              echo "- Cập nhật \`sources.lock.json\` trên nhánh \`staging\` của \`supportflow-ai-infra\` hoặc chạy thủ công workflow \`Staging Release Candidate\`."
-            } >> "$GITHUB_STEP_SUMMARY"
-            exit 0
+            echo "::error::Thiếu secret INFRA_DISPATCH_TOKEN. Cần fine-grained PAT có quyền Actions: write trên supportflow-ai/supportflow-ai-infra."
+            exit 1
           fi
           curl -fsS -X POST \
             -H "Accept: application/vnd.github+json" \
