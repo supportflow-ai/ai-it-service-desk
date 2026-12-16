@@ -29,6 +29,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          fetch-tags: true
       - name: Quét bí mật trên mã nguồn và toàn bộ lịch sử commit của các ref đã fetch
         shell: bash
         run: |
