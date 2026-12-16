@@ -1,0 +1,7 @@
+# The value below is a SHA-256 digest of a reviewed source file, not a credential.
+[allowlist]
+description = "Known non-secret source-integrity digest in historical review evidence"
+regexTarget = "secret"
+regexes = [
+  '''^e13598b9e871eacd16acfe33a868322969598f388582a4b9b58e8126edeff593$'''
+]
