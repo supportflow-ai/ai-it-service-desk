@@ -72,6 +72,15 @@ public static partial class AuthEndpoints
         .Produces(StatusCodes.Status401Unauthorized)
         .Produces(StatusCodes.Status403Forbidden);
 
+        app.MapGet("/api/admin/users", async (IListAdminUsers list, CancellationToken ct,
+            int page = 1, int pageSize = 20, string? role = null) =>
+            Results.Ok(await list.ExecuteAsync(page, pageSize, role, ct)))
+            .AddEndpointFilter<ApiErrorFilter>()
+            .WithName("ListAdminUsers")
+            .RequireAuthorization(PolicyNames.RequireAdmin)
+            .Produces<AdminUserPage>()
+            .Produces(400).Produces(401).Produces(403);
+
         // PUT /api/users/{id}/roles: Quản trị viên phân quyền cho người dùng
         app.MapPut("/api/users/{id:guid}/roles", async (
             Guid id,
@@ -89,6 +98,7 @@ public static partial class AuthEndpoints
         })
         .AddEndpointFilter<ApiErrorFilter>()
         .WithName("AssignUserRoles")
+        .Produces(404).Produces(409)
         .RequireAuthorization(PolicyNames.RequireAdmin)
         .Produces(StatusCodes.Status200OK)
         .Produces(StatusCodes.Status400BadRequest)

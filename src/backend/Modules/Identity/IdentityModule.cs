@@ -43,6 +43,7 @@ public static partial class IdentityModule
         services.AddScoped<IForgotPassword, ForgotPasswordUseCase>();
         services.AddScoped<PasswordResetCodeIssuer>();
         services.AddScoped<IResetPassword, ResetPasswordUseCase>();
+        services.AddScoped<IListAdminUsers, ListAdminUsersUseCase>();
         services.AddScoped<IAssignUserRoles, AssignUserRolesUseCase>();
         services.AddScoped<IUpdateUserStatus, UpdateUserStatusUseCase>();
         services.AddScoped<IUnlockUser, UnlockUserUseCase>();

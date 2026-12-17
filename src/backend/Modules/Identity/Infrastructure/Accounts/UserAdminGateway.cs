@@ -41,11 +41,42 @@ internal sealed class UserAdminGateway(UserManager<IdentityUser> users, DbContex
         }).ToArray();
     }
 
+    public async Task<AdminUserPage> ListAdminUsersAsync(int page, int pageSize, string? role, CancellationToken ct)
+    {
+        var memberships = from link in context.Set<IdentityUserRole<string>>()
+                          join item in context.Set<IdentityRole>() on link.RoleId equals item.Id
+                          select new { link.UserId, Role = item.Name! };
+        var query = users.Users.AsNoTracking();
+        if (role is not null)
+            query = query.Where(user => memberships.Any(m => m.UserId == user.Id && m.Role == role));
+
+        await using var snapshot = await context.Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, ct);
+        var count = await query.CountAsync(ct);
+        var pageRows = await query.Select(user => new
+            {
+                user.Id,
+                user.ConcurrencyStamp,
+                Name = context.Set<IdentityUserClaim<string>>()
+                    .Where(c => c.UserId == user.Id && c.ClaimType == ClaimTypes.Name)
+                    .OrderBy(c => c.Id).Select(c => c.ClaimValue).FirstOrDefault()
+            })
+            .OrderBy(user => user.Name).ThenBy(user => user.Id)
+            .Skip((page - 1) * pageSize).Take(pageSize).ToArrayAsync(ct);
+        var ids = pageRows.Select(row => row.Id).ToArray();
+        var roles = (await memberships.Where(m => ids.Contains(m.UserId)).OrderBy(m => m.Role)
+            .ToListAsync(ct)).ToLookup(m => m.UserId, m => m.Role);
+        await snapshot.CommitAsync(ct);
+        return new AdminUserPage(pageRows.Select(row => new AdminUserRow(row.Id, row.Name,
+            roles[row.Id].ToArray(), row.ConcurrencyStamp ?? throw new InvalidOperationException())).ToArray(),
+            page, pageSize, count);
+    }
+
     public async Task<IdentityOperationResult> AssignRolesAsync(
         string userId,
         IReadOnlyList<string> roles,
         DateTime revokeSessionsAt,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? expectedVersion = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
@@ -56,10 +87,16 @@ internal sealed class UserAdminGateway(UserManager<IdentityUser> users, DbContex
         var user = await users.FindByIdAsync(userId);
         if (user is null)
         {
-            return IdentityOperationResult.Failed("User not found.");
+            throw new KeyNotFoundException();
         }
 
+        await context.Entry(user).ReloadAsync(cancellationToken);
+        if (expectedVersion is not null && user.ConcurrencyStamp != expectedVersion)
+            throw new ServiceDesk.SharedKernel.Application.ConcurrencyConflictException();
+
         var currentRoles = await users.GetRolesAsync(user);
+        if (currentRoles.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(roles))
+            return IdentityOperationResult.Success();
         if (currentRoles.Contains(RoleNames.Admin, StringComparer.OrdinalIgnoreCase) &&
             !roles.Contains(RoleNames.Admin, StringComparer.OrdinalIgnoreCase) &&
             (await users.GetUsersInRoleAsync(RoleNames.Admin)).Count(a => a.LockoutEnd != DateTimeOffset.MaxValue) <= 1)
