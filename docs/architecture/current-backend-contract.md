@@ -234,3 +234,8 @@ Chỉ Admin dùng `GET /api/admin/users?page=1&pageSize=20` (tối đa 100). B�
 Bản chụp gồm 73 thao tác. Ba phản hồi 204 không có nội dung. Phiên đăng nhập bắt buộc có token và user, còn refreshToken có thể null khi đăng ký.
 Dữ liệu synthetic.json được xuất từ SyntheticWireExampleMatchesHttpSerializer bằng cấu hình HTTP của API. Khi cập nhật, soát cả OpenAPI và dữ liệu mẫu trước khi đồng bộ sang tests/contracts của frontend.
 Phiếu dùng mã danh mục dạng chuỗi và thời gian tạo theo ISO 8601. assignedToId có thể null nhưng phải có mặt. sla có thể null hoặc vắng mặt. Giá trị số của enum AI được ghim theo tên trong dữ liệu mẫu.
+
+## Lỗi HTTP công khai
+
+ApiErrorFilter, giới hạn tần suất, lỗi trạng thái Knowledge và trang lỗi HTTP cung cấp status, code dạng http_409, title và traceId theo yêu cầu. Trường error cũ vẫn được giữ khi có. Các API cũ có thể trả errors dạng danh sách hoặc theo tên trường, hoặc trả nội dung rỗng.
+Frontend dùng thông báo theo mã HTTP, không hiển thị trực tiếp title hay exception. Retry-After có thể là số giây hoặc ngày HTTP. Khi có thời hạn hợp lệ, frontend báo thời gian chờ và không tự thử lại truy vấn. Mutation không tự thử lại theo chính sách React Query.

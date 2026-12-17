@@ -95,6 +95,7 @@ builder.Services.AddCors(options =>
     {
         policy.WithOrigins(allowedOrigins)
             .AllowAnyHeader()
+            .WithExposedHeaders("Retry-After")
             .AllowAnyMethod()
             .AllowCredentials();
     });
@@ -111,7 +112,12 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 });
 
 // --- Chuẩn hóa thông báo lỗi theo chuẩn RFC 7807 Problem Details ---
-builder.Services.AddProblemDetails();
+builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = context =>
+{
+    var problem = context.ProblemDetails;
+    problem.Extensions.TryAdd("code", $"http_{problem.Status ?? context.HttpContext.Response.StatusCode}");
+    problem.Extensions["traceId"] = context.HttpContext.TraceIdentifier;
+});
 
 var app = builder.Build();
 

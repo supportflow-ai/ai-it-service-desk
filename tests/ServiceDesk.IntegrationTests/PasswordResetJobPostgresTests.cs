@@ -152,7 +152,7 @@ public sealed class PasswordResetJobPostgresTests(TicketIdempotencyPostgresFixtu
         using var two = await client.PostAsJsonAsync("/api/auth/forgot-password", new { email = "unknown@test.invalid" });
         Assert.Equal(HttpStatusCode.ServiceUnavailable, one.StatusCode);
         Assert.Equal(HttpStatusCode.ServiceUnavailable, two.StatusCode);
-        Assert.Equal(await one.Content.ReadAsStringAsync(), await two.Content.ReadAsStringAsync());
+        await PublicErrorAssertions.EquivalentAsync(503, one, two);
         await using var check = fixture.CreateContext();
         Assert.Equal(PasswordResetJob.Capacity, await check.PasswordResetJobs.CountAsync());
     }

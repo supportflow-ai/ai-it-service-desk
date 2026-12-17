@@ -16,6 +16,20 @@ namespace ServiceDesk.IntegrationTests;
 [Trait("Category", "Unit")]
 public sealed class ApiContractTests
 {
+    [Theory]
+    [InlineData("/api/diag/protected", 401)]
+    public async Task StatusPagesProvidePublicMetadata(string path, int status)
+    {
+        await using var factory = new ContractFactory();
+        using var client = factory.CreateClient();
+        using var response = await client.GetAsync(path);
+        Assert.Equal(status, (int)response.StatusCode);
+        var problem = JsonNode.Parse(await response.Content.ReadAsStringAsync())!;
+        Assert.Equal($"http_{status}", problem["code"]!.ToString());
+        Assert.False(string.IsNullOrEmpty(problem["traceId"]?.ToString()));
+        Assert.False(string.IsNullOrEmpty(problem["title"]?.ToString()));
+    }
+
     [Fact]
     public async Task SyntheticWireExampleMatchesHttpSerializer()
     {

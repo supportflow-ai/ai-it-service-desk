@@ -380,6 +380,9 @@ public sealed class AssignmentEndpointTests(TicketIdempotencyPostgresFixture fix
         // Case A: Người từng là Lead không có direct assignment trên ticket, nhóm inactive -> ngoài read scope -> trả 404
         using var outOfScopeDetail = await agentLeadClient.GetAsync($"/api/tickets/{ticket.Id}");
         Assert.Equal(HttpStatusCode.NotFound, outOfScopeDetail.StatusCode);
+        var problem = await outOfScopeDetail.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>();
+        Assert.Equal("http_404", problem.GetProperty("code").GetString());
+        Assert.False(string.IsNullOrEmpty(problem.GetProperty("traceId").GetString()));
 
         using var outOfScopeAssign = await agentLeadClient.PostAsJsonAsync($"/api/tickets/{ticket.Id}/assign",
             new { agentId = memberId, expectedRevision = ticket.Revision });

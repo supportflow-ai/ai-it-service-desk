@@ -22,6 +22,10 @@ public sealed class ApiErrorFilterTests
         var value = (result as IValueHttpResult)?.Value;
         if (value is null) return (status, null);
         using var json = JsonDocument.Parse(JsonSerializer.Serialize(value));
+        Assert.Equal(status, json.RootElement.GetProperty("status").GetInt32());
+        Assert.Equal($"http_{status}", json.RootElement.GetProperty("code").GetString());
+        Assert.False(string.IsNullOrEmpty(json.RootElement.GetProperty("title").GetString()));
+        Assert.Equal(context.HttpContext.TraceIdentifier, json.RootElement.GetProperty("traceId").GetString());
         return (status, json.RootElement.GetProperty("error").GetString());
     }
 
