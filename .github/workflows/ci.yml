@@ -37,6 +37,16 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Kiểm tra khoảng trắng trong dòng mã thay đổi
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [[ -z "$BASE" || "$BASE" =~ ^0+$ ]] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            BASE=$(git merge-base origin/dev HEAD 2>/dev/null || git rev-parse HEAD^)
+          fi
+          git -c core.whitespace=trailing-space,tab-in-indent diff --check "$BASE" HEAD -- src tests scripts tools e2e .github
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
@@ -55,6 +65,8 @@ jobs:
         run: dotnet test src/backend/ServiceDesk.sln -c Release --no-build --filter "Category!=Integration&Category!=R2Live" --logger "trx;LogFileName=unit.trx"
       - name: PostgreSQL integration tests
         run: dotnet test src/backend/ServiceDesk.sln -c Release --no-build --filter "Category=Integration" --logger "trx;LogFileName=integration.trx"
+      - name: Kiểm tra số test thực thi từng assembly
+        run: python scripts/check_trx.py
       - name: Ghi chú trạng thái chưa chạy R2Live
         if: "!(github.event_name == 'workflow_dispatch' && inputs.run_r2_live)"
         run: |
