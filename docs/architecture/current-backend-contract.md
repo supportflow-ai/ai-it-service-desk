@@ -228,3 +228,9 @@ Kiểm thử `PublishedApiMatchesBaseline` so sánh toàn bộ tài liệu OpenA
 Chỉ Admin dùng `GET /api/admin/users?page=1&pageSize=20` (tối đa 100). Bộ lọc `role` tùy chọn không làm mất các vai trò khác của tài khoản. Mỗi dòng có userId, fullName, roles và version. Danh bạ `GET /api/users` chỉ dùng để tra cứu Agent hoặc Admin.
 
 `PUT /api/users/{id}/roles` nhận toàn bộ roles và expectedVersion từ lúc mở form. Thiếu version trả 400, phiên bản cũ trả 409, phải tải lại trước khi sửa. Không ghi khi quyền không đổi. Nâng cấp hai phía cùng đợt, tạm đóng chỉnh sửa khi client chưa tương thích.
+
+## Kiểm chứng hợp đồng C07
+
+Bản chụp gồm 73 thao tác. Ba phản hồi 204 không có nội dung. Phiên đăng nhập bắt buộc có token và user, còn refreshToken có thể null khi đăng ký.
+Dữ liệu synthetic.json được xuất từ SyntheticWireExampleMatchesHttpSerializer bằng cấu hình HTTP của API. Khi cập nhật, soát cả OpenAPI và dữ liệu mẫu trước khi đồng bộ sang tests/contracts của frontend.
+Phiếu dùng mã danh mục dạng chuỗi và thời gian tạo theo ISO 8601. assignedToId có thể null nhưng phải có mặt. sla có thể null hoặc vắng mặt. Giá trị số của enum AI được ghim theo tên trong dữ liệu mẫu.

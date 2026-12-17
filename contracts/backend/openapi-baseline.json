@@ -311,7 +311,14 @@
         },
         "responses": {
           "201": {
-            "description": "Created"
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthSessionResponse"
+                }
+              }
+            }
           },
           "400": {
             "description": "Bad Request"
@@ -344,7 +351,14 @@
         },
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthSessionResponse"
+                }
+              }
+            }
           },
           "401": {
             "description": "Unauthorized"
@@ -377,7 +391,14 @@
         },
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthSessionResponse"
+                }
+              }
+            }
           },
           "401": {
             "description": "Unauthorized"
@@ -440,7 +461,14 @@
         },
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentityMessageResponse"
+                }
+              }
+            }
           },
           "400": {
             "description": "Bad Request"
@@ -473,7 +501,14 @@
         },
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentityMessageResponse"
+                }
+              }
+            }
           },
           "400": {
             "description": "Bad Request"
@@ -509,7 +544,14 @@
         },
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentityMessageResponse"
+                }
+              }
+            }
           },
           "400": {
             "description": "Bad Request"
@@ -528,7 +570,14 @@
         "operationId": "GetCurrentUser",
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserInfo"
+                }
+              }
+            }
           },
           "401": {
             "description": "Unauthorized"
@@ -741,7 +790,14 @@
         "operationId": "DiagProtected",
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiagnosticResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -754,7 +810,14 @@
         "operationId": "DiagAgentOnly",
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiagnosticResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -767,7 +830,14 @@
         "operationId": "DiagAdminOnly",
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiagnosticResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -1607,7 +1677,9 @@
               "application/json": {
                 "schema": {
                   "type": "array",
-                  "items": {}
+                  "items": {
+                    "$ref": "#/components/schemas/UserSummaryResponse"
+                  }
                 }
               }
             }
@@ -1716,7 +1788,14 @@
             "description": "Conflict"
           },
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentityMessageResponse"
+                }
+              }
+            }
           },
           "400": {
             "description": "Bad Request"
@@ -2221,7 +2300,14 @@
         "operationId": "GetApiInfo",
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInfoResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -3801,6 +3887,29 @@
         },
         "additionalProperties": false
       },
+      "ApiInfoResponse": {
+        "required": [
+          "service",
+          "status",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "service": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "version": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "status": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "ArchiveArticleRequest": {
         "type": "object",
         "properties": {
@@ -3945,6 +4054,31 @@
             "type": "integer",
             "format": "int32",
             "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "AuthSessionResponse": {
+        "required": [
+          "token",
+          "user"
+        ],
+        "type": "object",
+        "properties": {
+          "token": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "refreshToken": {
+            "type": "string",
+            "nullable": true
+          },
+          "user": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/UserInfo"
+              }
+            ]
           }
         },
         "additionalProperties": false
@@ -4105,6 +4239,19 @@
         },
         "additionalProperties": false
       },
+      "DiagnosticResponse": {
+        "required": [
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "message": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "DownloadUrlResult": {
         "type": "object",
         "properties": {
@@ -4139,6 +4286,19 @@
           "contentType": {
             "type": "string",
             "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "IdentityMessageResponse": {
+        "required": [
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "message": {
+            "minLength": 1,
+            "type": "string"
           }
         },
         "additionalProperties": false
@@ -5272,6 +5432,23 @@
             "items": {
               "type": "string"
             },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "UserSummaryResponse": {
+        "required": [
+          "userId"
+        ],
+        "type": "object",
+        "properties": {
+          "userId": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "fullName": {
+            "type": "string",
             "nullable": true
           }
         },

@@ -4,17 +4,17 @@ namespace ServiceDesk.Modules.AIAssistance.Domain;
 public enum TriageOutcome
 {
     /// <summary>Phân loại thành công.</summary>
-    Success,
+    Success = 0,
 
     /// <summary>Dịch vụ AI không khả dụng.</summary>
-    Unavailable,
+    Unavailable = 1,
 
     /// <summary>Quá thời gian chờ phản hồi từ AI.</summary>
-    Timeout,
+    Timeout = 2,
 
     /// <summary>Phản hồi từ AI không đúng cấu trúc hợp lệ.</summary>
-    InvalidResponse,
+    InvalidResponse = 3,
 
     /// <summary>Dữ liệu đề xuất không vượt qua kiểm tra tính hợp lệ.</summary>
-    ValidationFailed
+    ValidationFailed = 4
 }

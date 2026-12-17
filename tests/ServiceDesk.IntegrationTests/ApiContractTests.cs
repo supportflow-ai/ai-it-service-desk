@@ -1,4 +1,8 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
+using ServiceDesk.Modules.AIAssistance.Domain;
+using ServiceDesk.Modules.AIAssistance.Application.Contracts;
+using ServiceDesk.Modules.Ticketing.Application.Contracts;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -12,6 +16,56 @@ namespace ServiceDesk.IntegrationTests;
 [Trait("Category", "Unit")]
 public sealed class ApiContractTests
 {
+    [Fact]
+    public async Task SyntheticWireExampleMatchesHttpSerializer()
+    {
+        await using var factory = new ContractFactory();
+        var options = factory.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions>>();
+        var example = new
+        {
+            Ticket = new TicketDto(Guid.Empty, "SD-001", "Example", "Synthetic", "NET", 1,
+                new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc), Revision: 1),
+            Bands = Enum.GetValues<ConfidenceBand>().ToDictionary(x => x.ToString(), x => x),
+            Outcomes = Enum.GetValues<TriageOutcome>().ToDictionary(x => x.ToString(), x => x),
+            Suggestions = Enum.GetValues<SuggestionType>().ToDictionary(x => x.ToString(), x => x),
+            Decisions = Enum.GetValues<SuggestionDecision>().ToDictionary(x => x.ToString(), x => x),
+            Actions = Enum.GetValues<TriageDecisionType>().ToDictionary(x => x.ToString(), x => x)
+        };
+        var actual = JsonSerializer.SerializeToNode(example, options.Value.SerializerOptions)!;
+        var path = Path.Combine(AppContext.BaseDirectory, "../../../../../contracts/backend/synthetic.json");
+        if (Environment.GetEnvironmentVariable("EXPORT_API_BASELINE") == "1")
+            await File.WriteAllTextAsync(path, actual.ToJsonString(new() { WriteIndented = true }));
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(await File.ReadAllTextAsync(path)), actual));
+    }
+
+    [Fact]
+    public async Task SuccessResponsesDescribeTheirPayload()
+    {
+        await using var factory = new ContractFactory();
+        using var client = factory.CreateClient();
+        var document = JsonNode.Parse(await client.GetStringAsync("/swagger/v1/swagger.json"))!;
+        foreach (var (path, methods) in document["paths"]!.AsObject())
+        foreach (var (method, operation) in methods!.AsObject())
+        foreach (var (code, response) in operation!["responses"]!.AsObject())
+        {
+            if (!code.StartsWith('2')) continue;
+            var content = response!["content"]?.AsObject();
+            if (code == "204")
+            {
+                Assert.True(content is null or { Count: 0 });
+                continue;
+            }
+            Assert.True(content is { Count: > 0 }, $"{method} {path} {code}");
+            foreach (var (mime, media) in content!)
+            {
+                if (!mime.Contains("json")) continue;
+                var schema = media!["schema"]!.AsObject();
+                Assert.NotEmpty(schema);
+                if (schema["type"]?.ToString() == "array") Assert.NotEmpty(schema["items"]!.AsObject());
+            }
+        }
+    }
+
     [Theory]
     [InlineData("/api/auth/register", "post", "201,400,429")]
     [InlineData("/api/auth/login", "post", "200,401,429")]

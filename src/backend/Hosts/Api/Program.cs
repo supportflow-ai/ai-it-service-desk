@@ -167,12 +167,8 @@ app.MapHealthChecks("/health", new HealthCheckOptions
 }).AllowAnonymous();
 
 // Endpoint trả về thông tin cơ bản của API
-app.MapGet("/api", () => Results.Ok(new
-{
-    service = "AI IT Service Desk API",
-    version = "1.0.0-foundation",
-    status = "running"
-}))
+app.MapGet("/api", () => TypedResults.Ok(new ApiInfoResponse(
+    "AI IT Service Desk API", "1.0.0-foundation", "running")))
 .WithTags("System")
 .WithName("GetApiInfo")
 .AllowAnonymous();

@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -23,17 +24,12 @@ public static partial class AuthEndpoints
                 return Results.BadRequest(new { errors = result.Errors });
             }
 
-            return Results.Created("/api/auth/me", new
-            {
-                token = result.Token,
-                refreshToken = result.RefreshToken,
-                user = result.User
-            });
+            return Results.Created("/api/auth/me", new AuthSessionResponse(result.Token!, result.RefreshToken, result.User!));
         })
         .WithName("Register")
         .RequireRateLimiting(AuthRateLimiting.IpPolicy)
         .RequireEmailRateLimit<RegisterRequest>(AuthEmailOperation.Register, r => r.Email)
-        .Produces(StatusCodes.Status201Created)
+        .Produces<AuthSessionResponse>(StatusCodes.Status201Created)
         .Produces(StatusCodes.Status400BadRequest)
         .Produces(StatusCodes.Status429TooManyRequests)
         .AllowAnonymous();
@@ -50,17 +46,12 @@ public static partial class AuthEndpoints
                 return Results.Unauthorized();
             }
 
-            return Results.Ok(new
-            {
-                token = result.Token,
-                refreshToken = result.RefreshToken,
-                user = result.User
-            });
+            return Results.Ok(new AuthSessionResponse(result.Token!, result.RefreshToken, result.User!));
         })
         .WithName("Login")
         .RequireRateLimiting(AuthRateLimiting.IpPolicy)
         .RequireEmailRateLimit<LoginRequest>(AuthEmailOperation.Login, r => r.Email)
-        .Produces(StatusCodes.Status200OK)
+        .Produces<AuthSessionResponse>(StatusCodes.Status200OK)
         .Produces(StatusCodes.Status401Unauthorized)
         .Produces(StatusCodes.Status429TooManyRequests)
         .AllowAnonymous();
@@ -77,16 +68,11 @@ public static partial class AuthEndpoints
                 return Results.Json(new { error = result.Errors.FirstOrDefault() ?? "Unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
             }
 
-            return Results.Ok(new
-            {
-                token = result.Token,
-                refreshToken = result.RefreshToken,
-                user = result.User
-            });
+            return Results.Ok(new AuthSessionResponse(result.Token!, result.RefreshToken, result.User!));
         })
         .WithName("RefreshToken")
         .RequireRateLimiting(AuthRateLimiting.RefreshPolicy)
-        .Produces(StatusCodes.Status200OK)
+        .Produces<AuthSessionResponse>(StatusCodes.Status200OK)
         .Produces(StatusCodes.Status401Unauthorized)
         .Produces(StatusCodes.Status429TooManyRequests)
         .AllowAnonymous();
@@ -107,3 +93,8 @@ public static partial class AuthEndpoints
         .AllowAnonymous();
     }
 }
+
+internal sealed record AuthSessionResponse(
+    [property: Required] string Token,
+    string? RefreshToken,
+    [property: Required] UserInfo User);

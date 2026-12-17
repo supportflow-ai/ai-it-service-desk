@@ -7,11 +7,11 @@ namespace ServiceDesk.Modules.AIAssistance.Domain;
 public enum SuggestionType
 {
     /// <summary>Gợi ý danh mục sự cố.</summary>
-    Category,
+    Category = 0,
 
     /// <summary>Gợi ý mức độ ảnh hưởng (Impact).</summary>
-    Impact,
+    Impact = 1,
 
     /// <summary>Gợi ý mức độ khẩn cấp (Urgency).</summary>
-    Urgency
+    Urgency = 2
 }
