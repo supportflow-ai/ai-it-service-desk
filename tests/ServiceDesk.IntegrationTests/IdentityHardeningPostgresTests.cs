@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
@@ -20,8 +22,37 @@ namespace ServiceDesk.IntegrationTests;
 /// giới hạn lần nhập sai OTP, đặt lại mật khẩu trong một giao dịch và không gỡ quyền Admin cuối cùng.
 /// </summary>
 [Trait("Category", "Integration")]
-public sealed class IdentityHardeningPostgresTests(ServiceDeskWebApplicationFactory factory) : IClassFixture<ServiceDeskWebApplicationFactory>
+public sealed class IdentityHardeningPostgresTests(ServiceDeskWebApplicationFactory factory, Xunit.Abstractions.ITestOutputHelper output) : IClassFixture<ServiceDeskWebApplicationFactory>
 {
+    [Fact]
+    public async Task StampQueryRunsOncePerAuthenticatedRequest()
+    {
+        var samples = new List<double>();
+        await using var host = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+            services.AddDbContext<ApplicationDbContext>(options => options.LogTo(
+                (id, _) => id == RelationalEventId.CommandExecuted, data =>
+                {
+                    var command = (CommandExecutedEventData)data;
+                    if (command.Command.CommandText.StartsWith("SELECT", StringComparison.Ordinal)
+                        && command.Command.CommandText.Contains("SecurityStamp"))
+                        samples.Add(command.Duration.TotalMilliseconds);
+                }))));
+        using var client = host.CreateClient();
+        var email = await CreateUserAsync("stamp");
+        using var login = await client.PostAsJsonAsync("/api/auth/login", new { email, password = Password });
+        var body = await login.Content.ReadFromJsonAsync<JsonElement>();
+        client.DefaultRequestHeaders.Authorization = new("Bearer", body.GetProperty("token").GetString());
+        for (var i = 0; i < 35; i++)
+        {
+            if (i == 5) samples.Clear();
+            using var result = await client.GetAsync("/api/diag/protected");
+            Assert.Equal(HttpStatusCode.OK, result.StatusCode);
+        }
+        Assert.Equal(30, samples.Count);
+        samples.Sort();
+        output.WriteLine($"SecurityStamp SQL=1 n=30 p50={samples[14]:F3}ms p95={samples[28]:F3}ms");
+    }
+
     private const string Password = "Test@1234";
 
     private static string Hash(string value) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
