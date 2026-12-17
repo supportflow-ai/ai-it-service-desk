@@ -81,7 +81,7 @@ public sealed class AiTriagePostgresTests(TicketIdempotencyPostgresFixture fixtu
     {
         var clock = new SystemClock();
         var actor = new Actor(_reviewer);
-        return new(new TicketTriageBridge(new PostgresTicketQueries(context), new PostgresTicketWriter(context), actor, clock),
+        return new(new TicketTriageBridge(new PostgresTicketQueries(context, new ServiceDesk.Platform.Clock.SystemClock()), new PostgresTicketWriter(context), actor, clock),
             new PostgresAiAnalysisStore(context), actor, clock);
     }
 
@@ -128,7 +128,7 @@ public sealed class AiTriagePostgresTests(TicketIdempotencyPostgresFixture fixtu
                 return TriageResult.Success(TicketCategory.NET, null, null);
             });
         var request = new RequestAiTriageUseCase(
-            new TicketTriageBridge(new PostgresTicketQueries(context), new PostgresTicketWriter(context), actor, clock),
+            new TicketTriageBridge(new PostgresTicketQueries(context, new ServiceDesk.Platform.Clock.SystemClock()), new PostgresTicketWriter(context), actor, clock),
             classifier.Object, new PostgresAiAnalysisStore(context), clock);
 
         var view = await request.ExecuteAsync(seed.Ticket);
@@ -362,7 +362,7 @@ public sealed class AiTriagePostgresTests(TicketIdempotencyPostgresFixture fixtu
         var command = new TriageDecisionCommand(seed.Ticket, TriageDecisionType.Accept, ExpectedRevision: seed.Revision, AnalysisId: seed.Analysis);
         var otherActor = new Actor(Guid.NewGuid());
         var clock = new SystemClock();
-        var other = new DecideAiTriageUseCase(new TicketTriageBridge(new PostgresTicketQueries(second),
+        var other = new DecideAiTriageUseCase(new TicketTriageBridge(new PostgresTicketQueries(second, new ServiceDesk.Platform.Clock.SystemClock()),
             new PostgresTicketWriter(second), otherActor, clock), new PostgresAiAnalysisStore(second), otherActor, clock);
         var errors = await Task.WhenAll(Record.ExceptionAsync(() => Decide(first).ExecuteAsync(command)),
             Record.ExceptionAsync(() => other.ExecuteAsync(command)));

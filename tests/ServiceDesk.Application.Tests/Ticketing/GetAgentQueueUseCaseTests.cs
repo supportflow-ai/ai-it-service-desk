@@ -32,7 +32,7 @@ public sealed class GetAgentQueueUseCaseTests
         _queries.Setup(q => q.GetAgentQueueAsync(actorId, new TicketReadScope.AgentTickets(actorId, false), null, null, "unassigned", null, false, 1, 10, null, It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(pagedResult);
 
-        var useCase = new GetAgentQueueUseCase(_queries.Object, _user.Object);
+        var useCase = new GetAgentQueueUseCase(_queries.Object, _user.Object, Mock.Of<IClock>());
         var result = await useCase.ExecuteAsync(new(Scope: "unassigned"));
 
         Assert.NotNull(result);
@@ -50,7 +50,7 @@ public sealed class GetAgentQueueUseCaseTests
         _queries.Setup(q => q.GetAgentQueueAsync(actorId, new TicketReadScope.AgentTickets(actorId, false), null, null, null, "P1", true, 1, 10, null, It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(result);
 
-        var useCase = new GetAgentQueueUseCase(_queries.Object, _user.Object);
+        var useCase = new GetAgentQueueUseCase(_queries.Object, _user.Object, Mock.Of<IClock>());
         await useCase.ExecuteAsync(new(Priority: "P1", SortByPriority: true));
 
         _queries.VerifyAll();
@@ -72,7 +72,7 @@ public sealed class GetAgentQueueUseCaseTests
         _queries.Setup(q => q.GetAgentQueueAsync(actorId, new TicketReadScope.AgentTickets(actorId, false), null, null, null, null, false, 1, 10, slaStatus, It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(result);
 
-        var useCase = new GetAgentQueueUseCase(_queries.Object, _user.Object);
+        var useCase = new GetAgentQueueUseCase(_queries.Object, _user.Object, Mock.Of<IClock>());
         await useCase.ExecuteAsync(new(SlaStatus: slaStatus));
 
         _queries.VerifyAll();
@@ -89,7 +89,7 @@ public sealed class GetAgentQueueUseCaseTests
         _user.Setup(u => u.IsInRole(RoleNames.Agent)).Returns(true);
         _user.Setup(u => u.IsInRole(RoleNames.Admin)).Returns(false);
 
-        var useCase = new GetAgentQueueUseCase(_queries.Object, _user.Object);
+        var useCase = new GetAgentQueueUseCase(_queries.Object, _user.Object, Mock.Of<IClock>());
         var ex = await Assert.ThrowsAsync<ArgumentException>(() =>
             useCase.ExecuteAsync(new(SlaStatus: invalidSlaStatus)));
 
@@ -103,7 +103,7 @@ public sealed class GetAgentQueueUseCaseTests
         _user.Setup(u => u.IsInRole(RoleNames.Agent)).Returns(false);
         _user.Setup(u => u.IsInRole(RoleNames.Admin)).Returns(false);
 
-        var useCase = new GetAgentQueueUseCase(_queries.Object, _user.Object);
+        var useCase = new GetAgentQueueUseCase(_queries.Object, _user.Object, Mock.Of<IClock>());
 
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
             useCase.ExecuteAsync(new()));
@@ -119,7 +119,7 @@ public sealed class GetAgentQueueUseCaseTests
         _user.Setup(u => u.IsInRole(RoleNames.Agent)).Returns(true);
         _user.Setup(u => u.IsInRole(RoleNames.Admin)).Returns(false);
 
-        var useCase = new GetAgentQueueUseCase(_queries.Object, _user.Object);
+        var useCase = new GetAgentQueueUseCase(_queries.Object, _user.Object, Mock.Of<IClock>());
 
         await Assert.ThrowsAsync<ArgumentException>(() =>
             useCase.ExecuteAsync(new(Page: page, PageSize: pageSize)));
