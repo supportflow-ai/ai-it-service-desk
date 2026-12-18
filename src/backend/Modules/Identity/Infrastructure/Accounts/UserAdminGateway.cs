@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using ServiceDesk.Modules.Identity.Application.Contracts;
+using ServiceDesk.Modules.Identity.Application.Users;
 using ServiceDesk.Modules.Identity.Application.Ports;
 using ServiceDesk.Modules.Identity.Infrastructure.Security;
 using ServiceDesk.SharedKernel.Authorization;
@@ -10,35 +11,17 @@ namespace ServiceDesk.Modules.Identity.Infrastructure.Accounts;
 
 internal sealed class UserAdminGateway(UserManager<IdentityUser> users, DbContext context) : IUserAdminGateway
 {
-    public async Task<IReadOnlyList<UserInfo>> GetUsersInRoleAsync(string roleName, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<UserDirectoryEntry>> GetUsersInRoleAsync(string roleName, CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-        var roleUsers = await users.GetUsersInRoleAsync(roleName);
-        if (roleUsers.Count == 0) return [];
-
-        // Hai truy vấn gom cho cả danh sách thay vì 2 truy vấn cho mỗi người dùng.
-        var ids = roleUsers.Select(u => u.Id).ToArray();
-        var names = (await context.Set<IdentityUserClaim<string>>().AsNoTracking()
-                .Where(c => ids.Contains(c.UserId) && c.ClaimType == ClaimTypes.Name)
-                .Select(c => new { c.UserId, c.ClaimValue })
-                .ToListAsync(cancellationToken))
-            .GroupBy(c => c.UserId, StringComparer.Ordinal)
-            .ToDictionary(g => g.Key, g => g.First().ClaimValue, StringComparer.Ordinal);
-        var roles = (await (from userRole in context.Set<IdentityUserRole<string>>().AsNoTracking()
-                            join role in context.Set<IdentityRole>().AsNoTracking() on userRole.RoleId equals role.Id
-                            where ids.Contains(userRole.UserId) && role.Name != null
-                            select new { userRole.UserId, RoleName = role.Name! })
-                .ToListAsync(cancellationToken))
-            .ToLookup(r => r.UserId, r => r.RoleName, StringComparer.Ordinal);
-
-        return roleUsers.Select(user => new UserInfo
-        {
-            UserId = user.Id,
-            Email = user.Email!,
-            FullName = names.GetValueOrDefault(user.Id),
-            PhoneNumber = user.PhoneNumber,
-            Roles = roles[user.Id].ToArray()
-        }).ToArray();
+        var normalized = users.NormalizeName(roleName);
+        return await (from link in context.Set<IdentityUserRole<string>>()
+                      join role in context.Set<IdentityRole>() on link.RoleId equals role.Id
+                      where role.NormalizedName == normalized
+                      select new UserDirectoryEntry(link.UserId,
+                          context.Set<IdentityUserClaim<string>>()
+                              .Where(c => c.UserId == link.UserId && c.ClaimType == ClaimTypes.Name)
+                              .OrderBy(c => c.Id).Select(c => c.ClaimValue).FirstOrDefault()))
+            .ToListAsync(cancellationToken);
     }
 
     public async Task<AdminUserPage> ListAdminUsersAsync(int page, int pageSize, string? role, CancellationToken ct)

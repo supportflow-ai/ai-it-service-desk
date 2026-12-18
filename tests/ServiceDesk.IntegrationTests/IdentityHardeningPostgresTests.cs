@@ -203,26 +203,26 @@ public sealed class IdentityHardeningPostgresTests(ServiceDeskWebApplicationFact
     }
 
     [Fact]
-    public async Task UsersInRoleAreLoadedWithNamesAndAllRoles()
+    public async Task DirectoryProjectsOnlyIdsAndNamesInOneQuery()
     {
         var named = await CreateUserAsync("role-list-named", "Kỹ Thuật Viên A");
         var unnamed = await CreateUserAsync("role-list-unnamed");
-        await using (var scope = factory.Services.CreateAsyncScope())
-        {
-            var users = scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser>>();
-            foreach (var email in new[] { named, unnamed })
-                Assert.True((await users.AddToRoleAsync((await users.FindByEmailAsync(email))!, RoleNames.Agent)).Succeeded);
-        }
-
-        await using var read = factory.Services.CreateAsyncScope();
-        var agents = await read.ServiceProvider.GetRequiredService<IUserAdminGateway>().GetUsersInRoleAsync(RoleNames.Agent, default);
-
-        var first = Assert.Single(agents, u => u.Email == named);
-        Assert.Equal("Kỹ Thuật Viên A", first.FullName);
-        Assert.Equal(new[] { RoleNames.Agent, RoleNames.Requester }, first.Roles.Order(StringComparer.Ordinal));
-        var second = Assert.Single(agents, u => u.Email == unnamed);
-        Assert.Null(second.FullName);
-        Assert.Contains(RoleNames.Agent, second.Roles);
+        var count = 0;
+        await using var host = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+            services.AddDbContext<ApplicationDbContext>(options => options.LogTo(
+                (id, _) => id == RelationalEventId.CommandExecuted, _ => count++))));
+        await using var scope = host.Services.CreateAsyncScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser>>();
+        var first = (await users.FindByEmailAsync(named))!;
+        var second = (await users.FindByEmailAsync(unnamed))!;
+        foreach (var user in new[] { first, second })
+            Assert.True((await users.AddToRoleAsync(user, RoleNames.Agent)).Succeeded);
+        var gateway = scope.ServiceProvider.GetRequiredService<IUserAdminGateway>();
+        count = 0;
+        var agents = await gateway.GetUsersInRoleAsync(RoleNames.Agent, default);
+        Assert.Equal(1, count);
+        Assert.Equal("Kỹ Thuật Viên A", Assert.Single(agents, u => u.UserId == first.Id).FullName);
+        Assert.Null(Assert.Single(agents, u => u.UserId == second.Id).FullName);
     }
 
     [Fact]
