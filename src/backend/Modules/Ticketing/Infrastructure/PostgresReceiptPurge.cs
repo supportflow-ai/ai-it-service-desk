@@ -18,6 +18,14 @@ internal sealed class PostgresReceiptPurge(DbContext context, IClock clock) : IP
         WHERE r.ctid = batch.ctid AND r."ExpiresAt" <= {0}
         """;
 
+    public async Task<TimeSpan?> OldestExpiredAgeAsync(CancellationToken ct)
+    {
+        var now = clock.UtcNow.UtcDateTime;
+        var oldest = await context.Set<ConversationReceipt>().Where(r => r.ExpiresAt <= now)
+            .OrderBy(r => r.ExpiresAt).Select(r => (DateTime?)r.ExpiresAt).FirstOrDefaultAsync(ct);
+        return now - oldest;
+    }
+
     public Task<int> RunBatchAsync(CancellationToken ct) =>
         context.Database.ExecuteSqlRawAsync(Sql, new object[] { clock.UtcNow.UtcDateTime }, ct);
 }

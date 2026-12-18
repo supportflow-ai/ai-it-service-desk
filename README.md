@@ -219,3 +219,5 @@ Workflow [.github/workflows/ci.yml](.github/workflows/ci.yml) gồm 4 job:
 ## Dọn khóa hội thoại
 
 Worker dọn tối đa 250 khóa đã hết hạn mỗi phút mỗi instance, kể cả trên phiếu không còn ghi. Theo dõi số hàng hết hạn và log số khóa đã dọn. Nếu tồn tăng liên tục, đánh giá lại tốc độ trước khi tăng lô. Đặt Receipts__CleanupEnabled=false và khởi động lại Worker để dừng. Đường ghi vẫn kiểm TTL.
+
+Sau mỗi lô, Worker đọc ExpiresAt nhỏ nhất qua ORDER BY và LIMIT 1. Cảnh báo có AgeSeconds và FullBatches nếu còn tồn. Kiểm tra khi tuổi tăng qua ba lượt. Log thông tin báo hết tồn sau khi phục hồi. Số lô tính riêng mỗi Worker.

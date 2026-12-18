@@ -70,9 +70,13 @@ public sealed class ConversationReceiptTests(Xunit.Abstractions.ITestOutputHelpe
         await Task.WhenAll(items.Take(2).Select(Replay));
         Assert.All(await batches, count => Assert.Equal(250, count));
         Assert.Equal(510, await receipts.CountAsync());
+        var monitor = new PostgresReceiptPurge(db, new SystemClock());
+        var age = await monitor.OldestExpiredAgeAsync(default);
+        Assert.True(age >= TimeSpan.FromMinutes(50));
         Assert.Equal(250, await Sweep());
         Assert.Equal(250, await Sweep());
         Assert.Equal(0, await Sweep());
+        Assert.Null(await monitor.OldestExpiredAgeAsync(default));
         Assert.Equal(10, await receipts.CountAsync(r => r.ExpiresAt > now));
         Assert.Equal(10, await receipts.CountAsync());
     }
