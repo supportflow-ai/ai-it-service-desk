@@ -65,18 +65,37 @@ public sealed class AttachmentStorageContractTests
         Assert.Contains("content-length", upload.Url, StringComparison.OrdinalIgnoreCase);
     }
 
-[Fact]
+    [Theory]
+    [InlineData(0, 2)]
+    [InlineData(1000, 1)]
+    [InlineData(3000, 1)]
+    [InlineData(0, 0)]
+    public void RejectUnsafeSignature(int delay, int ttl)
+    {
+        var start = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        var url = $"https://example.test/?X-Amz-Date=20260101T000000Z&X-Amz-Expires={ttl}";
+        Assert.Throws<ServiceDesk.SharedKernel.Application.ServiceUnavailableException>(() =>
+            R2ObjectStorageService.ValidateUploadExpiry(url, start.AddMilliseconds(1999), start.AddMilliseconds(delay)));
+    }
+
+    [Fact]
     public async Task MinimumUploadExpiryIsPositiveAndDoesNotExtendTheGrant()
     {
         var options = new R2Options { Endpoint = "https://example.r2.cloudflarestorage.com", AccessKeyId = "synthetic-key", SecretAccessKey = "synthetic-secret-only-for-tests", Bucket = "private-test", UploadExpirySeconds = 2 };
         using var adapter = new R2ObjectStorageService(Options.Create(options), NullLogger<R2ObjectStorageService>.Instance);
-        var deadline = DateTime.UtcNow.AddSeconds(2);
-        var signed = await adapter.CreateUploadAsync(adapter.DefaultBucket, "minimum/file", "text/plain", 5, deadline);
-        var query = QueryHelpers.ParseQuery(new Uri(signed.Url).Query);
-        var seconds = int.Parse(query["X-Amz-Expires"].ToString(), CultureInfo.InvariantCulture);
-        var at = DateTime.ParseExact(query["X-Amz-Date"].ToString(), "yyyyMMddTHHmmssZ", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal);
-        Assert.InRange(seconds, 1, 2);
-        Assert.True(at.AddSeconds(seconds) <= deadline);
+        await Task.WhenAll(Enumerable.Range(0, 32).Select(async _ =>
+        {
+            var before = DateTime.UtcNow;
+            var deadline = before.AddSeconds(2);
+            var signed = await adapter.CreateUploadAsync(adapter.DefaultBucket, "minimum/file", "text/plain", 5, deadline);
+            var after = DateTime.UtcNow;
+            var query = QueryHelpers.ParseQuery(new Uri(signed.Url).Query);
+            var seconds = int.Parse(query["X-Amz-Expires"].ToString(), CultureInfo.InvariantCulture);
+            var at = DateTime.ParseExact(query["X-Amz-Date"].ToString(), "yyyyMMddTHHmmssZ", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal);
+            Assert.InRange(seconds, 1, 2);
+            Assert.True(at.AddSeconds(seconds) <= deadline);
+            Assert.True(at.AddSeconds(seconds) > before && after >= before);
+        }));
     }
 
     [Fact]

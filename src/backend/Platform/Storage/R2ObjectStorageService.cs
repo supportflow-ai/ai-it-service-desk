@@ -51,8 +51,11 @@ internal sealed class R2ObjectStorageService : IObjectStorageService, IDisposabl
         CancellationToken cancellationToken = default)
     {
         var client = EnsureClient();
-        if (expiresAtUtc.Kind != DateTimeKind.Utc || expiresAtUtc <= DateTime.UtcNow)
+        if (expiresAtUtc.Kind != DateTimeKind.Utc)
             throw new ArgumentException("Upload expiry must be a future UTC timestamp.", nameof(expiresAtUtc));
+
+        if (expiresAtUtc <= DateTime.UtcNow)
+            throw new ServiceUnavailableException("Quyền tải lên đã hết hạn, vui lòng yêu cầu lại.");
 
         var sizeValue = size.ToString(CultureInfo.InvariantCulture);
         var request = new GetPreSignedUrlRequest
@@ -73,7 +76,21 @@ internal sealed class R2ObjectStorageService : IObjectStorageService, IDisposabl
             ["Content-Length"] = sizeValue
         };
 
+        ValidateUploadExpiry(url, expiresAtUtc, DateTime.UtcNow);
         return new PresignedUpload(url, FormData: null, RequiredHeaders: headers);
+    }
+
+    internal static void ValidateUploadExpiry(string url, DateTime deadline, DateTime now)
+    {
+        var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(new Uri(url).Query);
+        if (!query.TryGetValue("X-Amz-Date", out var date)
+            || !DateTime.TryParseExact(date.ToString(), "yyyyMMddTHHmmssZ", CultureInfo.InvariantCulture,
+                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var start)
+            || !query.TryGetValue("X-Amz-Expires", out var ttl)
+            || !int.TryParse(ttl.ToString(), NumberStyles.None, CultureInfo.InvariantCulture, out var seconds)
+            || seconds <= 0 || (deadline - start).Ticks < seconds * TimeSpan.TicksPerSecond
+            || start.AddSeconds(seconds) <= now)
+            throw new ServiceUnavailableException("Liên kết tải lên hết hạn hoặc vượt thời hạn cho phép, vui lòng yêu cầu lại.");
     }
 
     public async Task<StoredObject?> StatAsync(
