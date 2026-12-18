@@ -2,7 +2,11 @@
 
 ## Quyết định ngày 18/12/2026
 
-Giữ access token và refresh token trong localStorage của cùng origin trong đợt refactor này. JavaScript cùng origin có thể đọc chúng, vì vậy XSS vẫn có nguy cơ làm lộ phiên. Không đưa token vào log hoặc dữ liệu đo. Logout xóa phiên cục bộ ngay và gửi yêu cầu thu hồi. Nếu mất mạng, thao tác này không bảo đảm máy chủ đã thu hồi.
+Web gửi X-Web-Session với giá trị 1 khi đăng ký, đăng nhập, xoay hoặc thu hồi. Access token và refresh token chỉ được phát cho web qua cookie HttpOnly, Secure, SameSite=Strict, Path=/, không có Domain, tiền tố __Host-. Hạn của từng cookie theo cấu hình JWT và thời hạn refresh. Đăng ký chỉ cấp access token. Mỗi lần đăng nhập tạo định danh riêng để phản hồi muộn không ghi đè phiên mới.
+
+Hai trường JSON token và refreshToken giữ kiểu chuỗi trong chế độ web nhưng chỉ chứa mã đối chiếu gồm định danh phiên và SHA-256 của giá trị cookie. Chúng được lưu dưới sd.accessProof và sd.refreshProof. API yêu cầu đồng thời cookie và mã khớp trong Authorization hoặc thân JSON của refresh/revoke. Cookie đơn lẻ không xác thực được. So sánh theo thời gian cố định. Refresh thay cặp cookie và mã. Revoke xóa cả hai và thu hồi refresh ở máy chủ. Nếu mất mạng, logout chỉ bảo đảm xóa mã cục bộ. XSS đang hoạt động vẫn có thể gửi lệnh trong trình duyệt. Không ghi mã, header hoặc cookie vào log.
+
+Client API không gửi header chế độ web vẫn dùng Bearer truyền thống. Web mới từ chối phản hồi đăng nhập kiểu cũ, xóa dữ liệu cũ lúc khởi động và yêu cầu đăng nhập lại. Ưu tiên cùng origin /api, HTTPS và cấu hình CORS theo đúng origin có credentials. Không hỗ trợ triển khai cross-site. Không hạ SameSite hoặc bỏ Secure để khắc phục môi trường sai.
 
 Mỗi lần đăng nhập hoặc đăng xuất thay đổi phiên. Khi nhận 401, các yêu cầu của cùng phiên dùng chung lần refresh. Web Locks tuần tự hóa các tab. Bên trong khóa, ứng dụng đọc lại storage, tái sử dụng token đã xoay của cùng chủ thể và loại bỏ kết quả đến muộn khi phiên đã đổi. Khi thiếu Web Locks, giao dịch ghi IndexedDB cấp quyền refresh cho một tab trong 20 giây, dài hơn timeout HTTP 15 giây. Chỉ lưu mã chủ ngẫu nhiên và hạn, không lưu thông tin xác thực trong IndexedDB. Tab đóng đột ngột mất quyền khi hết hạn. Không có cả hai cơ chế thì từ chối refresh tự động. Tab bị hệ điều hành đóng băng vượt hạn có thể mất quyền trong lúc chờ phản hồi. Máy chủ tiếp tục phát hiện token đã sử dụng lại.
 
@@ -14,6 +18,8 @@ Trong IdentityHardeningPostgresTests, 5 lần làm nóng và 30 lần gọi endp
 
 Trước sửa, hai tab Chromium cùng nhận 401 và thiếu Web Locks đã phát hai yêu cầu refresh. Kiểm thử e2e/session.spec.ts kiểm số lần xoay, dùng lại kết quả và đăng xuất trên cả hai tab. Giữ kiểm tra reuse và SecurityStamp tại máy chủ. Khóa phía trình duyệt không thay thế kiểm soát truy cập.
 
-## Điều kiện xem xét lại
+## Phát hành và phục hồi
 
-Trước khi chuyển sang cookie HttpOnly cần thiết kế Secure, SameSite, chống CSRF, CORS có credentials, luồng đăng xuất và chuyển đổi phiên cũ, rồi kiểm thử nhiều tab trên các origin triển khai. Chỉ xem xét cache stamp khi có số liệu tải thật, giới hạn độ trễ thu hồi được phê duyệt và cơ chế vô hiệu hóa đồng bộ giữa các replica.
+Nâng backend trước web, làm mới tài nguyên tĩnh. Kiểm thử đăng nhập, yêu cầu thiếu mã, xoay phiên, thu hồi và nhiều tab. Khi phục hồi phải dùng cặp phiên bản tương thích và đăng nhập lại. Không chuyển cookie sang JavaScript. Chỉ xem xét cache stamp sau khi đo tải và xác nhận giới hạn thu hồi quyền.
+
+Tham khảo [OWASP về CSRF](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html) và [thuộc tính Set-Cookie](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie).

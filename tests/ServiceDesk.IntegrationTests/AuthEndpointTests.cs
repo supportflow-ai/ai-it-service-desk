@@ -124,6 +124,50 @@ public class AuthEndpointTests : IClassFixture<ServiceDeskWebApplicationFactory>
         response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
 
+    [Fact]
+    public async Task BrowserSessionRequiresCookieAndMarkerAndRotatesBoth()
+    {
+        _client.BaseAddress = new Uri("https://localhost");
+        _client.DefaultRequestHeaders.Add("X-Web-Session", "1");
+        var credentials = new { email = $"session_{Guid.NewGuid():N}@example.com", password = "Test@1234", fullName = "Web" };
+        var registration = await _client.PostAsJsonAsync("/api/auth/register", credentials);
+        registration.EnsureSuccessStatusCode();
+        var login = await _client.PostAsJsonAsync("/api/auth/login", credentials);
+        login.EnsureSuccessStatusCode();
+        var cookies = login.Headers.GetValues("Set-Cookie").ToArray();
+        Assert.Equal(2, cookies.Length);
+        foreach (var cookie in cookies)
+        {
+            Assert.Contains("httponly", cookie.ToLowerInvariant());
+            Assert.Contains("secure", cookie.ToLowerInvariant());
+            Assert.Contains("samesite=strict", cookie.ToLowerInvariant());
+        }
+
+        var pair = await login.Content.ReadFromJsonAsync<BrowserPair>();
+        Assert.StartsWith("web-", pair!.Token);
+        Assert.StartsWith("web-", pair.RefreshToken);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _client.GetAsync("/api/auth/me")).StatusCode);
+        _client.DefaultRequestHeaders.Authorization = new("Bearer", pair.Token);
+        Assert.Equal(HttpStatusCode.OK, (await _client.GetAsync("/api/auth/me")).StatusCode);
+        var forged = await _client.PostAsJsonAsync("/api/auth/refresh", new { refreshToken = pair.Token });
+        Assert.Equal(HttpStatusCode.Unauthorized, forged.StatusCode);
+        var refresh = await _client.PostAsJsonAsync("/api/auth/refresh", new { pair.RefreshToken });
+        refresh.EnsureSuccessStatusCode();
+        var next = await refresh.Content.ReadFromJsonAsync<BrowserPair>();
+        Assert.NotEqual(pair.RefreshToken, next!.RefreshToken);
+        Assert.Equal(HttpStatusCode.Unauthorized,
+            (await _client.PostAsJsonAsync("/api/auth/refresh", new { pair.RefreshToken })).StatusCode);
+        _client.DefaultRequestHeaders.Authorization = new("Bearer", next.Token);
+        Assert.Equal(HttpStatusCode.OK, (await _client.GetAsync("/api/auth/me")).StatusCode);
+        var logout = await _client.PostAsJsonAsync("/api/auth/revoke", new { next.RefreshToken });
+        Assert.Equal(HttpStatusCode.NoContent, logout.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _client.GetAsync("/api/auth/me")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized,
+            (await _client.PostAsJsonAsync("/api/auth/refresh", new { next.RefreshToken })).StatusCode);
+    }
+
+    private sealed record BrowserPair(string Token, string RefreshToken);
+
     private sealed record AuthResponse(string? Token, UserInfoResponse? User);
     private sealed record UserInfoResponse(string UserId, string Email, string? FullName, string[] Roles);
 }

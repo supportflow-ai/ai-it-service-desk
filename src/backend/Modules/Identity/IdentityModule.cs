@@ -84,6 +84,8 @@ public static partial class IdentityModule
             services.AddSingleton<IOtpSender, SmtpOtpSender>();
         }
 
+        services.AddSingleton(provider => new Presentation.BrowserAccessLifetime(
+            TimeSpan.FromMinutes(provider.GetRequiredService<IOptions<JwtOptions>>().Value.ExpiryMinutes)));
         services.AddOptions<JwtOptions>().Bind(configuration.GetSection(JwtOptions.SectionName)).ValidateOnStart();
         services.AddSingleton<IValidateOptions<JwtOptions>, JwtOptionsValidator>();
         services.AddOptions<RegistrationOptions>().Bind(configuration.GetSection(RegistrationOptions.SectionName));

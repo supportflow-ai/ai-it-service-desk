@@ -43,6 +43,16 @@ public static partial class IdentityModule
                 };
                 options.Events = new JwtBearerEvents
                 {
+                    OnMessageReceived = context =>
+                    {
+                        var header = context.Request.Headers.Authorization.ToString();
+                        if (header.StartsWith("Bearer web-", StringComparison.OrdinalIgnoreCase))
+                        {
+                            context.Token = Presentation.BrowserSession.Read(context.HttpContext, header[7..], false, out _);
+                            if (context.Token is null) context.Fail("Phiên trình duyệt không hợp lệ.");
+                        }
+                        return Task.CompletedTask;
+                    },
                     OnTokenValidated = async context =>
                     {
                         var dbContext = context.HttpContext.RequestServices.GetRequiredService<DbContext>();
