@@ -195,7 +195,7 @@ public sealed class TicketAttachmentUseCaseTests
         AttachmentUploadGrant? issued = null;
         var headers = new Dictionary<string, string> { ["Content-Type"] = "text/plain" };
         _storageService.Setup(s => s.CreateUploadAsync("servicedesk-test", It.IsAny<string>(), "text/plain", 5, It.Is<DateTime>(expires => expires == _now.UtcDateTime.AddSeconds(900)), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new PresignedUpload("https://storage.example.invalid/bucket", FormData: null, RequiredHeaders: headers));
+            .ReturnsAsync(new PresignedUpload("https://storage.example.invalid/bucket", _now.UtcDateTime.AddSeconds(899), FormData: null, RequiredHeaders: headers));
         _attachmentStore.Setup(s => s.CreateUploadGrantAsync(It.IsAny<AttachmentUploadGrant>(), It.IsAny<CancellationToken>()))
             .Callback<AttachmentUploadGrant, CancellationToken>((grant, _) => issued = grant)
             .Returns(Task.CompletedTask);
@@ -207,6 +207,7 @@ public sealed class TicketAttachmentUseCaseTests
         Assert.StartsWith($"uploads/pending/{_ticketId}/", issued.StorageKey);
         Assert.Equal(issued.StorageKey, result.StorageKey);
         Assert.Equal(_now.UtcDateTime.AddSeconds(900), issued.ExpiresAt);
+        Assert.Equal(899, result.ExpirySeconds);
         Assert.Same(headers, result.RequiredHeaders);
         _attachmentStore.Verify(s => s.CreateUploadGrantAsync(It.IsAny<AttachmentUploadGrant>(), It.IsAny<CancellationToken>()), Times.Once);
     }
@@ -233,7 +234,7 @@ public sealed class TicketAttachmentUseCaseTests
     {
         var headers = new Dictionary<string, string> { ["Content-Type"] = "text/plain", ["Content-Length"] = "10" };
         _storageService.Setup(s => s.CreateUploadAsync("servicedesk-test", It.IsAny<string>(), "text/plain", 10, It.Is<DateTime>(expires => expires == _now.UtcDateTime.AddSeconds(900)), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new PresignedUpload("https://storage.example.invalid/bucket", FormData: null, RequiredHeaders: headers));
+            .ReturnsAsync(new PresignedUpload("https://storage.example.invalid/bucket", _now.UtcDateTime.AddSeconds(899), FormData: null, RequiredHeaders: headers));
 
         var useCase = new GenerateAttachmentUploadUrlUseCase(_ticketQueries.Object, _storageService.Object,
             _attachmentStore.Object, _clock.Object, _user.Object);
@@ -242,5 +243,32 @@ public sealed class TicketAttachmentUseCaseTests
 
         Assert.NotNull(result);
         _storageService.Verify(s => s.CreateUploadAsync("servicedesk-test", It.IsAny<string>(), "text/plain", 10, It.Is<DateTime>(expires => expires == _now.UtcDateTime.AddSeconds(900)), It.IsAny<CancellationToken>()), Times.Once);
+    }
+[Fact]
+    public async Task GenerateUpload_RetainsExpiryReason()
+    {
+        _storageService.Setup(s => s.CreateUploadAsync("servicedesk-test", It.IsAny<string>(), "text/plain", 10, It.Is<DateTime>(expires => expires == _now.UtcDateTime.AddSeconds(900)), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(ServiceUnavailableException.UploadExpired());
+
+        var useCase = new GenerateAttachmentUploadUrlUseCase(_ticketQueries.Object, _storageService.Object,
+            _attachmentStore.Object, _clock.Object, _user.Object);
+
+        var failure = await Assert.ThrowsAsync<ServiceUnavailableException>(() => useCase.ExecuteAsync(new(_ticketId, new("note.txt", 10, "text/plain"))));
+        Assert.Equal("upload_expired", failure.Code);
+    }
+    [Fact]
+    public async Task GenerateUpload_DoesNotReturnExpiredGrant()
+    {
+        var headers = new Dictionary<string, string> { ["Content-Type"] = "text/plain", ["Content-Length"] = "10" };
+        _storageService.Setup(s => s.CreateUploadAsync("servicedesk-test", It.IsAny<string>(), "text/plain", 10, It.Is<DateTime>(expires => expires == _now.UtcDateTime.AddSeconds(900)), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PresignedUpload("https://storage.example.invalid/bucket", _now.UtcDateTime.AddSeconds(899), FormData: null, RequiredHeaders: headers));
+
+        var useCase = new GenerateAttachmentUploadUrlUseCase(_ticketQueries.Object, _storageService.Object,
+            _attachmentStore.Object, _clock.Object, _user.Object);
+
+        _attachmentStore.Setup(t => t.CreateUploadGrantAsync(It.IsAny<AttachmentUploadGrant>(), It.IsAny<CancellationToken>()))
+            .Callback(() => _clock.SetupGet(t => t.UtcNow).Returns(_now.AddSeconds(901)))
+            .Returns(Task.CompletedTask);
+        await Assert.ThrowsAsync<ServiceUnavailableException>(() => useCase.ExecuteAsync(new(_ticketId, new("note.txt", 10, "text/plain"))));
     }
 }

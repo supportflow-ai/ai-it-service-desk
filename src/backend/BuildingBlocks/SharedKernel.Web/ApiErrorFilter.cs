@@ -41,7 +41,7 @@ public sealed class ApiErrorFilter : IEndpointFilter
         catch (ConflictException ex) { return Results.Conflict(Payload(context.HttpContext, 409, ex.Message)); }
         catch (ServiceUnavailableException ex)
         {
-            return Results.Json(Payload(context.HttpContext, 503, ex.Message), statusCode: StatusCodes.Status503ServiceUnavailable);
+            return Results.Json(Payload(context.HttpContext, 503, ex.Message, ex.Code), statusCode: StatusCodes.Status503ServiceUnavailable);
         }
         catch (RetryLaterException ex)
         {
@@ -51,10 +51,10 @@ public sealed class ApiErrorFilter : IEndpointFilter
         catch (ArgumentException ex) { return Results.BadRequest(Payload(context.HttpContext, 400, PublicMessage(context, ex, GenericBadRequestMessage))); }
     }
 
-    public static object Payload(HttpContext http, int status, string error) => new
+    public static object Payload(HttpContext http, int status, string error, string? code = null) => new
     {
         status,
-        code = $"http_{status}",
+        code = code ?? $"http_{status}",
         title = Microsoft.AspNetCore.WebUtilities.ReasonPhrases.GetReasonPhrase(status),
         traceId = http.TraceIdentifier,
         error

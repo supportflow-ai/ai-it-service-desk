@@ -14,7 +14,7 @@ namespace ServiceDesk.IntegrationTests;
 [Trait("Category", "Unit")]
 public sealed class ApiErrorFilterTests
 {
-    private static async Task<(int? Status, string? Error)> RunAsync(Func<object?> endpoint)
+    private static async Task<(int? Status, string? Error)> RunAsync(Func<object?> endpoint, string? code = null)
     {
         var context = new DefaultEndpointFilterInvocationContext(new DefaultHttpContext());
         var result = await new ApiErrorFilter().InvokeAsync(context, _ => ValueTask.FromResult(endpoint()));
@@ -23,10 +23,17 @@ public sealed class ApiErrorFilterTests
         if (value is null) return (status, null);
         using var json = JsonDocument.Parse(JsonSerializer.Serialize(value));
         Assert.Equal(status, json.RootElement.GetProperty("status").GetInt32());
-        Assert.Equal($"http_{status}", json.RootElement.GetProperty("code").GetString());
+        Assert.Equal(code ?? $"http_{status}", json.RootElement.GetProperty("code").GetString());
         Assert.False(string.IsNullOrEmpty(json.RootElement.GetProperty("title").GetString()));
         Assert.Equal(context.HttpContext.TraceIdentifier, json.RootElement.GetProperty("traceId").GetString());
         return (status, json.RootElement.GetProperty("error").GetString());
+    }
+
+    [Fact]
+    public async Task ExpiredUploadKeepsSpecificCode()
+    {
+        var result = await RunAsync(() => throw ServiceDesk.SharedKernel.Application.ServiceUnavailableException.UploadExpired(), "upload_expired");
+        Assert.Equal(503, result.Status);
     }
 
     private static object? ThrowRule() => throw new ArgumentException("Tiêu đề không được để trống.");
