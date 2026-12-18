@@ -1,5 +1,14 @@
 # AI IT Service Desk — Backend
 
+## Bắt đầu từ clone sạch
+
+Cần PowerShell 7.4+ và Docker Compose v2 với Linux containers. Dev tạo PostgreSQL riêng, migrate và seed vai trò, API chỉ mở 127.0.0.1:5000. Không dùng dữ liệu thật. Ctrl+C dọn cả dữ liệu tạm. Test chạy bộ domain trên SDK Docker. Chạy độc lập từ gốc repo. Lệnh đầu chạy ứng dụng, lệnh sau kiểm thử nhanh. Bộ kiểm thử đầy đủ ở phần dưới.
+
+~~~powershell
+pwsh -File local.ps1 dev
+pwsh -File local.ps1 test
+~~~
+
 [![Backend quality gates](https://github.com/supportflow-ai/ai-it-service-desk/actions/workflows/ci.yml/badge.svg)](https://github.com/supportflow-ai/ai-it-service-desk/actions/workflows/ci.yml)
 ![.NET 10](https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet)
 ![PostgreSQL 17](https://img.shields.io/badge/PostgreSQL-17-4169E1?logo=postgresql&logoColor=white)
