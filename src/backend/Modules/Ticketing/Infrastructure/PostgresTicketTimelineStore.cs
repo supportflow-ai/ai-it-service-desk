@@ -25,7 +25,8 @@ internal sealed class PostgresTicketTimelineStore(DbContext context, ITicketWrit
         var now = clock.UtcNow.UtcDateTime;
         var fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(content?.Trim() ?? "")));
         var receipts = context.Set<ConversationReceipt>();
-        await receipts.Where(r => r.TicketId == ticketId && r.ExpiresAt <= now).ExecuteDeleteAsync(ct);
+        await receipts.Where(r => r.TicketId == ticketId && r.ActorId == actorId &&
+            r.IsInternal == isInternal && r.Key == key && r.ExpiresAt <= now).ExecuteDeleteAsync(ct);
         var receipt = await receipts.AsNoTracking().SingleOrDefaultAsync(r => r.ActorId == actorId &&
             r.TicketId == ticketId && r.IsInternal == isInternal && r.Key == key, ct);
         if (receipt is not null)

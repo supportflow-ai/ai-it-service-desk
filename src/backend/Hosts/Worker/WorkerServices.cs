@@ -24,6 +24,8 @@ public static class WorkerServices
         services.AddIdentityUserDirectory();
         services.AddTicketingModule();
         services.AddScoped<ICurrentUser, AnonymousCurrentUser>();
+        if (configuration.GetValue("Receipts:CleanupEnabled", true))
+            services.AddHostedService<ReceiptCleanupWorker>();
         services.AddHostedService<SlaEvaluationWorker>();
         services.AddOptions<AttachmentReconciliationOptions>().Bind(configuration.GetSection("Attachments"))
             .Validate(options => options.OrphanRetentionHours is null or >= 1 and <= 8760, "Invalid attachment retention.")

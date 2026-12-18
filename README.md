@@ -215,3 +215,7 @@ Workflow [.github/workflows/ci.yml](.github/workflows/ci.yml) gồm 4 job:
 
 - Tạo nhánh từ `dev` theo mẫu `<loại>/<mô-tả-ngắn-không-dấu>`, viết thông điệp commit và PR bằng tiếng Việt có dấu dạng `<loại>(<phạm vi>): <mô tả tiếng Việt>` ([chi tiết](docs/process/branch-commit-pr-convention.md)).
 - Mặc định bảo toàn tương thích hợp đồng HTTP (`openapi-baseline.json`), enum đã lưu và toàn bộ 20 EF Core migrations đã phát hành; không rewrite lịch sử Git.
+
+## Dọn khóa hội thoại
+
+Worker dọn tối đa 250 khóa đã hết hạn mỗi phút mỗi instance, kể cả trên phiếu không còn ghi. Theo dõi số hàng hết hạn và log số khóa đã dọn. Nếu tồn tăng liên tục, đánh giá lại tốc độ trước khi tăng lô. Đặt Receipts__CleanupEnabled=false và khởi động lại Worker để dừng. Đường ghi vẫn kiểm TTL.

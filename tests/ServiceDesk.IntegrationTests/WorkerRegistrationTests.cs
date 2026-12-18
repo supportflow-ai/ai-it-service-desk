@@ -24,6 +24,7 @@ public sealed class WorkerRegistrationTests
         ServiceDesk.Worker.WorkerServices.AddWorkerServices(builder.Services, builder.Configuration);
         using var host = builder.Build();
         using var scope = host.Services.CreateScope();
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<ServiceDesk.Modules.Ticketing.Application.Conversation.IPurgeConversationReceipts>());
         Assert.Null(scope.ServiceProvider.GetService<ITicketClassificationService>());
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<IEvaluateSla>());
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<IReconcileAttachments>());
