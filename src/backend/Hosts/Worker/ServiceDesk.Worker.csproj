@@ -6,7 +6,6 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\Platform\ServiceDesk.Platform.csproj" />
-    <ProjectReference Include="..\..\Modules\AIAssistance\ServiceDesk.Modules.AIAssistance.csproj" />
     <ProjectReference Include="..\..\Modules\Ticketing\ServiceDesk.Modules.Ticketing.csproj" />
   </ItemGroup>
 

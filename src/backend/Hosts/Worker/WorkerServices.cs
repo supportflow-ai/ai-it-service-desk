@@ -1,7 +1,6 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using ServiceDesk.Platform;
-using ServiceDesk.Modules.AIAssistance;
 using ServiceDesk.Modules.Identity;
 using ServiceDesk.Modules.Ticketing;
 using ServiceDesk.SharedKernel.Application;
@@ -24,7 +23,6 @@ public static class WorkerServices
         // Ticketing tra vai trò/tên hiển thị qua danh bạ người dùng do Identity công bố.
         services.AddIdentityUserDirectory();
         services.AddTicketingModule();
-        services.AddAIAssistanceModule(configuration);
         services.AddScoped<ICurrentUser, AnonymousCurrentUser>();
         services.AddHostedService<SlaEvaluationWorker>();
         services.AddOptions<AttachmentReconciliationOptions>().Bind(configuration.GetSection("Attachments"))

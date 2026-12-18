@@ -1,4 +1,7 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using ServiceDesk.Platform.Persistence;
 using System.Net;
 using System.Net.Http.Json;
 using System.Net.Mail;
@@ -26,7 +29,7 @@ using Xunit;
 namespace ServiceDesk.IntegrationTests;
 
 [Trait("Category", "Integration")]
-public sealed class PasswordResetJobPostgresTests(TicketIdempotencyPostgresFixture fixture) : IClassFixture<TicketIdempotencyPostgresFixture>
+public sealed class PasswordResetJobPostgresTests(TicketIdempotencyPostgresFixture fixture, Xunit.Abstractions.ITestOutputHelper output) : IClassFixture<TicketIdempotencyPostgresFixture>
 {
     private sealed class Clock : IClock
     {
@@ -48,7 +51,7 @@ public sealed class PasswordResetJobPostgresTests(TicketIdempotencyPostgresFixtu
         }
     }
 
-    private ServiceProvider Provider(Clock clock, IOtpSender sender, RecordingLoggerProvider? logs = null)
+    private ServiceProvider Provider(Clock clock, IOtpSender sender, RecordingLoggerProvider? logs = null, Action? onClaim = null)
     {
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
@@ -59,9 +62,41 @@ public sealed class PasswordResetJobPostgresTests(TicketIdempotencyPostgresFixtu
         if (logs is not null) services.AddLogging(logging => logging.AddProvider(logs));
         services.AddPersistence(config).AddIdentityStores().AddIdentityModule(config);
         services.AddDataProtection().UseEphemeralDataProtectionProvider();
+        if (onClaim is not null)
+            services.AddDbContext<ApplicationDbContext>(options => options.LogTo(
+                (id, _) => id == RelationalEventId.CommandExecuted, eventData =>
+                {
+                    if (((CommandExecutedEventData)eventData).Command.CommandText.Contains("FOR UPDATE SKIP LOCKED"))
+                        onClaim();
+                }));
         services.AddSingleton<IClock>(clock);
         services.AddSingleton(sender);
         return services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
+    }
+
+    [Fact]
+    public async Task ProcessorDrainsBacklogAndWaitsWhenIdle()
+    {
+        await ResetAsync();
+        var poll = new ConcurrentQueue<long>();
+        var delivery = new ConcurrentQueue<long>();
+        var timer = new Stopwatch();
+        var sender = new Sender { BeforeFailure = () => delivery.Enqueue(timer.ElapsedMilliseconds) };
+        await using var provider = Provider(new Clock(), sender, onClaim: () => poll.Enqueue(timer.ElapsedMilliseconds));
+        for (var i = 0; i < 6; i++)
+            Assert.True(await EnqueueAsync(provider, await UserAsync(provider)));
+        using var processor = ActivatorUtilities.CreateInstance<PasswordResetQueueProcessor>(provider);
+        timer.Start();
+        await processor.StartAsync(default);
+        try { await UntilAsync(() => Task.FromResult(poll.Count >= 10)); }
+        finally { await processor.StopAsync(default); }
+        var times = poll.ToArray();
+        output.WriteLine($"Claim ms: {string.Join(",", times)}");
+        output.WriteLine($"Delivery ms: {string.Join(",", delivery)}");
+        Assert.Equal(6, delivery.Count);
+        for (var i = 7; i < 10; i++) Assert.True(times[i] - times[i - 1] >= 900);
+        await using var db = fixture.CreateContext();
+        Assert.Equal(6, await db.PasswordResetJobs.CountAsync(j => j.CompletedAt != null && j.Attempts == 1));
     }
 
     private async Task ResetAsync()

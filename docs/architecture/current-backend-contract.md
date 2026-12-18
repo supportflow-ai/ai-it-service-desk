@@ -244,3 +244,8 @@ Frontend dùng thông báo theo mã HTTP, không hiển thị trực tiếp titl
 
 Hai endpoint comments và internal-notes nhận Idempotency-Key dạng UUID. Trong 10 phút, cùng người gửi, phiếu, loại thao tác và khóa sẽ nhận lại kết quả 201 nếu nội dung sau Trim trùng nhau, hoặc 409 khi nội dung khác. Quyền được kiểm tra trước khi phát lại. Thiếu khóa thì áp dụng quy tắc cũ trong 30 giây.
 Khóa chỉ tồn tại trong form cho đến khi sửa nội dung hoặc gửi thành công. Khi mất mạng hãy thử lại trên cùng form. Sau 10 phút, tải lại trang hoặc đổi phiên có thể tạo thao tác mới. Triển khai schema trước API và frontend. Khi quay lại ứng dụng cũ, giữ bảng conversation_receipts. Bản ghi hết hạn được xóa khi có thao tác dùng khóa tiếp theo trên phiếu. Hạ migration sẽ mất khả năng phát lại nhưng giữ bình luận.
+
+## Vòng lặp xử lý mật khẩu và Worker
+
+PasswordResetQueueProcessor vẫn chạy ở API. Mỗi replica khi rỗi gọi ClaimAsync khoảng một lần mỗi giây, gồm cập nhật job quá hạn, dọn lịch sử và lấy lease với SKIP LOCKED. Trên PostgreSQL cục bộ, sáu job tới bộ gửi giả lập ở 39, 96, 158, 199, 240 và 286 ms tính từ lúc khởi động processor. Ba khoảng chờ khi rỗi là 1010, 1009 và 1010 ms. Đây không phải độ trễ SMTP thực tế. Giữ cơ chế lease, retry và khôi phục mã đã chuẩn bị. Trường hợp dừng sau khi SMTP nhận thư vẫn có thể gửi lại cùng mã.
+Worker chỉ cần IEvaluateSla và IReconcileAttachments cho hai tác vụ nền. Không đăng ký adapter AI tại Worker. Platform vẫn tham chiếu module AI để xây dựng model EF, nên Dockerfile vẫn cần tệp project của module này.
