@@ -19,7 +19,7 @@ public static partial class KnowledgeEndpoints
             CancellationToken ct) =>
         {
             var res = await createDraft.ExecuteAsync(new CreateDraftArticleCommand(request.Title, request.Content, request.Tags), ct);
-            return Results.Created($"/api/knowledge/articles/{res.Id}/draft", res);
+            return Results.Created($"/api/knowledge/articles/{res.Id}", res);
         })
         .WithName("CreateDraftArticle")
         .RequireAuthorization(PolicyNames.RequireAgent)

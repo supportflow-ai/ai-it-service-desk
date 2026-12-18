@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.TestHost;
+using ServiceDesk.Modules.Knowledge.Application.Reading;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -20,6 +22,26 @@ public class KnowledgeLifecycleEndpointTests : IClassFixture<ServiceDeskWebAppli
     {
         _factory = factory;
         _client = factory.CreateClient();
+    }
+
+    private sealed class FailedTags : IGetKnowledgeTags
+    {
+        public Task<IReadOnlyList<TagSummaryDto>> ExecuteAsync(GetKnowledgeTagsQuery query, CancellationToken cancellationToken)
+            => throw new UnauthorizedAccessException("Không thể đọc thẻ.");
+    }
+
+    [Fact]
+    public async Task TagsUsePublicErrorFilter()
+    {
+        await using var host = _factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+            services.AddSingleton<IGetKnowledgeTags>(new FailedTags())));
+        using var client = host.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", await RegisterAndGetTokenAsync());
+        using var response = await client.GetAsync("/api/knowledge/tags");
+        response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        var problem = await response.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>();
+        problem.GetProperty("code").GetString().Should().Be("http_403");
+        problem.GetProperty("traceId").GetString().Should().NotBeNullOrEmpty();
     }
 
     [Theory]
@@ -58,6 +80,14 @@ public class KnowledgeLifecycleEndpointTests : IClassFixture<ServiceDeskWebAppli
         draft.Should().NotBeNull();
         draft!.Status.Should().Be(ArticleStatus.Draft);
         draft.Version.Should().Be(1);
+        var location = createResponse.Headers.Location!;
+        location.Should().NotBeNull();
+        (await _client.GetFromJsonAsync<ArticleDto>(location))!.Id.Should().Be(draft.Id);
+        SetAuth(await RegisterAndPromoteRoleAsync("Admin"));
+        (await _client.GetFromJsonAsync<ArticleDto>(location))!.Id.Should().Be(draft.Id);
+        SetAuth(agentBToken);
+        using var otherDraft = await _client.GetAsync(location);
+        otherDraft.StatusCode.Should().Be(HttpStatusCode.NotFound);
 
         // 2. Requester reads article by Id -> 404 Not Found (KB-01 Negative Visibility for Draft)
         SetAuth(requesterToken);

@@ -92,7 +92,8 @@ public sealed class TicketSlaMigrationTests
 
         // Mô phỏng chạy 45 giây rồi tạm dừng (duration dưới 1 phút)
         var pauseAt = newTicketCreatedAt.AddSeconds(45);
-        newTicket.PauseResolution(pauseAt);
+        newTicket.Claim(Guid.NewGuid(), newTicketCreatedAt);
+        newTicket.MarkPending(TicketStatus.PendingExternal, pauseAt);
 
         context.Set<Ticket>().Add(newTicket);
         await context.SaveChangesAsync(timeout.Token);

@@ -43,7 +43,7 @@ public static partial class KnowledgeEndpoints
                 // InvalidOperationException từ adapter, EF Core hay thư viện để lại cho lỗi 500 chung, không lộ thông điệp.
                 catch (InvalidOperationException ex) when (ExceptionOrigin.IsRaisedIn(ex, DomainNamespace))
                 {
-                    return Results.UnprocessableEntity(new { error = ex.Message });
+                    return Results.UnprocessableEntity(ApiErrorFilter.Payload(ctx.HttpContext, 422, ex.Message));
                 }
             });
 

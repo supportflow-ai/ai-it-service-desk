@@ -125,7 +125,7 @@ Các quy tắc dưới đây **không có máy kiểm**, người viết và ng�
 - Trong module, phụ thuộc chỉ đi vào trong: Presentation → Application → Domain; Infrastructure → Application → Domain. Các tầng cùng nằm trong một project nên vi phạm chỉ bị chặn khi chạy kiểm thử kiến trúc.
 - Application xác thực actor và phân quyền nghiệp vụ. Mẫu: [CreateTicketUseCase](src/backend/Modules/Ticketing/Application/Crud/CreateTicketUseCase.cs). Tách ghi và truy vấn; không tự thêm mediator hoặc Generic Repository.
 - Dùng gateway chuyên biệt, không đưa `DbSet`/`IQueryable`/transaction EF qua cổng Application. Adapter persistence nhận `DbContext` dùng chung (bí danh của `ApplicationDbContext` theo scope) và dùng `Set<T>()`; không tham chiếu `ApplicationDbContext` từ module. API không truy cập persistence để xử lý nghiệp vụ.
-- Hiện chỉ AIAssistance tham chiếu Ticketing và chỉ dùng `TicketCategory`, `Impact`, `Urgency`. Không đi vòng qua SharedKernel, helper hay generic; SharedKernel không chứa thực thể hay quy tắc của một module.
+- Hiện chỉ AIAssistance tham chiếu Ticketing và chỉ được dùng các kiểu trong [ModuleRules.Published](tests/ServiceDesk.ArchitectureTests/ModuleRules.cs). Tra trực tiếp danh sách được kiểm thử tại đó để tránh duy trì hai bản. Không đi vòng qua SharedKernel, helper hay generic; SharedKernel không chứa thực thể hay quy tắc của một module.
 - Module khác cần vai trò hoặc tên hiển thị thì dùng `IUserDirectory` (SharedKernel, Identity cài đặt); host nào ghép module đó phải gọi `AddIdentityUserDirectory`.
 - Lệnh ghi Ticketing dùng `TicketCommandGuard` (revision, lỗi quy tắc → 400, audit hệ thống) và `TicketPermissions`; Knowledge dùng `KnowledgePermissions`; không chép lại khung tải, kiểm, lưu trong use case mới.
 - Thay đổi Identity có thu hồi phiên (đổi vai trò, đổi hoặc đặt lại mật khẩu, xoay vòng refresh token) phải ghi và thu hồi trong cùng một giao dịch, kèm kiểm thử PostgreSQL cho trường hợp chạy đồng thời.
@@ -211,3 +211,7 @@ Test sau từng đỏ ngẫu nhiên khi máy đang bận (quan sát 2026-11-12 v
 - `HttpClassificationAdapterTests.RejectsMismatchedOrExtendedClosedContract`: nhận `Timeout` thay vì `InvalidResponse` do timeout 3 giây của adapter.
 
 Khi gặp, chạy riêng lớp test (`--filter "FullyQualifiedName~<Lớp>"`) ba lần và chạy lại cả bước; chỉ coi là lỗi thật nếu đỏ ổn định. Nêu rõ trong báo cáo, không giấu và không "sửa" mã không liên quan.
+
+## Kiểm chứng CI
+
+CI kiểm tra khoảng trắng cuối dòng và tab thụt đầu dòng trong diff mã nguồn. Lượt chạy không thực thi test không được tính là đạt. Giữ nguyên giới hạn thư mục và quy tắc phụ thuộc khi bổ sung test.

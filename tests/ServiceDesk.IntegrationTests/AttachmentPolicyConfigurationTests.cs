@@ -52,7 +52,7 @@ public sealed class AttachmentPolicyConfigurationTests(TicketIdempotencyPostgres
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var upload = (await response.Content.ReadFromJsonAsync<UploadUrlResult>())!;
         var after = DateTime.UtcNow;
-        Assert.Equal(uploadSeconds, upload.ExpirySeconds);
+        Assert.InRange(upload.ExpirySeconds, 1, uploadSeconds);
         await using var verify = fixture.CreateContext();
         var grant = await verify.AttachmentUploadGrants.AsNoTracking().SingleAsync(g => g.ActorId == actor);
         Assert.InRange(grant.ExpiresAt, before.AddSeconds(uploadSeconds), after.AddSeconds(uploadSeconds));
@@ -60,7 +60,9 @@ public sealed class AttachmentPolicyConfigurationTests(TicketIdempotencyPostgres
         var signedAt = DateTime.ParseExact(uploadQuery["X-Amz-Date"].ToString(), "yyyyMMddTHHmmssZ", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal);
         var signedSeconds = int.Parse(uploadQuery["X-Amz-Expires"].ToString(), CultureInfo.InvariantCulture);
         Assert.InRange(signedSeconds, uploadSeconds - 2, uploadSeconds);
-        Assert.True(signedAt.AddSeconds(signedSeconds) <= grant.ExpiresAt);
+        var deadline = signedAt.AddSeconds(signedSeconds);
+        Assert.True(deadline <= grant.ExpiresAt);
+        Assert.InRange(upload.ExpirySeconds, (int)(deadline - after).TotalSeconds, (int)(deadline - before).TotalSeconds);
         using var downloadResponse = await client.GetAsync($"/api/tickets/{ticket.Id}/attachments/download-url?storageKey={Uri.EscapeDataString(key)}");
         Assert.Equal(HttpStatusCode.OK, downloadResponse.StatusCode);
         var download = (await downloadResponse.Content.ReadFromJsonAsync<DownloadUrlResult>())!;

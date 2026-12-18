@@ -32,7 +32,7 @@ public sealed class IdentityActorBoundaryTests
         actor.SetupGet(u => u.UserId).Returns(id);
         actor.Setup(u => u.IsInRole(It.IsAny<string>())).Returns(true);
         var accounts = new Mock<IUserAdminGateway>();
-        accounts.Setup(a => a.AssignRolesAsync(It.IsAny<string>(), It.IsAny<IReadOnlyList<string>>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
+        accounts.Setup(a => a.AssignRolesAsync(It.IsAny<string>(), It.IsAny<IReadOnlyList<string>>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>(), "v1"))
             .ReturnsAsync(IdentityOperationResult.Success());
         accounts.Setup(a => a.GetUsersInRoleAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync([]);
         var store = new Mock<IDepartmentStore>();
@@ -46,7 +46,7 @@ public sealed class IdentityActorBoundaryTests
         Func<Task> run = operation switch
         {
             "roles" => () => new AssignUserRolesUseCase(accounts.Object, actor.Object, clock.Object)
-                .ExecuteAsync(Guid.NewGuid(), new AssignRolesRequest([RoleNames.Agent])),
+                .ExecuteAsync(Guid.NewGuid(), new AssignRolesRequest([RoleNames.Agent], "v1")),
             "users" => () => new GetUsersByRoleUseCase(accounts.Object, actor.Object).ExecuteAsync(new(RoleNames.Agent)),
             "create-department" => () => new CreateDepartmentUseCase(store.Object, actor.Object, clock.Object).ExecuteAsync(new("IT", "IT", null)),
             "update-department" => () => new UpdateDepartmentUseCase(store.Object, actor.Object).ExecuteAsync(new(Guid.NewGuid(), "IT", null)),

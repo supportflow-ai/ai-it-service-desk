@@ -27,7 +27,10 @@ public sealed record UserInfo
     public string? SecurityStamp { get; init; }
 }
 
-public sealed record AssignRolesRequest(IReadOnlyList<string> Roles);
+public sealed record AssignRolesRequest(IReadOnlyList<string> Roles, string ExpectedVersion);
+
+public sealed record AdminUserRow(string UserId, string? FullName, string[] Roles, string Version);
+public sealed record AdminUserPage(AdminUserRow[] Items, int Page, int PageSize, int TotalCount);
 
 public sealed record IdentityOperationResult(bool Succeeded, IReadOnlyList<string> Errors)
 {

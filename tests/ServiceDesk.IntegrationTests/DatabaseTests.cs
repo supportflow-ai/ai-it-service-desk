@@ -204,7 +204,7 @@ public class DatabaseTests : IClassFixture<ServiceDeskWebApplicationFactory>
             .Returns(Task.CompletedTask);
         var services = new ServiceCollection();
         services.AddTicketingApplication();
-        services.AddSingleton<ITicketQueries>(new PostgresTicketQueries(context));
+        services.AddSingleton<ITicketQueries>(new PostgresTicketQueries(context, new ServiceDesk.Platform.Clock.SystemClock()));
         services.AddSingleton<ITicketAttachmentStore>(new PostgresTicketAttachmentStore(context));
         services.AddSingleton<IObjectStorageService>(storage.Object);
         services.AddSingleton<IAttachmentScanner, CleanAttachmentScannerStub>();

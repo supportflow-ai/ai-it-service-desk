@@ -14,6 +14,7 @@ namespace ServiceDesk.Platform.Storage;
 /// </summary>
 internal sealed class R2ObjectStorageService : IObjectStorageService, IDisposable
 {
+    private readonly TimeProvider _time;
     private readonly IAmazonS3? _s3Client;
     private readonly ILogger<R2ObjectStorageService> _logger;
     private readonly R2Options _options;
@@ -22,8 +23,9 @@ internal sealed class R2ObjectStorageService : IObjectStorageService, IDisposabl
     public int UploadExpirySeconds => _options.UploadExpirySeconds;
     public int DownloadExpirySeconds => _options.DownloadExpirySeconds;
 
-    public R2ObjectStorageService(IOptions<R2Options> options, ILogger<R2ObjectStorageService> logger)
+    public R2ObjectStorageService(IOptions<R2Options> options, ILogger<R2ObjectStorageService> logger, TimeProvider? time = null)
     {
+        _time = time ?? TimeProvider.System;
         _logger = logger;
         _options = options.Value;
 
@@ -51,8 +53,11 @@ internal sealed class R2ObjectStorageService : IObjectStorageService, IDisposabl
         CancellationToken cancellationToken = default)
     {
         var client = EnsureClient();
-        if (expiresAtUtc.Kind != DateTimeKind.Utc || expiresAtUtc <= DateTime.UtcNow)
+        if (expiresAtUtc.Kind != DateTimeKind.Utc)
             throw new ArgumentException("Upload expiry must be a future UTC timestamp.", nameof(expiresAtUtc));
+
+        if (expiresAtUtc <= _time.GetUtcNow().UtcDateTime)
+            throw ServiceUnavailableException.UploadExpired();
 
         var sizeValue = size.ToString(CultureInfo.InvariantCulture);
         var request = new GetPreSignedUrlRequest
@@ -73,7 +78,22 @@ internal sealed class R2ObjectStorageService : IObjectStorageService, IDisposabl
             ["Content-Length"] = sizeValue
         };
 
-        return new PresignedUpload(url, FormData: null, RequiredHeaders: headers);
+        var signedUntil = ValidateUploadExpiry(url, expiresAtUtc, _time.GetUtcNow().UtcDateTime);
+        return new PresignedUpload(url, signedUntil, FormData: null, RequiredHeaders: headers);
+    }
+
+    internal static DateTime ValidateUploadExpiry(string url, DateTime deadline, DateTime now)
+    {
+        var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(new Uri(url).Query);
+        if (!query.TryGetValue("X-Amz-Date", out var date)
+            || !DateTime.TryParseExact(date.ToString(), "yyyyMMddTHHmmssZ", CultureInfo.InvariantCulture,
+                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var start)
+            || !query.TryGetValue("X-Amz-Expires", out var ttl)
+            || !int.TryParse(ttl.ToString(), NumberStyles.None, CultureInfo.InvariantCulture, out var seconds)
+            || seconds <= 0 || (deadline - start).Ticks < seconds * TimeSpan.TicksPerSecond
+            || start.AddSeconds(seconds) <= now)
+            throw ServiceUnavailableException.UploadExpired();
+        return start.AddSeconds(seconds);
     }
 
     public async Task<StoredObject?> StatAsync(

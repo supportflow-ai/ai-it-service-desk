@@ -45,7 +45,14 @@ internal sealed class GenerateAttachmentUploadUrlUseCase(
         {
             var signed = await storageService.CreateUploadAsync(storageService.DefaultBucket, upload.StorageKey, upload.ContentType, upload.FileSizeBytes, upload.ExpiresAt, cancellationToken);
             await attachmentStore.CreateUploadGrantAsync(upload, cancellationToken);
-            return new UploadUrlResult(signed.Url, upload.StorageKey, expirySeconds, signed.FormData, signed.RequiredHeaders);
+            var remaining = (int)(signed.SignedUntilUtc - clock.UtcNow.UtcDateTime).TotalSeconds;
+            if (signed.SignedUntilUtc > upload.ExpiresAt || remaining <= 0)
+                throw ServiceUnavailableException.UploadExpired();
+            return new UploadUrlResult(signed.Url, upload.StorageKey, remaining, signed.FormData, signed.RequiredHeaders);
+        }
+        catch (ServiceUnavailableException ex) when (ex.Code == "upload_expired")
+        {
+            throw ServiceUnavailableException.UploadExpired();
         }
         catch (Exception ex) when (ex is not OperationCanceledException and not ArgumentException)
         {
