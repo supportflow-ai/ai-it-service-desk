@@ -23,3 +23,7 @@ Trước sửa, hai tab Chromium cùng nhận 401 và thiếu Web Locks đã ph�
 Nâng backend trước web, làm mới tài nguyên tĩnh. Kiểm thử đăng nhập, yêu cầu thiếu mã, xoay phiên, thu hồi và nhiều tab. Khi phục hồi phải dùng cặp phiên bản tương thích và đăng nhập lại. Không chuyển cookie sang JavaScript. Chỉ xem xét cache stamp sau khi đo tải và xác nhận giới hạn thu hồi quyền.
 
 Tham khảo [OWASP về CSRF](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html) và [thuộc tính Set-Cookie](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie).
+
+## Giới hạn cookie trình duyệt
+
+Đăng nhập web thành công thay thế các cookie phiên có id GUID đã gửi trong request. Đăng ký chỉ dọn access không có refresh. Đăng nhập lỗi không dọn. Bình thường còn một cặp sau login, có thể thêm một access đăng ký. Phản hồi đồng thời có thể để lại cookie của thao tác cũ đến lần login tiếp theo hoặc TTL, nhưng không xóa id mới chưa có lúc gửi. Refresh giữ id, revoke chỉ dọn đúng phiên. Dọn cookie không thu hồi phiên trên thiết bị khác.

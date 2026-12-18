@@ -134,7 +134,9 @@ public class AuthEndpointTests : IClassFixture<ServiceDeskWebApplicationFactory>
         registration.EnsureSuccessStatusCode();
         var login = await _client.PostAsJsonAsync("/api/auth/login", credentials);
         login.EnsureSuccessStatusCode();
-        var cookies = login.Headers.GetValues("Set-Cookie").ToArray();
+        var changes = login.Headers.GetValues("Set-Cookie").ToArray();
+        Assert.Contains(changes, c => c.StartsWith("__Host-sd-a-") && c.Contains("expires=Thu, 01 Jan 1970"));
+        var cookies = changes.Where(c => !c.Contains("expires=Thu, 01 Jan 1970")).ToArray();
         Assert.Equal(2, cookies.Length);
         foreach (var cookie in cookies)
         {

@@ -29,6 +29,8 @@ internal static class BrowserSession
         var id = session ?? Guid.NewGuid().ToString("N");
         var lifetime = context.RequestServices.GetRequiredService<BrowserAccessLifetime>().Value;
         context.Response.Headers.CacheControl = "no-store";
+        if (session is null)
+            RetirePreviousCookies(context, response.RefreshToken is not null);
         context.Response.Cookies.Append("__Host-sd-a-" + id, response.Token, Options(lifetime));
         if (response.RefreshToken is { } refresh)
             context.Response.Cookies.Append("__Host-sd-r-" + id, refresh, Options(Domain.RefreshToken.Lifetime));
@@ -50,6 +52,22 @@ internal static class BrowserSession
             Encoding.UTF8.GetBytes(marker), Encoding.UTF8.GetBytes(Marker(key, value)))) return null;
         id = key;
         return value;
+    }
+
+    // Chỉ dọn tên cookie đã đi cùng request. Phản hồi muộn không biết id mới.
+    private static void RetirePreviousCookies(HttpContext context, bool login)
+    {
+        const string access = "__Host-sd-a-";
+        const string refresh = "__Host-sd-r-";
+        foreach (var name in context.Request.Cookies.Keys)
+        {
+            if (!name.StartsWith(access, StringComparison.Ordinal)
+                && !name.StartsWith(refresh, StringComparison.Ordinal)) continue;
+            var id = name[access.Length..];
+            if (!Guid.TryParseExact(id, "N", out _)) continue;
+            if (!login && context.Request.Cookies.ContainsKey(refresh + id)) continue;
+            context.Response.Cookies.Delete(name, Options(TimeSpan.Zero));
+        }
     }
 
     internal static void Clear(HttpContext context, string id)
