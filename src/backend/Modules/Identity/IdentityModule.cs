@@ -64,6 +64,7 @@ public static partial class IdentityModule
             .Validate(o => o.HasValidKey(), "Otp:Key cần khóa riêng 32 byte được mã hóa Base64.").ValidateOnStart();
         services.AddSingleton<IOtpCodeProtector, OtpCodeProtector>();
         // Quên mật khẩu: endpoint chỉ xếp hàng, phát và gửi mã chạy nền để phản hồi không lộ email nào tồn tại.
+        services.AddSingleton<PasswordResetWakeup>();
         services.AddScoped<PostgresPasswordResetJobStore>();
         services.AddScoped<IPasswordResetQueue>(sp => sp.GetRequiredService<PostgresPasswordResetJobStore>());
         services.AddScoped<IPasswordResetJobStore>(sp => sp.GetRequiredService<PostgresPasswordResetJobStore>());

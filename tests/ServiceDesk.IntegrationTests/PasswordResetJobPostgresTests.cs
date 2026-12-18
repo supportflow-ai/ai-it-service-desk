@@ -94,9 +94,31 @@ public sealed class PasswordResetJobPostgresTests(TicketIdempotencyPostgresFixtu
         output.WriteLine($"Claim ms: {string.Join(",", times)}");
         output.WriteLine($"Delivery ms: {string.Join(",", delivery)}");
         Assert.Equal(6, delivery.Count);
-        for (var i = 7; i < 10; i++) Assert.True(times[i] - times[i - 1] >= 900);
+        Assert.True(times[7] - times[6] >= 900);
+        Assert.True(times[8] - times[7] >= 1900);
+        Assert.True(times[9] - times[8] >= 3900);
         await using var db = fixture.CreateContext();
         Assert.Equal(6, await db.PasswordResetJobs.CountAsync(j => j.CompletedAt != null && j.Attempts == 1));
+    }
+
+    [Fact]
+    public async Task LocalCommitWakesIdleProcessor()
+    {
+        await ResetAsync();
+        var polls = new ConcurrentQueue<long>();
+        var delivered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var sender = new Sender { BeforeFailure = () => delivered.TrySetResult() };
+        await using var provider = Provider(new Clock(), sender, onClaim: () => polls.Enqueue(1));
+        var email = await UserAsync(provider);
+        using var processor = ActivatorUtilities.CreateInstance<PasswordResetQueueProcessor>(provider);
+        await processor.StartAsync(default);
+        try
+        {
+            await UntilAsync(() => Task.FromResult(polls.Count >= 3));
+            Assert.True(await EnqueueAsync(provider, email));
+            await delivered.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        }
+        finally { await processor.StopAsync(default); }
     }
 
     private async Task ResetAsync()

@@ -1,11 +1,12 @@
 using Microsoft.EntityFrameworkCore;
+using ServiceDesk.Modules.Identity.Infrastructure.Notifications;
 using ServiceDesk.Modules.Identity.Application.Ports;
 using ServiceDesk.Modules.Identity.Domain;
 using ServiceDesk.SharedKernel.Application.Abstractions;
 
 namespace ServiceDesk.Modules.Identity.Infrastructure.Persistence;
 
-internal sealed class PostgresPasswordResetJobStore(DbContext context, PostgresOtpCodeStore codes, IClock clock) : IPasswordResetJobStore, IPasswordResetQueue
+internal sealed class PostgresPasswordResetJobStore(DbContext context, PostgresOtpCodeStore codes, IClock clock, PasswordResetWakeup wakeup) : IPasswordResetJobStore, IPasswordResetQueue
 {
     public async Task<bool> EnqueueAsync(string normalizedEmail, CancellationToken cancellationToken = default)
     {
@@ -18,6 +19,7 @@ internal sealed class PostgresPasswordResetJobStore(DbContext context, PostgresO
         context.Set<PasswordResetJob>().Add(job);
         await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        wakeup.Notify();
         return true;
     }
 
