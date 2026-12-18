@@ -110,37 +110,7 @@ public class Ticket
             throw new ArgumentException("Requester ID is required");
         }
 
-        var normalizedTitle = title?.Trim();
-        if (string.IsNullOrWhiteSpace(normalizedTitle))
-        {
-            throw new ArgumentException("Title is required");
-        }
-
-        if (normalizedTitle.Length > 100)
-        {
-            throw new ArgumentException("Title must not exceed 100 characters");
-        }
-
-        var normalizedDescription = description?.Trim();
-        if (string.IsNullOrWhiteSpace(normalizedDescription))
-        {
-            throw new ArgumentException("Description is required");
-        }
-
-        if (normalizedDescription.Length < 10)
-        {
-            throw new ArgumentException("Description must be at least 10 characters");
-        }
-
-        if (normalizedDescription.Length > MaxDescriptionLength)
-        {
-            throw new ArgumentException($"Description must not exceed {MaxDescriptionLength} characters");
-        }
-
-        if (!TicketCategories.All.Contains(categoryId, StringComparer.Ordinal))
-        {
-            throw new ArgumentException("Invalid category");
-        }
+        var (normalizedTitle, normalizedDescription) = ValidateContent(title, description, categoryId);
 
         return new Ticket
         {
@@ -441,7 +411,7 @@ public class Ticket
     /// <summary>
     /// Chốt đoạn đang chạy vào thời gian tích lũy và chuyển sang trạng thái tạm dừng đồng hồ Resolution.
     /// </summary>
-    public void PauseResolution(DateTime now)
+    private void PauseResolution(DateTime now)
     {
         if (!IsSlaApplicable) return;
         if (ResolutionSegmentStartedAt.HasValue)
@@ -458,7 +428,7 @@ public class Ticket
     /// <summary>
     /// Tiếp tục tính giờ cho đồng hồ Resolution từ mốc now.
     /// </summary>
-    public void ResumeResolution(DateTime now)
+    private void ResumeResolution(DateTime now)
     {
         if (!IsSlaApplicable) return;
         if (!ResolutionSegmentStartedAt.HasValue)
@@ -603,6 +573,16 @@ public class Ticket
             throw new InvalidOperationException("Ticket can only be updated when Submitted");
         }
 
+        var (normalizedTitle, normalizedDescription) = ValidateContent(title, description, categoryId);
+
+        Title = normalizedTitle;
+        Description = normalizedDescription;
+        CategoryId = categoryId;
+        UpdatedAt = now;
+    }
+
+    private static (string Title, string Description) ValidateContent(string title, string description, string categoryId)
+    {
         var normalizedTitle = title?.Trim();
         if (string.IsNullOrWhiteSpace(normalizedTitle))
         {
@@ -635,9 +615,6 @@ public class Ticket
             throw new ArgumentException("Invalid category");
         }
 
-        Title = normalizedTitle;
-        Description = normalizedDescription;
-        CategoryId = categoryId;
-        UpdatedAt = now;
+        return (normalizedTitle, normalizedDescription);
     }
 }

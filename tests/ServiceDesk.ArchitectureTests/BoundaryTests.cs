@@ -85,7 +85,7 @@ public sealed class BoundaryTests
     public void OnlyApprovedBackgroundServicesExist()
     {
         // G4-07 bổ sung worker đối soát; danh sách vẫn đóng với mọi hosted service khác.
-        string[] approved = ["AttachmentReconciliationWorker", "PasswordResetQueueProcessor", "SlaEvaluationWorker"];
+        string[] approved = ["AttachmentReconciliationWorker", "PasswordResetQueueProcessor", "ReceiptCleanupWorker", "SlaEvaluationWorker"];
         var hosted = ModuleRules.Modules.Select(module => Assembly.Load($"ServiceDesk.Modules.{module}"))
             .Append(Assembly.Load("ServiceDesk.Worker"))
             .Append(typeof(ServiceDesk.Api.Program).Assembly)

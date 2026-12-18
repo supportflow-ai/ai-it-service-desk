@@ -1,4 +1,5 @@
 using ServiceDesk.Modules.Identity.Application.Contracts;
+using ServiceDesk.Modules.Identity.Application.Users;
 
 namespace ServiceDesk.Modules.Identity.Application.Ports;
 
@@ -7,8 +8,10 @@ namespace ServiceDesk.Modules.Identity.Application.Ports;
 /// </summary>
 public interface IUserAdminGateway
 {
+    Task<AdminUserPage> ListAdminUsersAsync(int page, int pageSize, string? role, CancellationToken ct);
+
     /// <summary>Lấy danh sách người dùng theo vai trò cụ thể.</summary>
-    Task<IReadOnlyList<UserInfo>> GetUsersInRoleAsync(string roleName, CancellationToken cancellationToken);
+    Task<IReadOnlyList<UserDirectoryEntry>> GetUsersInRoleAsync(string roleName, CancellationToken cancellationToken);
 
     /// <summary>
     /// Thay toàn bộ vai trò và, trong cùng giao dịch, thu hồi mọi refresh token của người dùng tại <paramref name="revokeSessionsAt"/>.
@@ -19,7 +22,8 @@ public interface IUserAdminGateway
         string userId,
         IReadOnlyList<string> roles,
         DateTime revokeSessionsAt,
-        CancellationToken cancellationToken);
+        CancellationToken cancellationToken,
+        string? expectedVersion = null);
 
     /// <summary>
     /// Vô hiệu hóa hoặc kích hoạt lại tài khoản. Khi vô hiệu hóa, từ chối nếu là quản trị viên hoạt động cuối cùng,

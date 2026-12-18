@@ -112,9 +112,7 @@ public sealed class AuthRateLimitingTests
             Assert.True(response.Headers.RetryAfter?.Delta > TimeSpan.Zero);
             Assert.Contains(AuthRateLimiting.RejectionMessage, await response.Content.ReadAsStringAsync());
         }
-        var oldResponse = await oldEmail.Content.ReadAsStringAsync();
-        Assert.Equal(oldResponse, await newFirst.Content.ReadAsStringAsync());
-        Assert.Equal(oldResponse, await newSecond.Content.ReadAsStringAsync());
+        await PublicErrorAssertions.EquivalentAsync(429, oldEmail, newFirst, newSecond);
     }
 
     [Theory]

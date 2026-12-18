@@ -50,10 +50,12 @@ public sealed class IdentityApiBoundaryTests(ServiceDeskWebApplicationFactory fa
         var target = await ActorAsync();
         using var targetClient = target.Client;
         Guid departmentId;
+        string? version;
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             var dept = Department.Create($"D-{Guid.NewGuid():N}", "Department", null, DateTime.UtcNow);
             var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            version = await db.Users.Where(x => x.Id == target.User.UserId).Select(x => x.ConcurrencyStamp).SingleAsync();
             db.Set<Department>().Add(dept);
             await db.SaveChangesAsync();
             departmentId = dept.Id;
@@ -63,8 +65,9 @@ public sealed class IdentityApiBoundaryTests(ServiceDeskWebApplicationFactory fa
             (HttpMethod.Get, "/api/auth/me", null, "user", HttpStatusCode.OK),
             (HttpMethod.Put, "/api/auth/me", new { fullName = "Updated", phoneNumber = "0123456789" }, "user", HttpStatusCode.OK),
             (HttpMethod.Get, "/api/departments", null, "user", HttpStatusCode.OK),
+            (HttpMethod.Get, "/api/admin/users", null, "admin", HttpStatusCode.OK),
             (HttpMethod.Get, "/api/users?role=Agent", null, "staff", HttpStatusCode.OK),
-            (HttpMethod.Put, $"/api/users/{target.User.UserId}/roles", new { roles = new[] { RoleNames.Agent } }, "admin", HttpStatusCode.OK),
+            (HttpMethod.Put, $"/api/users/{target.User.UserId}/roles", new { roles = new[] { RoleNames.Agent }, expectedVersion = version }, "admin", HttpStatusCode.OK),
             (HttpMethod.Post, "/api/departments", new { code = $"R-{Guid.NewGuid():N}", name = "Created" }, "admin", HttpStatusCode.Created),
             (HttpMethod.Put, $"/api/departments/{departmentId}", new { name = "Updated" }, "admin", HttpStatusCode.OK),
             (HttpMethod.Post, "/api/auth/change-password", new { currentPassword = Password, newPassword = "Next@1234" }, "user", HttpStatusCode.OK)
@@ -205,5 +208,39 @@ public sealed class IdentityApiBoundaryTests(ServiceDeskWebApplicationFactory fa
             Assert.DoesNotContain(property.Name.ToLowerInvariant(), new[] { "passwordhash", "securitystamp", "otphash", "refreshtokenhash" });
             AssertNoPrivateFields(property.Value);
         }
+    }
+
+    [Fact]
+    public async Task AdminRoleSnapshotRejectsPartialAndConcurrentWrites()
+    {
+        var admin = await ActorAsync(RoleNames.Admin);
+        var other = await ActorAsync(RoleNames.Admin);
+        var target = await ActorAsync();
+        using var first = admin.Client;
+        using var second = other.Client;
+        using var requester = target.Client;
+        var url = $"/api/users/{target.User.UserId}/roles";
+        var both = new[] { RoleNames.Agent, RoleNames.Requester };
+        Assert.Equal(HttpStatusCode.BadRequest, (await first.PutAsJsonAsync(url, new { roles = both })).StatusCode);
+        async Task<JsonElement> ReadAsync(string role)
+        {
+            for (var page = 1; ; page++)
+            {
+                var result = await first.GetFromJsonAsync<JsonElement>($"/api/admin/users?role={role}&page={page}&pageSize=100");
+                foreach (var row in result.GetProperty("items").EnumerateArray())
+                    if (row.GetProperty("userId").GetString() == target.User.UserId) return row;
+                Assert.True(page * 100 < result.GetProperty("totalCount").GetInt32());
+            }
+        }
+        var expectedVersion = (await ReadAsync("Requester")).GetProperty("version").GetString();
+        var writes = await Task.WhenAll(first.PutAsJsonAsync(url, new { roles = both, expectedVersion }),
+            second.PutAsJsonAsync(url, new { roles = both, expectedVersion }));
+        Assert.Single(writes, r => r.StatusCode == HttpStatusCode.OK);
+        Assert.Single(writes, r => r.StatusCode == HttpStatusCode.Conflict);
+        var updated = await ReadAsync("Agent");
+        Assert.Equal(2, updated.GetProperty("roles").GetArrayLength());
+        var version = updated.GetProperty("version").GetString();
+        (await first.PutAsJsonAsync(url, new { roles = both, expectedVersion = version })).EnsureSuccessStatusCode();
+        Assert.Equal(version, (await ReadAsync("Requester")).GetProperty("version").GetString());
     }
 }

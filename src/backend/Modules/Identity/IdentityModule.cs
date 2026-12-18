@@ -43,6 +43,7 @@ public static partial class IdentityModule
         services.AddScoped<IForgotPassword, ForgotPasswordUseCase>();
         services.AddScoped<PasswordResetCodeIssuer>();
         services.AddScoped<IResetPassword, ResetPasswordUseCase>();
+        services.AddScoped<IListAdminUsers, ListAdminUsersUseCase>();
         services.AddScoped<IAssignUserRoles, AssignUserRolesUseCase>();
         services.AddScoped<IUpdateUserStatus, UpdateUserStatusUseCase>();
         services.AddScoped<IUnlockUser, UnlockUserUseCase>();
@@ -63,6 +64,7 @@ public static partial class IdentityModule
             .Validate(o => o.HasValidKey(), "Otp:Key cần khóa riêng 32 byte được mã hóa Base64.").ValidateOnStart();
         services.AddSingleton<IOtpCodeProtector, OtpCodeProtector>();
         // Quên mật khẩu: endpoint chỉ xếp hàng, phát và gửi mã chạy nền để phản hồi không lộ email nào tồn tại.
+        services.AddSingleton<PasswordResetWakeup>();
         services.AddScoped<PostgresPasswordResetJobStore>();
         services.AddScoped<IPasswordResetQueue>(sp => sp.GetRequiredService<PostgresPasswordResetJobStore>());
         services.AddScoped<IPasswordResetJobStore>(sp => sp.GetRequiredService<PostgresPasswordResetJobStore>());
@@ -82,6 +84,8 @@ public static partial class IdentityModule
             services.AddSingleton<IOtpSender, SmtpOtpSender>();
         }
 
+        services.AddSingleton(provider => new Presentation.BrowserAccessLifetime(
+            TimeSpan.FromMinutes(provider.GetRequiredService<IOptions<JwtOptions>>().Value.ExpiryMinutes)));
         services.AddOptions<JwtOptions>().Bind(configuration.GetSection(JwtOptions.SectionName)).ValidateOnStart();
         services.AddSingleton<IValidateOptions<JwtOptions>, JwtOptionsValidator>();
         services.AddOptions<RegistrationOptions>().Bind(configuration.GetSection(RegistrationOptions.SectionName));

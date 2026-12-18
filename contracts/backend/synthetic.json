@@ -1,0 +1,52 @@
+{
+  "ticket": {
+    "id": "00000000-0000-0000-0000-000000000000",
+    "ticketNumber": "SD-001",
+    "title": "Example",
+    "description": "Synthetic",
+    "categoryId": "NET",
+    "status": 1,
+    "createdAt": "2026-01-02T03:04:05Z",
+    "requesterDepartmentId": null,
+    "requesterId": "00000000-0000-0000-0000-000000000000",
+    "assignedToId": null,
+    "assignedAt": null,
+    "updatedAt": null,
+    "revision": 1,
+    "priority": null,
+    "impact": null,
+    "urgency": null,
+    "sla": null,
+    "supportTeamId": null,
+    "allowedActions": null
+  },
+  "bands": {
+    "Low": 0,
+    "Medium": 1,
+    "High": 2
+  },
+  "outcomes": {
+    "Success": 0,
+    "Unavailable": 1,
+    "Timeout": 2,
+    "InvalidResponse": 3,
+    "ValidationFailed": 4
+  },
+  "suggestions": {
+    "Category": 0,
+    "Impact": 1,
+    "Urgency": 2
+  },
+  "decisions": {
+    "Pending": 0,
+    "Accepted": 1,
+    "Overridden": 2,
+    "Rejected": 3,
+    "Expired": 4
+  },
+  "actions": {
+    "Accept": 1,
+    "Override": 2,
+    "Reject": 3
+  }
+}

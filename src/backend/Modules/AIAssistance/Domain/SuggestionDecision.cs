@@ -8,17 +8,17 @@ namespace ServiceDesk.Modules.AIAssistance.Domain;
 public enum SuggestionDecision
 {
     /// <summary>Đang chờ con người xem xét và phê duyệt.</summary>
-    Pending,
+    Pending = 0,
 
     /// <summary>Chấp nhận gợi ý: Giá trị cuối cùng = Giá trị AI đề xuất.</summary>
-    Accepted,
+    Accepted = 1,
 
     /// <summary>Ghi đè gợi ý: Con người tự nhập giá trị thay thế theo nhận định thực tế.</summary>
-    Overridden,
+    Overridden = 2,
 
     /// <summary>Từ chối gợi ý: Không áp dụng bất kỳ giá trị nào từ AI.</summary>
-    Rejected,
+    Rejected = 3,
 
     /// <summary>Hết hạn do ticket đã thay đổi nội dung kể từ lúc AI phân tích (dữ liệu stale).</summary>
-    Expired
+    Expired = 4
 }

@@ -24,11 +24,11 @@ public static partial class AuthEndpoints
                 return Results.BadRequest(new { errors = result.Errors });
             }
 
-            return Results.Ok(new { message = "Đổi mật khẩu thành công." });
+            return Results.Ok(new IdentityMessageResponse("Đổi mật khẩu thành công."));
         })
         .AddEndpointFilter<ApiErrorFilter>()
         .WithName("ChangePassword")
-        .Produces(StatusCodes.Status200OK)
+        .Produces<IdentityMessageResponse>(StatusCodes.Status200OK)
         .Produces(StatusCodes.Status400BadRequest)
         .Produces(StatusCodes.Status401Unauthorized)
         .RequireAuthorization();
@@ -41,13 +41,13 @@ public static partial class AuthEndpoints
         {
             var result = await forgotPassword.ExecuteAsync(request, ct);
             if (!result.Succeeded) return Results.BadRequest(new { errors = result.Errors });
-            return Results.Ok(new { message = "Nếu email tồn tại trong hệ thống, yêu cầu đặt lại mật khẩu đã được tiếp nhận." });
+            return Results.Ok(new IdentityMessageResponse("Nếu email tồn tại trong hệ thống, yêu cầu đặt lại mật khẩu đã được tiếp nhận."));
         })
         .AddEndpointFilter<ApiErrorFilter>()
         .WithName("ForgotPassword")
         .RequireRateLimiting(AuthRateLimiting.IpPolicy)
         .RequireEmailRateLimit<ForgotPasswordRequest>(AuthEmailOperation.ForgotPassword, r => r.Email)
-        .Produces(StatusCodes.Status200OK)
+        .Produces<IdentityMessageResponse>(StatusCodes.Status200OK)
         .Produces(StatusCodes.Status400BadRequest)
         .Produces(StatusCodes.Status429TooManyRequests)
         .Produces(StatusCodes.Status503ServiceUnavailable)
@@ -65,12 +65,12 @@ public static partial class AuthEndpoints
                 return Results.BadRequest(new { errors = result.Errors });
             }
 
-            return Results.Ok(new { message = "Đặt lại mật khẩu thành công." });
+            return Results.Ok(new IdentityMessageResponse("Đặt lại mật khẩu thành công."));
         })
         .WithName("ResetPassword")
         .RequireRateLimiting(AuthRateLimiting.IpPolicy)
         .RequireEmailRateLimit<ResetPasswordRequest>(AuthEmailOperation.ResetPassword, r => r.Email)
-        .Produces(StatusCodes.Status200OK)
+        .Produces<IdentityMessageResponse>(StatusCodes.Status200OK)
         .Produces(StatusCodes.Status400BadRequest)
         .Produces(StatusCodes.Status429TooManyRequests)
         .AllowAnonymous();

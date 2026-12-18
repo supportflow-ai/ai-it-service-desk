@@ -6,6 +6,7 @@ using ServiceDesk.Modules.Knowledge.Application.Contracts;
 using ServiceDesk.Modules.Knowledge.Application.Reading;
 using ServiceDesk.Modules.Knowledge.Domain;
 using ServiceDesk.SharedKernel.Authorization;
+using ServiceDesk.SharedKernel.Web;
 
 namespace ServiceDesk.Modules.Knowledge.Presentation;
 
@@ -92,6 +93,7 @@ public static partial class KnowledgeEndpoints
         })
         .WithTags("Knowledge")
         .WithName("GetKnowledgeTags")
+        .AddEndpointFilter<ApiErrorFilter>()
         .RequireAuthorization(PolicyNames.RequireRequester)
         .Produces<IReadOnlyList<TagSummaryDto>>(StatusCodes.Status200OK)
         .Produces(StatusCodes.Status401Unauthorized);

@@ -222,3 +222,30 @@ Kiểm thử `PublishedApiMatchesBaseline` so sánh toàn bộ tài liệu OpenA
 Đã bổ sung API quản trị nhóm hỗ trợ (`/api/support-teams`), điều phối chuyển đội (`/api/tickets/{id}/transfer`), danh mục chuẩn ITIL (`/api/categories`), báo cáo thống kê SLA/phân bố phiếu (`/api/reports/*`), AI triage HITL (`/api/tickets/{id}/triage/*`), quản lý phòng ban (`/api/departments`). Luồng Draft/Submit riêng vẫn đang mở; thu hồi access token qua security stamp đã được kiểm chứng trên hai host dùng chung PostgreSQL trong G3-01. Dữ liệu SLA tóm tắt được gắn kèm trong `TicketDto` và hỗ trợ lọc qua tham số query `slaStatus` trên hàng đợi. Luồng tệp đính kèm: xin quyền tải lên nhận form multipart POST đã ký (giới hạn 10 MiB, gắn actor/ticket/tên/dung lượng/MIME/key/hết hạn) → xác nhận đối chiếu metadata object, sao chép sang key cuối bất biến rồi mới ghi metadata vào DB → tải xuống bằng URL ký ngắn hạn. Grant PUT cũ còn hạn vẫn được xác nhận theo cùng cách (xem [runbook](../runbooks/supportflow-hardening-phase-2-6.md)). Còn mở: đối soát object mồ côi khi lưu trữ thành công nhưng kết quả giao dịch DB không xác định. FullName chưa có dữ liệu hồ sơ riêng được lưu. Các phần còn thiếu thuộc đợt phát triển được quyết định riêng.
 
 Ứng viên B3 áp dụng [DEC-07](pending-business-decisions.md) cho tệp đã xác nhận. Mỗi phiếu có tối đa 10 tệp với tổng dung lượng tối đa 50 MiB. Khi xác nhận tệp mới, backend kiểm tra hạn mức và lưu metadata trong cùng giao dịch khóa theo phiếu. Nếu vượt hạn mức, API trả 400. Nếu hết thời gian chờ khóa, API trả 503 với `Retry-After` và giữ grant để gửi lại. Gửi lại yêu cầu xác nhận thành công trả về tệp đã ghi mà không tính thêm dung lượng. Grant đang chờ xác nhận chưa chiếm hạn mức tệp đã xác nhận.
+
+## C01 — Quản trị vai trò
+
+Chỉ Admin dùng `GET /api/admin/users?page=1&pageSize=20` (tối đa 100). Bộ lọc `role` tùy chọn không làm mất các vai trò khác của tài khoản. Mỗi dòng có userId, fullName, roles và version. Danh bạ `GET /api/users` chỉ dùng để tra cứu Agent hoặc Admin.
+
+`PUT /api/users/{id}/roles` nhận toàn bộ roles và expectedVersion từ lúc mở form. Thiếu version trả 400, phiên bản cũ trả 409, phải tải lại trước khi sửa. Không ghi khi quyền không đổi. Nâng cấp hai phía cùng đợt, tạm đóng chỉnh sửa khi client chưa tương thích.
+
+## Kiểm chứng hợp đồng C07
+
+Bản chụp gồm 73 thao tác. Ba phản hồi 204 không có nội dung. Phiên đăng nhập bắt buộc có token và user, còn refreshToken có thể null khi đăng ký.
+Dữ liệu synthetic.json được xuất từ SyntheticWireExampleMatchesHttpSerializer bằng cấu hình HTTP của API. Khi cập nhật, soát cả OpenAPI và dữ liệu mẫu trước khi đồng bộ sang tests/contracts của frontend.
+Phiếu dùng mã danh mục dạng chuỗi và thời gian tạo theo ISO 8601. assignedToId có thể null nhưng phải có mặt. sla có thể null hoặc vắng mặt. Giá trị số của enum AI được ghim theo tên trong dữ liệu mẫu.
+
+## Lỗi HTTP công khai
+
+ApiErrorFilter, giới hạn tần suất, lỗi trạng thái Knowledge và trang lỗi HTTP cung cấp status, code dạng http_409, title và traceId theo yêu cầu. Trường error cũ vẫn được giữ khi có. Các API cũ có thể trả errors dạng danh sách hoặc theo tên trường, hoặc trả nội dung rỗng.
+Frontend dùng thông báo theo mã HTTP, không hiển thị trực tiếp title hay exception. Retry-After có thể là số giây hoặc ngày HTTP. Khi có thời hạn hợp lệ, frontend báo thời gian chờ và không tự thử lại truy vấn. Mutation không tự thử lại theo chính sách React Query.
+
+## Gửi lại bình luận và ghi chú
+
+Hai endpoint comments và internal-notes nhận Idempotency-Key dạng UUID. Trong 10 phút, cùng người gửi, phiếu, loại thao tác và khóa sẽ nhận lại kết quả 201 nếu nội dung sau Trim trùng nhau, hoặc 409 khi nội dung khác. Quyền được kiểm tra trước khi phát lại. Thiếu khóa thì áp dụng quy tắc cũ trong 30 giây.
+Khóa chỉ tồn tại trong form cho đến khi sửa nội dung hoặc gửi thành công. Khi mất mạng hãy thử lại trên cùng form. Sau 10 phút, tải lại trang hoặc đổi phiên có thể tạo thao tác mới. Triển khai schema trước API và frontend. Khi quay lại ứng dụng cũ, giữ bảng conversation_receipts. Bản ghi hết hạn được xóa khi có thao tác dùng khóa tiếp theo trên phiếu. Hạ migration sẽ mất khả năng phát lại nhưng giữ bình luận.
+
+## Vòng lặp xử lý mật khẩu và Worker
+
+PasswordResetQueueProcessor vẫn chạy ở API. Mỗi replica khi rỗi gọi ClaimAsync khoảng một lần mỗi giây, gồm cập nhật job quá hạn, dọn lịch sử và lấy lease với SKIP LOCKED. Trên PostgreSQL cục bộ, sáu job tới bộ gửi giả lập ở 39, 96, 158, 199, 240 và 286 ms tính từ lúc khởi động processor. Ba khoảng chờ khi rỗi là 1010, 1009 và 1010 ms. Đây không phải độ trễ SMTP thực tế. Giữ cơ chế lease, retry và khôi phục mã đã chuẩn bị. Trường hợp dừng sau khi SMTP nhận thư vẫn có thể gửi lại cùng mã.
+Worker chỉ cần IEvaluateSla và IReconcileAttachments cho hai tác vụ nền. Không đăng ký adapter AI tại Worker. Platform vẫn tham chiếu module AI để xây dựng model EF, nên Dockerfile vẫn cần tệp project của module này.

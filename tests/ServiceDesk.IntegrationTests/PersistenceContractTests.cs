@@ -25,7 +25,7 @@ public sealed class PersistenceContractTests
     public async Task NullScopeNeverBecomesUnrestrictedQuery()
     {
         await using var context = Context();
-        await Assert.ThrowsAsync<ArgumentException>(() => new PostgresTicketQueries(context)
+        await Assert.ThrowsAsync<ArgumentException>(() => new PostgresTicketQueries(context, new ServiceDesk.Platform.Clock.SystemClock())
             .GetByIdAsync(Guid.NewGuid(), null!, default));
         Assert.Throws<ArgumentException>(() => new TicketReadScope.OwnTickets(Guid.Empty));
     }

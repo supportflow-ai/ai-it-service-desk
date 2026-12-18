@@ -45,36 +45,31 @@ internal sealed class PostgresTicketReportQueries(
     {
         var query = ApplyFilters(readScope, from, to, teamId);
 
-        var total = await query.CountAsync(cancellationToken);
-        if (total == 0)
+        var counts = await query.GroupBy(_ => 1).Select(g => new
         {
+            Total = g.Count(),
+            Resolved = g.Count(t => t.Status == TicketStatus.Resolved || t.Status == TicketStatus.Closed),
+            Applicable = g.Count(t => t.IsSlaApplicable),
+            First = g.Count(t => t.IsSlaApplicable && t.FirstResponseBreached),
+            Resolution = g.Count(t => t.IsSlaApplicable && t.ResolutionBreached),
+            // Một câu SQL để số đếm và thời lượng dùng cùng snapshot PostgreSQL.
+            Mtta = g.Average(t => t.FirstRespondedAt == null ? (double?)null
+                : (t.FirstRespondedAt.Value - t.CreatedAt).TotalMinutes),
+            // Phiếu mở lại vẫn có thể giữ ResolvedAt cũ.
+            Mttr = g.Average(t => t.ResolvedAt != null && (t.Status == TicketStatus.Resolved || t.Status == TicketStatus.Closed)
+                ? (double?)(t.ResolvedAt.Value - t.CreatedAt).TotalMinutes : null)
+        }).SingleOrDefaultAsync(cancellationToken);
+        if (counts is null)
             return new SlaPerformanceReportDto(0, 0, 0, 100.0, 0, 100.0, 0, 0);
-        }
 
-        var resolved = await query.CountAsync(
-            t => t.Status == TicketStatus.Resolved || t.Status == TicketStatus.Closed,
-            cancellationToken);
-
-        // Tỷ lệ tuân thủ chỉ tính trên phiếu có áp dụng SLA; phiếu legacy không được coi là "đạt".
-        var slaQuery = query.Where(t => t.IsSlaApplicable);
-        var applicable = await slaQuery.CountAsync(cancellationToken);
-        var firstBreached = await slaQuery.CountAsync(t => t.FirstResponseBreached, cancellationToken);
-        var resolutionBreached = await slaQuery.CountAsync(t => t.ResolutionBreached, cancellationToken);
+        var total = counts.Total;
+        var resolved = counts.Resolved;
+        var applicable = counts.Applicable;
+        var firstBreached = counts.First;
+        var resolutionBreached = counts.Resolution;
 
         double ComplianceRate(int breached) =>
             applicable == 0 ? 100.0 : Math.Round((applicable - breached) / (double)applicable * 100.0, 1);
-
-        // Trung bình tính trong PostgreSQL, không tải từng phiếu về bộ nhớ.
-        var mttaMinutes = await query
-            .Where(t => t.FirstRespondedAt != null)
-            .Select(t => (double?)(t.FirstRespondedAt!.Value - t.CreatedAt).TotalMinutes)
-            .AverageAsync(cancellationToken) ?? 0;
-
-        // Phiếu đã mở lại còn giữ ResolvedAt cũ nên chỉ tính phiếu hiện đang Resolved/Closed.
-        var mttrMinutes = await query
-            .Where(t => t.ResolvedAt != null && (t.Status == TicketStatus.Resolved || t.Status == TicketStatus.Closed))
-            .Select(t => (double?)(t.ResolvedAt!.Value - t.CreatedAt).TotalMinutes)
-            .AverageAsync(cancellationToken) ?? 0;
 
         return new SlaPerformanceReportDto(
             total,
@@ -83,8 +78,8 @@ internal sealed class PostgresTicketReportQueries(
             ComplianceRate(firstBreached),
             resolutionBreached,
             ComplianceRate(resolutionBreached),
-            Math.Round(mttaMinutes, 1),
-            Math.Round(mttrMinutes, 1));
+            Math.Round(counts.Mtta ?? 0, 1),
+            Math.Round(counts.Mttr ?? 0, 1));
     }
 
     public async Task<TicketDistributionReportDto> GetDistributionAsync(
@@ -96,6 +91,9 @@ internal sealed class PostgresTicketReportQueries(
     {
         var query = ApplyFilters(readScope, from, to, teamId);
 
+        // Bốn chiều cùng đọc một snapshot dù có phiếu mới xen giữa các SELECT.
+        await using var snapshot = await context.Database.BeginTransactionAsync(
+            System.Data.IsolationLevel.RepeatableRead, cancellationToken);
         // Phân bố theo trạng thái
         var statusGroups = await query
             .GroupBy(t => t.Status)
@@ -134,6 +132,7 @@ internal sealed class PostgresTicketReportQueries(
             })
             .ToListAsync(cancellationToken);
 
+        await snapshot.CommitAsync(cancellationToken);
         var names = await agentDirectory.GetDisplayNamesAsync(assigneeGroups.Select(g => g.AgentId).ToArray(), cancellationToken);
         var workloads = assigneeGroups
             .Select(g => new AgentWorkloadDto(g.AgentId, names[g.AgentId], g.ActiveCount, g.ResolvedCount))

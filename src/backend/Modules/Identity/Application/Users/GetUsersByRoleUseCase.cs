@@ -30,7 +30,6 @@ internal sealed class GetUsersByRoleUseCase(IUserAdminGateway userGateway, ICurr
             : query.Role.Equals(RoleNames.Admin, StringComparison.OrdinalIgnoreCase) ? RoleNames.Admin
             : throw new ArgumentException("Only agents or admins can be queried.");
 
-        var users = await userGateway.GetUsersInRoleAsync(role, cancellationToken);
-        return users.Select(user => new UserDirectoryEntry(user.UserId, user.FullName)).ToArray();
+        return await userGateway.GetUsersInRoleAsync(role, cancellationToken);
     }
 }

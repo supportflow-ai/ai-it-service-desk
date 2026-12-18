@@ -11,6 +11,27 @@ namespace ServiceDesk.IntegrationTests;
 public sealed class SlaReportConsistencyTests(TicketIdempotencyPostgresFixture fixture) : IClassFixture<TicketIdempotencyPostgresFixture>
 {
     [Fact]
+    public async Task RequesterPageEvaluatesAllTicketsAtOneReadInstant()
+    {
+        var owner = Guid.NewGuid();
+        var start = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        await using var db = fixture.CreateContext();
+        for (var i = 0; i < 2; i++)
+        {
+            var ticket = Ticket.Create(owner, "SLA", "Requester page", "NET", start.AddHours(i));
+            ticket.InitializeSla(PrioritySlaTargets.GetFor(Priority.P1), start.AddHours(i));
+            db.Tickets.Add(ticket);
+        }
+        await db.SaveChangesAsync();
+        var clock = new Mock<ServiceDesk.SharedKernel.Application.Abstractions.IClock>();
+        clock.SetupGet(c => c.UtcNow).Returns(new DateTimeOffset(start.AddDays(1)));
+        var page = await new PostgresTicketQueries(db, clock.Object).GetForRequesterAsync(owner, 1, 10);
+        Assert.Equal(2, page.Items.Count);
+        Assert.All(page.Items, t => Assert.Equal(start.AddDays(1), t.Sla!.EvaluatedAt));
+        clock.VerifyGet(c => c.UtcNow, Times.Once);
+    }
+
+    [Fact]
     public async Task ReportCountsMatchDomainMarkersIncludingPausedTickets()
     {
         var now = new DateTime(2026, 11, 28, 12, 0, 0, DateTimeKind.Utc);

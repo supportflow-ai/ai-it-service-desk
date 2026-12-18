@@ -29,7 +29,7 @@ public interface IGetAgentQueue
 /// - Kiểm tra ràng buộc phân trang (Page >= 1, 1 <= PageSize <= 100).
 /// - Lọc theo trạng thái, danh mục, phân loại phạm vi (my/unassigned/all), hoặc SLA status (All/OnTrack/AtRisk/Breached).
 /// </summary>
-internal sealed class GetAgentQueueUseCase(ITicketQueries queries, ICurrentUser currentUser, IClock? clock = null) : IGetAgentQueue
+internal sealed class GetAgentQueueUseCase(ITicketQueries queries, ICurrentUser currentUser, IClock clock) : IGetAgentQueue
 {
     private static readonly HashSet<string> AllowedSlaStatuses = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -58,7 +58,7 @@ internal sealed class GetAgentQueueUseCase(ITicketQueries queries, ICurrentUser 
         }
 
         var readScope = TicketPermissions.ReadScopeFor(currentUser, actorId);
-        var now = clock?.UtcNow.UtcDateTime ?? DateTime.UtcNow;
+        var now = clock.UtcNow.UtcDateTime;
 
         return queries.GetAgentQueueAsync(
             actorId,

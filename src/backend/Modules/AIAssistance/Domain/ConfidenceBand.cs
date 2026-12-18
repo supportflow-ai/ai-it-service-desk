@@ -8,11 +8,11 @@ namespace ServiceDesk.Modules.AIAssistance.Domain;
 public enum ConfidenceBand
 {
     /// <summary>Độ tin cậy thấp — cần xem xét kỹ lưỡng trước khi áp dụng.</summary>
-    Low,
+    Low = 0,
 
     /// <summary>Độ tin cậy trung bình — khuyến nghị kỹ thuật viên rà soát.</summary>
-    Medium,
+    Medium = 1,
 
     /// <summary>Độ tin cậy cao — khả năng chính xác cao nhưng quyết định cuối cùng vẫn thuộc về con người.</summary>
-    High
+    High = 2
 }

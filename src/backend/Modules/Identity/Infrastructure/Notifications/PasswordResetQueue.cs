@@ -10,20 +10,41 @@ using ServiceDesk.SharedKernel.Application.Abstractions;
 
 namespace ServiceDesk.Modules.Identity.Infrastructure.Notifications;
 
+// Tín hiệu chỉ đánh thức replica cục bộ. PostgreSQL vẫn giữ job khi tiến trình dừng.
+internal sealed class PasswordResetWakeup : IDisposable
+{
+    private readonly SemaphoreSlim signal = new(0, 1);
+
+    public void Notify()
+    {
+        lock (signal)
+        {
+            if (signal.CurrentCount == 0) signal.Release();
+        }
+    }
+
+    public void Drain() => signal.Wait(0);
+    public Task<bool> WaitAsync(int seconds, CancellationToken ct) => signal.WaitAsync(TimeSpan.FromSeconds(seconds), ct);
+    public void Dispose() => signal.Dispose();
+}
+
 /// <summary>Worker nhúng trong API; nhiều replica phối hợp claim/lease trên PostgreSQL.</summary>
-internal sealed class PasswordResetQueueProcessor(IServiceScopeFactory scopes, IClock clock, ILogger<PasswordResetQueueProcessor> logger) : BackgroundService
+internal sealed class PasswordResetQueueProcessor(PasswordResetWakeup wakeup, IServiceScopeFactory scopes, IClock clock, ILogger<PasswordResetQueueProcessor> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        var seconds = 1;
         while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
                 await using var scope = scopes.CreateAsyncScope();
                 var store = scope.ServiceProvider.GetRequiredService<IPasswordResetJobStore>();
+                wakeup.Drain();
                 var claim = await store.ClaimAsync(clock.UtcNow.UtcDateTime, stoppingToken);
                 if (claim is not null)
                 {
+                    seconds = 1;
                     try
                     {
                         await scope.ServiceProvider.GetRequiredService<PasswordResetCodeIssuer>().ProcessAsync(claim, stoppingToken);
@@ -43,7 +64,10 @@ internal sealed class PasswordResetQueueProcessor(IServiceScopeFactory scopes, I
             {
                 logger.LogError("Hàng đợi OTP không khả dụng ({ErrorType}).", ex.GetType().Name);
             }
-            try { await Task.Delay(TimeSpan.FromSeconds(1), stoppingToken); }
+            try
+            {
+                seconds = await wakeup.WaitAsync(seconds, stoppingToken) ? 1 : Math.Min(8, seconds * 2);
+            }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { return; }
         }
     }
