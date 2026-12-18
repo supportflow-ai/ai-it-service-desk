@@ -48,6 +48,7 @@ builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
 {
     options.OperationFilter<TriageReadResponseFilter>();
+    options.OperationFilter<SessionMetadataFilter>();
     options.OperationFilter<AdminHttpResponseMetadataFilter>();
     options.OperationFilter<ClassifyDraftRequestMetadataFilter>();
     options.UseAllOfToExtendReferenceSchemas();

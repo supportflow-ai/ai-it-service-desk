@@ -295,6 +295,18 @@
           "Auth"
         ],
         "operationId": "Register",
+        "parameters": [
+          {
+            "name": "X-Web-Session",
+            "in": "header",
+            "description": "Omit for Bearer clients (token = JWT, refreshToken = opaque secret). Web: send 1. Fields carry CSRF proofs matching ^web-[0-9a-f]{32}\\.[0-9A-F]{64}$ with the same id. Example: Authorization: Bearer web-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB. Send refresh proof in refreshToken with cookies for refresh/revoke. Refresh token may be absent on registration.",
+            "schema": {
+              "pattern": "^1$",
+              "type": "string"
+            },
+            "example": "1"
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -312,6 +324,14 @@
         "responses": {
           "201": {
             "description": "Created",
+            "headers": {
+              "Set-Cookie": {
+                "description": "Web only: __Host-sd-a-{id} and, when issued, __Host-sd-r-{id}. HttpOnly, Secure, SameSite=Strict, Path=/. Revoke clears matched cookies and always returns 204 for valid request bodies.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -335,6 +355,18 @@
           "Auth"
         ],
         "operationId": "Login",
+        "parameters": [
+          {
+            "name": "X-Web-Session",
+            "in": "header",
+            "description": "Omit for Bearer clients (token = JWT, refreshToken = opaque secret). Web: send 1. Fields carry CSRF proofs matching ^web-[0-9a-f]{32}\\.[0-9A-F]{64}$ with the same id. Example: Authorization: Bearer web-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB. Send refresh proof in refreshToken with cookies for refresh/revoke. Refresh token may be absent on registration.",
+            "schema": {
+              "pattern": "^1$",
+              "type": "string"
+            },
+            "example": "1"
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -352,6 +384,14 @@
         "responses": {
           "200": {
             "description": "OK",
+            "headers": {
+              "Set-Cookie": {
+                "description": "Web only: __Host-sd-a-{id} and, when issued, __Host-sd-r-{id}. HttpOnly, Secure, SameSite=Strict, Path=/. Revoke clears matched cookies and always returns 204 for valid request bodies.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -361,7 +401,7 @@
             }
           },
           "401": {
-            "description": "Unauthorized"
+            "description": "Invalid credentials or missing/mismatched refresh cookie and proof."
           },
           "429": {
             "description": "Too Many Requests"
@@ -375,6 +415,18 @@
           "Auth"
         ],
         "operationId": "RefreshToken",
+        "parameters": [
+          {
+            "name": "X-Web-Session",
+            "in": "header",
+            "description": "Omit for Bearer clients (token = JWT, refreshToken = opaque secret). Web: send 1. Fields carry CSRF proofs matching ^web-[0-9a-f]{32}\\.[0-9A-F]{64}$ with the same id. Example: Authorization: Bearer web-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB. Send refresh proof in refreshToken with cookies for refresh/revoke. Refresh token may be absent on registration.",
+            "schema": {
+              "pattern": "^1$",
+              "type": "string"
+            },
+            "example": "1"
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -392,6 +444,14 @@
         "responses": {
           "200": {
             "description": "OK",
+            "headers": {
+              "Set-Cookie": {
+                "description": "Web only: __Host-sd-a-{id} and, when issued, __Host-sd-r-{id}. HttpOnly, Secure, SameSite=Strict, Path=/. Revoke clears matched cookies and always returns 204 for valid request bodies.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -401,7 +461,7 @@
             }
           },
           "401": {
-            "description": "Unauthorized"
+            "description": "Invalid credentials or missing/mismatched refresh cookie and proof."
           },
           "429": {
             "description": "Too Many Requests"
@@ -415,6 +475,18 @@
           "Auth"
         ],
         "operationId": "RevokeToken",
+        "parameters": [
+          {
+            "name": "X-Web-Session",
+            "in": "header",
+            "description": "Omit for Bearer clients (token = JWT, refreshToken = opaque secret). Web: send 1. Fields carry CSRF proofs matching ^web-[0-9a-f]{32}\\.[0-9A-F]{64}$ with the same id. Example: Authorization: Bearer web-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB. Send refresh proof in refreshToken with cookies for refresh/revoke. Refresh token may be absent on registration.",
+            "schema": {
+              "pattern": "^1$",
+              "type": "string"
+            },
+            "example": "1"
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -431,7 +503,15 @@
         },
         "responses": {
           "204": {
-            "description": "No Content"
+            "description": "No Content",
+            "headers": {
+              "Set-Cookie": {
+                "description": "Web only: __Host-sd-a-{id} and, when issued, __Host-sd-r-{id}. HttpOnly, Secure, SameSite=Strict, Path=/. Revoke clears matched cookies and always returns 204 for valid request bodies.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "429": {
             "description": "Too Many Requests"
