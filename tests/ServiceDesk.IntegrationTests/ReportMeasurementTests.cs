@@ -19,6 +19,39 @@ public sealed class ReportMeasurementTests(TicketIdempotencyPostgresFixture fixt
     : IClassFixture<TicketIdempotencyPostgresFixture>
 {
     [Fact]
+    public async Task DistributionUsesOneSnapshot()
+    {
+        var at = new DateTime(2042, 2, 1, 0, 0, 0, DateTimeKind.Utc);
+        using var writer = fixture.CreateContext();
+        var commands = 0;
+        await using var db = new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>()
+            .UseNpgsql(fixture.ConnectionString)
+            .LogTo((id, _) => id == RelationalEventId.CommandExecuted, _ =>
+            {
+                if (++commands != 1) return;
+                // Barrier after the first SELECT, before any other dimension can be read.
+                writer.Tickets.Add(Ticket.Create(Guid.NewGuid(), "Report", "Concurrent update", "NET", at));
+                writer.SaveChanges();
+            }).Options);
+        var reader = new PostgresTicketReportQueries(db, Mock.Of<IAgentDirectory>());
+        var scope = new TicketReadScope.AllTickets();
+        var first = await reader.GetDistributionAsync(scope, at, at, null);
+        var times = new List<double>();
+        for (var i = 0; i < 30; i++)
+        {
+            var start = Stopwatch.GetTimestamp();
+            var current = await reader.GetDistributionAsync(scope, at, at, null);
+            times.Add(Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+            Assert.Equal(1, current.ByStatus.Values.Sum());
+        }
+        times.Sort();
+        output.WriteLine($"BENCH distribution p95={times[28]:F3}ms");
+        Assert.Empty(first.ByStatus);
+        Assert.Empty(first.ByPriority);
+        Assert.Empty(first.ByCategory);
+    }
+
+    [Fact]
     public async Task ReportsIncludeBothDateBoundariesAndNullableScores()
     {
         var benchmark = Environment.GetEnvironmentVariable("REPORT_BENCHMARK") == "1";

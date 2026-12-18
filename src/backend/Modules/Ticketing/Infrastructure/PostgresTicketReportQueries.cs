@@ -91,6 +91,9 @@ internal sealed class PostgresTicketReportQueries(
     {
         var query = ApplyFilters(readScope, from, to, teamId);
 
+        // Bốn chiều cùng đọc một snapshot dù có phiếu mới xen giữa các SELECT.
+        await using var snapshot = await context.Database.BeginTransactionAsync(
+            System.Data.IsolationLevel.RepeatableRead, cancellationToken);
         // Phân bố theo trạng thái
         var statusGroups = await query
             .GroupBy(t => t.Status)
@@ -129,6 +132,7 @@ internal sealed class PostgresTicketReportQueries(
             })
             .ToListAsync(cancellationToken);
 
+        await snapshot.CommitAsync(cancellationToken);
         var names = await agentDirectory.GetDisplayNamesAsync(assigneeGroups.Select(g => g.AgentId).ToArray(), cancellationToken);
         var workloads = assigneeGroups
             .Select(g => new AgentWorkloadDto(g.AgentId, names[g.AgentId], g.ActiveCount, g.ResolvedCount))
