@@ -48,6 +48,7 @@ builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
 {
     options.OperationFilter<TriageReadResponseFilter>();
+    options.OperationFilter<SessionMetadataFilter>();
     options.OperationFilter<AdminHttpResponseMetadataFilter>();
     options.OperationFilter<ClassifyDraftRequestMetadataFilter>();
     options.UseAllOfToExtendReferenceSchemas();
@@ -95,6 +96,7 @@ builder.Services.AddCors(options =>
     {
         policy.WithOrigins(allowedOrigins)
             .AllowAnyHeader()
+            .WithExposedHeaders("Retry-After")
             .AllowAnyMethod()
             .AllowCredentials();
     });
@@ -111,7 +113,12 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 });
 
 // --- Chuẩn hóa thông báo lỗi theo chuẩn RFC 7807 Problem Details ---
-builder.Services.AddProblemDetails();
+builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = context =>
+{
+    var problem = context.ProblemDetails;
+    problem.Extensions.TryAdd("code", $"http_{problem.Status ?? context.HttpContext.Response.StatusCode}");
+    problem.Extensions["traceId"] = context.HttpContext.TraceIdentifier;
+});
 
 var app = builder.Build();
 
@@ -167,12 +174,8 @@ app.MapHealthChecks("/health", new HealthCheckOptions
 }).AllowAnonymous();
 
 // Endpoint trả về thông tin cơ bản của API
-app.MapGet("/api", () => Results.Ok(new
-{
-    service = "AI IT Service Desk API",
-    version = "1.0.0-foundation",
-    status = "running"
-}))
+app.MapGet("/api", () => TypedResults.Ok(new ApiInfoResponse(
+    "AI IT Service Desk API", "1.0.0-foundation", "running")))
 .WithTags("System")
 .WithName("GetApiInfo")
 .AllowAnonymous();

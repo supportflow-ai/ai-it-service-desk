@@ -3,7 +3,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Configuration;
 using ServiceDesk.Modules.AIAssistance.Application.Ports;
-using ServiceDesk.Modules.AIAssistance.Infrastructure;
+using ServiceDesk.Modules.Ticketing.Application.Attachments;
+using ServiceDesk.Modules.Ticketing.Application.Sla;
 using ServiceDesk.Platform;
 using Xunit;
 
@@ -12,7 +13,7 @@ namespace ServiceDesk.IntegrationTests;
 public sealed class WorkerRegistrationTests
 {
     [Fact]
-    public void WorkerResolvesConfiguredHttpAdapterWithoutCallingAiOrImpersonatingUser()
+    public void WorkerResolvesBothJobsWithoutAiOrImpersonatingUser()
     {
         var builder = Host.CreateApplicationBuilder();
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
@@ -23,7 +24,10 @@ public sealed class WorkerRegistrationTests
         ServiceDesk.Worker.WorkerServices.AddWorkerServices(builder.Services, builder.Configuration);
         using var host = builder.Build();
         using var scope = host.Services.CreateScope();
-        Assert.IsType<HttpTicketClassificationService>(scope.ServiceProvider.GetRequiredService<ITicketClassificationService>());
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<ServiceDesk.Modules.Ticketing.Application.Conversation.IPurgeConversationReceipts>());
+        Assert.Null(scope.ServiceProvider.GetService<ITicketClassificationService>());
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<IEvaluateSla>());
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<IReconcileAttachments>());
         Assert.False(scope.ServiceProvider.GetRequiredService<ServiceDesk.SharedKernel.Application.Abstractions.ICurrentUser>().IsAuthenticated);
     }
 

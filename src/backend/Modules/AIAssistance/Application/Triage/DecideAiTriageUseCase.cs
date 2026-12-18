@@ -38,8 +38,10 @@ internal sealed class DecideAiTriageUseCase(
 
         return await analysisStore.DecideAsync(command.TicketId, analysisId, async analysis =>
         {
-            // Kiểm lại quyền và nội dung phiếu bên trong giao dịch, sau khi đã khóa analysis.
-            var snapshot = await RequireTriageSnapshotAsync(command.TicketId, cancellationToken);
+            // Quyết định mới kiểm quyền trên phiếu đã khóa. Replay không kiểm revision cũ
+            // nhưng vẫn phải kiểm quyền trong giao dịch, kể cả khi analysis không tồn tại.
+            if (analysis?.Decision != SuggestionDecision.Pending)
+                await RequireTriageSnapshotAsync(command.TicketId, cancellationToken);
             if (analysis is null)
                 throw new KeyNotFoundException("Không tìm thấy kết quả phân tích AI của vé này.");
 
@@ -58,7 +60,7 @@ internal sealed class DecideAiTriageUseCase(
                     : throw new TriageDecisionConflictException("Kết quả phân tích AI này đã có quyết định khác.");
             }
 
-            snapshot = await ticketBridge.GetDecisionSnapshotAsync(command.TicketId, command.ExpectedRevision, cancellationToken)
+            var snapshot = await ticketBridge.GetDecisionSnapshotAsync(command.TicketId, command.ExpectedRevision, cancellationToken)
                 ?? throw new KeyNotFoundException("Không tìm thấy phiếu trong phạm vi xử lý.");
             if (!snapshot.CanTriage) throw new UnauthorizedAccessException("Yêu cầu quyền xử lý phiếu.");
 

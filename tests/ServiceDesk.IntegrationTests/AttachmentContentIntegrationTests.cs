@@ -230,7 +230,7 @@ public sealed class AttachmentContentIntegrationTests(R2AttachmentContentFixture
                 var builder = new DbContextOptionsBuilder<ApplicationDbContext>().UseNpgsql(database.ConnectionString);
                 if (loseCommitResponse) builder.AddInterceptors(new LostAttachmentCommitInterceptor());
                 await using var context = new ApplicationDbContext(builder.Options);
-                var useCase = new ConfirmAttachmentUploadUseCase(new PostgresTicketQueries(context), new PostgresTicketAttachmentStore(context), storage.Object, user.Object, new SystemClock(), scanner);
+                var useCase = new ConfirmAttachmentUploadUseCase(new PostgresTicketQueries(context, new ServiceDesk.Platform.Clock.SystemClock()), new PostgresTicketAttachmentStore(context), storage.Object, user.Object, new SystemClock(), scanner);
                 return await useCase.ExecuteAsync(new(ticket.Id, new(grant.FileName, grant.FileSizeBytes, grant.ContentType, grant.StorageKey)));
             }
             if (phase == "after-commit") await Assert.ThrowsAsync<IOException>(() => Confirm(true));

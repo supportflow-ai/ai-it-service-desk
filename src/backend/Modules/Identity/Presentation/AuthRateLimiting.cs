@@ -1,4 +1,5 @@
 using System.Globalization;
+using ServiceDesk.SharedKernel.Web;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -82,7 +83,7 @@ public static class AuthRateLimiting
             {
                 if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
                     SetRetryAfter(context.HttpContext.Response, retryAfter);
-                await context.HttpContext.Response.WriteAsJsonAsync(new { error = RejectionMessage }, cancellationToken);
+                await context.HttpContext.Response.WriteAsJsonAsync(ApiErrorFilter.Payload(context.HttpContext, 429, RejectionMessage), cancellationToken);
             };
             limiter.AddPolicy(IpPolicy, context => IpPartition(context, o => o.PermitLimit));
             limiter.AddPolicy(RefreshPolicy, context => IpPartition(context, o => o.RefreshPermitLimit));
@@ -103,7 +104,7 @@ public static class AuthRateLimiting
             if (request is not null && !limiter.TryAcquire(operation, email(request), out var retryAfter))
             {
                 SetRetryAfter(context.HttpContext.Response, retryAfter);
-                return Results.Json(new { error = RejectionMessage }, statusCode: StatusCodes.Status429TooManyRequests);
+                return Results.Json(ApiErrorFilter.Payload(context.HttpContext, 429, RejectionMessage), statusCode: StatusCodes.Status429TooManyRequests);
             }
 
             return await next(context);

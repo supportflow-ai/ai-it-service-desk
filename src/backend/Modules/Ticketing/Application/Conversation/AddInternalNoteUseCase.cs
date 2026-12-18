@@ -7,7 +7,7 @@ using ServiceDesk.Modules.Ticketing.Domain;
 
 namespace ServiceDesk.Modules.Ticketing.Application.Conversation;
 
-public record AddInternalNoteCommand(Guid TicketId, string Content);
+public record AddInternalNoteCommand(Guid TicketId, string Content, Guid? IdempotencyKey = null);
 
 public interface IAddInternalNote
 {
@@ -33,8 +33,18 @@ internal sealed class AddInternalNoteUseCase(
         }
 
         var scope = TicketPermissions.ReadScopeFor(currentUser, actorId);
+        if (command.IdempotencyKey is Guid key)
+            return await timelineStore.ExecuteOnceAsync(command.TicketId, actorId, scope, true, key, command.Content,
+                locked => WriteAsync(command, actorId, locked, cancellationToken), cancellationToken);
+
         var ticket = await writer.GetForUpdateAsync(command.TicketId, scope, cancellationToken);
         if (ticket == null) throw new KeyNotFoundException("Ticket not found.");
+        return await WriteAsync(command, actorId, ticket, cancellationToken);
+    }
+
+    private async Task<TimelineItemDto> WriteAsync(AddInternalNoteCommand command, Guid actorId, Ticket ticket,
+        CancellationToken cancellationToken)
+    {
 
         var authorName = await agentDirectory.GetDisplayNameAsync(actorId, cancellationToken);
         var authorRole = TicketPermissions.DisplayRoleFor(currentUser);
@@ -50,7 +60,7 @@ internal sealed class AddInternalNoteUseCase(
             command.Content,
             now);
 
-        var recentDuplicate = await timelineStore.FindRecentDuplicateAsync(
+        var recentDuplicate = command.IdempotencyKey.HasValue ? null : await timelineStore.FindRecentDuplicateAsync(
             command.TicketId,
             actorId,
             comment.Content,

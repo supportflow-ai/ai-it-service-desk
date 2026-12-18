@@ -107,3 +107,7 @@ Nếu kết quả mục 1 cho thấy R2 chấp nhận tệp lớn hơn nhiều s
 - [Vòng đời đối tượng](https://developers.cloudflare.com/r2/buckets/object-lifecycles/)
 - [Token và khóa S3](https://developers.cloudflare.com/r2/api/tokens/)
 - [Ví dụ AWSSDK.S3 cho .NET](https://developers.cloudflare.com/r2/examples/aws/aws-sdk-net/)
+
+Sau khi ký PUT, adapter kiểm X-Amz-Date và X-Amz-Expires theo UTC. Nếu thiếu hạn, hết hạn hoặc vượt grant, API trả lỗi dịch vụ 503 và không phát URL. Client phải xin lại.
+
+Sau khi lưu grant, API trả expirySeconds theo số giây trọn vẹn còn lại của chữ ký. Nếu không còn một giây hoặc hạn vượt grant, trả 503 với code upload_expired để yêu cầu link mới.

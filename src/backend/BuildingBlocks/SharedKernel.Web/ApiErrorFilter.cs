@@ -35,21 +35,30 @@ public sealed class ApiErrorFilter : IEndpointFilter
         try { return await next(context); }
         catch (UnauthorizedAccessException ex)
         {
-            return Results.Json(new { error = PublicMessage(context, ex, GenericForbiddenMessage) }, statusCode: StatusCodes.Status403Forbidden);
+            return Results.Json(Payload(context.HttpContext, 403, PublicMessage(context, ex, GenericForbiddenMessage)), statusCode: StatusCodes.Status403Forbidden);
         }
         catch (KeyNotFoundException) { return Results.NotFound(); }
-        catch (ConflictException ex) { return Results.Conflict(new { error = ex.Message }); }
+        catch (ConflictException ex) { return Results.Conflict(Payload(context.HttpContext, 409, ex.Message)); }
         catch (ServiceUnavailableException ex)
         {
-            return Results.Json(new { error = ex.Message }, statusCode: StatusCodes.Status503ServiceUnavailable);
+            return Results.Json(Payload(context.HttpContext, 503, ex.Message, ex.Code), statusCode: StatusCodes.Status503ServiceUnavailable);
         }
         catch (RetryLaterException ex)
         {
             context.HttpContext.Response.Headers.RetryAfter = ex.RetryAfterSeconds.ToString(CultureInfo.InvariantCulture);
-            return Results.Json(new { error = ex.Message }, statusCode: StatusCodes.Status503ServiceUnavailable);
+            return Results.Json(Payload(context.HttpContext, 503, ex.Message), statusCode: StatusCodes.Status503ServiceUnavailable);
         }
-        catch (ArgumentException ex) { return Results.BadRequest(new { error = PublicMessage(context, ex, GenericBadRequestMessage) }); }
+        catch (ArgumentException ex) { return Results.BadRequest(Payload(context.HttpContext, 400, PublicMessage(context, ex, GenericBadRequestMessage))); }
     }
+
+    public static object Payload(HttpContext http, int status, string error, string? code = null) => new
+    {
+        status,
+        code = code ?? $"http_{status}",
+        title = Microsoft.AspNetCore.WebUtilities.ReasonPhrases.GetReasonPhrase(status),
+        traceId = http.TraceIdentifier,
+        error
+    };
 
     private static string PublicMessage(EndpointFilterInvocationContext context, Exception exception, string fallback)
     {

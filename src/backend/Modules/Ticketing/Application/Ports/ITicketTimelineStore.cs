@@ -1,4 +1,5 @@
 using ServiceDesk.Modules.Ticketing.Application.Contracts;
+using ServiceDesk.Modules.Ticketing.Application.Authorization;
 using ServiceDesk.Modules.Ticketing.Domain;
 
 namespace ServiceDesk.Modules.Ticketing.Application.Ports;
@@ -8,6 +9,9 @@ namespace ServiceDesk.Modules.Ticketing.Application.Ports;
 /// </summary>
 public interface ITicketTimelineStore
 {
+    Task<TimelineItemDto> ExecuteOnceAsync(Guid ticketId, Guid actorId, TicketReadScope scope,
+        bool isInternal, Guid key, string content, Func<Ticket, Task<TimelineItemDto>> write, CancellationToken ct);
+
     /// <summary>Lưu ghi chú nội bộ (được phép cả khi ticket đã kết thúc).</summary>
     Task<TimelineItemDto> AddAsync(TicketComment comment, CancellationToken cancellationToken = default);
 

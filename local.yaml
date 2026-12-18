@@ -1,0 +1,45 @@
+x-env: &env
+  Database__ConnectionString: Host=db;Database=desk;Username=postgres;Password=${SD_LOCAL_DB:?}
+  DOTNET_ENVIRONMENT: Test
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_PASSWORD: ${SD_LOCAL_DB:?}
+      POSTGRES_DB: desk
+    healthcheck:
+      test: [CMD, pg_isready, -U, postgres, -d, desk]
+      interval: 2s
+      retries: 30
+  migrate:
+    build:
+      context: .
+      dockerfile: src/backend/Hosts/Migrator/Dockerfile
+    environment: *env
+    command: [migrate]
+    depends_on:
+      db:
+        condition: service_healthy
+  roles:
+    build:
+      context: .
+      dockerfile: src/backend/Hosts/Migrator/Dockerfile
+    environment: *env
+    command: [seed-roles]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+  api:
+    build:
+      context: .
+      dockerfile: src/backend/Hosts/Api/Dockerfile
+    environment:
+      <<: *env
+      ASPNETCORE_ENVIRONMENT: Test
+      Jwt__SecretKey: ${SD_LOCAL_JWT:?}
+      Otp__Key: ${SD_LOCAL_OTP:?}
+      Ai__Enabled: "false"
+    ports: ["127.0.0.1:5000:8080"]
+    depends_on:
+      roles:
+        condition: service_completed_successfully

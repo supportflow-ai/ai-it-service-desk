@@ -1,3 +1,4 @@
+using ServiceDesk.SharedKernel.Application.Abstractions;
 using ServiceDesk.Modules.Ticketing.Domain;
 using Microsoft.EntityFrameworkCore;
 using ServiceDesk.Modules.Ticketing.Application.Contracts;
@@ -9,7 +10,7 @@ namespace ServiceDesk.Modules.Ticketing.Infrastructure;
 /// <summary>
 /// Cài đặt truy vấn dữ liệu ticket trực tiếp trên cơ sở dữ liệu PostgreSQL (Read-only queries).
 /// </summary>
-internal sealed class PostgresTicketQueries(DbContext context) : ITicketQueries
+internal sealed class PostgresTicketQueries(DbContext context, IClock clock) : ITicketQueries
 {
     private readonly DbContext _context = context;
 
@@ -33,7 +34,8 @@ internal sealed class PostgresTicketQueries(DbContext context) : ITicketQueries
             .Select(ticket => new { Ticket = ticket, Xmin = EF.Property<uint>(ticket, "xmin") })
             .ToListAsync(cancellationToken);
 
-        var tickets = rawTickets.Select(item => TicketProjection.ToDto(item.Ticket, item.Xmin)).ToList();
+        var evaluatedAt = clock.UtcNow.UtcDateTime;
+        var tickets = rawTickets.Select(item => TicketProjection.ToDto(item.Ticket, item.Xmin, evaluatedAt)).ToList();
 
         return new PagedTicketResult(tickets, page, pageSize, totalCount);
     }
@@ -46,7 +48,7 @@ internal sealed class PostgresTicketQueries(DbContext context) : ITicketQueries
             .Select(ticket => new { Ticket = ticket, Xmin = EF.Property<uint>(ticket, "xmin") })
             .FirstOrDefaultAsync(cancellationToken);
 
-        return result is null ? null : TicketProjection.ToDto(result.Ticket, result.Xmin);
+        return result is null ? null : TicketProjection.ToDto(result.Ticket, result.Xmin, clock.UtcNow.UtcDateTime);
     }
 
     /// <summary>Truy vấn hàng đợi vé cho nhân viên hỗ trợ (Agent Queue) có lọc và phân trang (tương thích backward).</summary>
@@ -106,7 +108,7 @@ internal sealed class PostgresTicketQueries(DbContext context) : ITicketQueries
             query = query.Where(ticket => ticket.AssignedToId == currentUserId && ticket.Status != Domain.TicketStatus.Closed && ticket.Status != Domain.TicketStatus.Cancelled);
         }
 
-        var evalTime = evaluatedAt ?? DateTime.UtcNow;
+        var evalTime = evaluatedAt ?? clock.UtcNow.UtcDateTime;
 
         query = TicketSlaFilters.Apply(query, slaStatus, evalTime);
 

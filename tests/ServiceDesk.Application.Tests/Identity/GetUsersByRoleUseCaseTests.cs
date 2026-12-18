@@ -1,6 +1,5 @@
 using Moq;
 using ServiceDesk.SharedKernel.Application.Abstractions;
-using ServiceDesk.Modules.Identity.Application.Contracts;
 using ServiceDesk.Modules.Identity.Application.Users;
 using ServiceDesk.Modules.Identity.Application.Ports;
 using ServiceDesk.SharedKernel.Authorization;
@@ -25,10 +24,10 @@ public sealed class GetUsersByRoleUseCaseTests
         _user.SetupGet(u => u.Roles).Returns([RoleNames.Agent]);
         _user.Setup(u => u.IsInRole(RoleNames.Agent)).Returns(true);
 
-        var agents = new List<UserInfo>
+        var agents = new List<UserDirectoryEntry>
         {
-            new() { UserId = Guid.NewGuid().ToString(), Email = "agent1@test.com", FullName = "Agent One", Roles = [RoleNames.Agent] },
-            new() { UserId = Guid.NewGuid().ToString(), Email = "agent2@test.com", FullName = "Agent Two", Roles = [RoleNames.Agent] }
+            new(Guid.NewGuid().ToString(), "Agent One"),
+            new(Guid.NewGuid().ToString(), "Agent Two")
         };
 
         _userGateway.Setup(g => g.GetUsersInRoleAsync(RoleNames.Agent, It.IsAny<CancellationToken>()))
