@@ -305,7 +305,13 @@ public sealed class TicketIdempotencyPostgresTests : IClassFixture<TicketIdempot
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", await TokenAsync(user));
         using var detail = await client.SendAsync(request);
         detail.StatusCode.Should().Be(HttpStatusCode.OK);
-        (await detail.Content.ReadFromJsonAsync<TicketDto>()).Should().Be(ticket);
+        var current = (await detail.Content.ReadFromJsonAsync<TicketDto>())!;
+        var evaluatedAt = current.Sla!.EvaluatedAt;
+        evaluatedAt.Should().BeOnOrAfter(ticket.Sla!.EvaluatedAt);
+        await using var db = _fixture.CreateContext();
+        var stored = await db.Tickets.SingleAsync(t => t.Id == ticket.Id);
+        var expected = ServiceDesk.Modules.Ticketing.Infrastructure.TicketProjection.ToDto(stored, ticket.Revision, evaluatedAt);
+        current.Should().Be(ticket with { Sla = expected.Sla });
         await AssertCounts(user, 2, 0);
     }
 

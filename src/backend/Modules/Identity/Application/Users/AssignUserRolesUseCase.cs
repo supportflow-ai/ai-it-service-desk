@@ -35,6 +35,8 @@ internal sealed class AssignUserRolesUseCase(
             throw new UnauthorizedAccessException("Chỉ quản trị viên mới có quyền phân quyền người dùng.");
         }
 
+        if (string.IsNullOrWhiteSpace(request.ExpectedVersion)) throw new ArgumentException("Expected version is required.");
+
         if (request.Roles is null || request.Roles.Count == 0)
         {
             return IdentityOperationResult.Failed("At least one role must be assigned.");
@@ -49,6 +51,6 @@ internal sealed class AssignUserRolesUseCase(
         }
 
         // Gateway đổi vai trò và thu hồi refresh token trong cùng một giao dịch.
-        return await accounts.AssignRolesAsync(targetUserId.ToString(), request.Roles, clock.UtcNow.UtcDateTime, cancellationToken);
+        return await accounts.AssignRolesAsync(targetUserId.ToString(), request.Roles, clock.UtcNow.UtcDateTime, cancellationToken, request.ExpectedVersion);
     }
 }

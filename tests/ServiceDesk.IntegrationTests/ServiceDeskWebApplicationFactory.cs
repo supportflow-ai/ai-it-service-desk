@@ -84,7 +84,7 @@ public class ServiceDeskWebApplicationFactory : WebApplicationFactory<ServiceDes
         public int UploadExpirySeconds => 900;
         public int DownloadExpirySeconds => 300;
         public Task<PresignedUpload> CreateUploadAsync(string bucket, string key, string contentType, long size, DateTime expiresAtUtc, CancellationToken cancellationToken = default)
-            => Task.FromResult(new PresignedUpload($"https://test-storage/{bucket}", new Dictionary<string, string> { ["Content-Type"] = contentType }, new Dictionary<string, string> { ["key"] = key }));
+            => Task.FromResult(new PresignedUpload($"https://test-storage/{bucket}", expiresAtUtc, new Dictionary<string, string> { ["Content-Type"] = contentType }, new Dictionary<string, string> { ["key"] = key }));
         public Task<StoredObject?> StatAsync(string bucket, string key, CancellationToken cancellationToken = default)
             => Task.FromResult<StoredObject?>(null);
         public Task<StorageObjectPage> ListAsync(string bucket, string prefix, string? continuationToken, CancellationToken cancellationToken = default) => Task.FromResult(new StorageObjectPage([], null));

@@ -295,6 +295,18 @@
           "Auth"
         ],
         "operationId": "Register",
+        "parameters": [
+          {
+            "name": "X-Web-Session",
+            "in": "header",
+            "description": "Omit for Bearer clients (token = JWT, refreshToken = opaque secret). Web: send 1. Fields carry CSRF proofs matching ^web-[0-9a-f]{32}\\.[0-9A-F]{64}$ with the same id. Example: Authorization: Bearer web-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB. Send refresh proof in refreshToken with cookies for refresh/revoke. Refresh token may be absent on registration.",
+            "schema": {
+              "pattern": "^1$",
+              "type": "string"
+            },
+            "example": "1"
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -311,7 +323,22 @@
         },
         "responses": {
           "201": {
-            "description": "Created"
+            "description": "Created",
+            "headers": {
+              "Set-Cookie": {
+                "description": "Web only: __Host-sd-a-{id} and, when issued, __Host-sd-r-{id}. HttpOnly, Secure, SameSite=Strict, Path=/. Revoke clears matched cookies and always returns 204 for valid request bodies.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthSessionResponse"
+                }
+              }
+            }
           },
           "400": {
             "description": "Bad Request"
@@ -328,6 +355,18 @@
           "Auth"
         ],
         "operationId": "Login",
+        "parameters": [
+          {
+            "name": "X-Web-Session",
+            "in": "header",
+            "description": "Omit for Bearer clients (token = JWT, refreshToken = opaque secret). Web: send 1. Fields carry CSRF proofs matching ^web-[0-9a-f]{32}\\.[0-9A-F]{64}$ with the same id. Example: Authorization: Bearer web-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB. Send refresh proof in refreshToken with cookies for refresh/revoke. Refresh token may be absent on registration.",
+            "schema": {
+              "pattern": "^1$",
+              "type": "string"
+            },
+            "example": "1"
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -344,10 +383,25 @@
         },
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "headers": {
+              "Set-Cookie": {
+                "description": "Web only: __Host-sd-a-{id} and, when issued, __Host-sd-r-{id}. HttpOnly, Secure, SameSite=Strict, Path=/. Revoke clears matched cookies and always returns 204 for valid request bodies.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthSessionResponse"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Unauthorized"
+            "description": "Invalid credentials or missing/mismatched refresh cookie and proof."
           },
           "429": {
             "description": "Too Many Requests"
@@ -361,6 +415,18 @@
           "Auth"
         ],
         "operationId": "RefreshToken",
+        "parameters": [
+          {
+            "name": "X-Web-Session",
+            "in": "header",
+            "description": "Omit for Bearer clients (token = JWT, refreshToken = opaque secret). Web: send 1. Fields carry CSRF proofs matching ^web-[0-9a-f]{32}\\.[0-9A-F]{64}$ with the same id. Example: Authorization: Bearer web-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB. Send refresh proof in refreshToken with cookies for refresh/revoke. Refresh token may be absent on registration.",
+            "schema": {
+              "pattern": "^1$",
+              "type": "string"
+            },
+            "example": "1"
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -377,10 +443,25 @@
         },
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "headers": {
+              "Set-Cookie": {
+                "description": "Web only: __Host-sd-a-{id} and, when issued, __Host-sd-r-{id}. HttpOnly, Secure, SameSite=Strict, Path=/. Revoke clears matched cookies and always returns 204 for valid request bodies.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthSessionResponse"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Unauthorized"
+            "description": "Invalid credentials or missing/mismatched refresh cookie and proof."
           },
           "429": {
             "description": "Too Many Requests"
@@ -394,6 +475,18 @@
           "Auth"
         ],
         "operationId": "RevokeToken",
+        "parameters": [
+          {
+            "name": "X-Web-Session",
+            "in": "header",
+            "description": "Omit for Bearer clients (token = JWT, refreshToken = opaque secret). Web: send 1. Fields carry CSRF proofs matching ^web-[0-9a-f]{32}\\.[0-9A-F]{64}$ with the same id. Example: Authorization: Bearer web-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB. Send refresh proof in refreshToken with cookies for refresh/revoke. Refresh token may be absent on registration.",
+            "schema": {
+              "pattern": "^1$",
+              "type": "string"
+            },
+            "example": "1"
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -410,7 +503,15 @@
         },
         "responses": {
           "204": {
-            "description": "No Content"
+            "description": "No Content",
+            "headers": {
+              "Set-Cookie": {
+                "description": "Web only: __Host-sd-a-{id} and, when issued, __Host-sd-r-{id}. HttpOnly, Secure, SameSite=Strict, Path=/. Revoke clears matched cookies and always returns 204 for valid request bodies.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "429": {
             "description": "Too Many Requests"
@@ -440,7 +541,14 @@
         },
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentityMessageResponse"
+                }
+              }
+            }
           },
           "400": {
             "description": "Bad Request"
@@ -473,7 +581,14 @@
         },
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentityMessageResponse"
+                }
+              }
+            }
           },
           "400": {
             "description": "Bad Request"
@@ -509,7 +624,14 @@
         },
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentityMessageResponse"
+                }
+              }
+            }
           },
           "400": {
             "description": "Bad Request"
@@ -528,7 +650,14 @@
         "operationId": "GetCurrentUser",
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserInfo"
+                }
+              }
+            }
           },
           "401": {
             "description": "Unauthorized"
@@ -741,7 +870,14 @@
         "operationId": "DiagProtected",
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiagnosticResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -754,7 +890,14 @@
         "operationId": "DiagAgentOnly",
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiagnosticResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -767,7 +910,14 @@
         "operationId": "DiagAdminOnly",
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiagnosticResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -1607,10 +1757,68 @@
               "application/json": {
                 "schema": {
                   "type": "array",
-                  "items": {}
+                  "items": {
+                    "$ref": "#/components/schemas/UserSummaryResponse"
+                  }
                 }
               }
             }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/api/admin/users": {
+      "get": {
+        "tags": [
+          "ServiceDesk.Api"
+        ],
+        "operationId": "ListAdminUsers",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          },
+          {
+            "name": "role",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUserPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
           },
           "401": {
             "description": "Unauthorized"
@@ -1653,8 +1861,21 @@
           "required": true
         },
         "responses": {
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentityMessageResponse"
+                }
+              }
+            }
           },
           "400": {
             "description": "Bad Request"
@@ -2159,7 +2380,14 @@
         "operationId": "GetApiInfo",
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInfoResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -3056,6 +3284,13 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
@@ -3073,6 +3308,9 @@
           "required": true
         },
         "responses": {
+          "409": {
+            "description": "Conflict"
+          },
           "201": {
             "description": "Created",
             "content": {
@@ -3110,6 +3348,13 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
@@ -3127,6 +3372,9 @@
           "required": true
         },
         "responses": {
+          "409": {
+            "description": "Conflict"
+          },
           "201": {
             "description": "Created",
             "content": {
@@ -3482,6 +3730,56 @@
         },
         "additionalProperties": false
       },
+      "AdminUserPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminUserRow"
+            },
+            "nullable": true
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalCount": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AdminUserRow": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "nullable": true
+          },
+          "fullName": {
+            "type": "string",
+            "nullable": true
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true
+          },
+          "version": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
       "AgentTriageView": {
         "required": [
           "outcome"
@@ -3689,6 +3987,29 @@
         },
         "additionalProperties": false
       },
+      "ApiInfoResponse": {
+        "required": [
+          "service",
+          "status",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "service": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "version": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "status": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "ArchiveArticleRequest": {
         "type": "object",
         "properties": {
@@ -3814,6 +4135,10 @@
               "type": "string"
             },
             "nullable": true
+          },
+          "expectedVersion": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -3829,6 +4154,31 @@
             "type": "integer",
             "format": "int32",
             "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "AuthSessionResponse": {
+        "required": [
+          "token",
+          "user"
+        ],
+        "type": "object",
+        "properties": {
+          "token": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "refreshToken": {
+            "type": "string",
+            "nullable": true
+          },
+          "user": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/UserInfo"
+              }
+            ]
           }
         },
         "additionalProperties": false
@@ -3989,6 +4339,19 @@
         },
         "additionalProperties": false
       },
+      "DiagnosticResponse": {
+        "required": [
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "message": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "DownloadUrlResult": {
         "type": "object",
         "properties": {
@@ -4023,6 +4386,19 @@
           "contentType": {
             "type": "string",
             "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "IdentityMessageResponse": {
+        "required": [
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "message": {
+            "minLength": 1,
+            "type": "string"
           }
         },
         "additionalProperties": false
@@ -5156,6 +5532,23 @@
             "items": {
               "type": "string"
             },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "UserSummaryResponse": {
+        "required": [
+          "userId"
+        ],
+        "type": "object",
+        "properties": {
+          "userId": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "fullName": {
+            "type": "string",
             "nullable": true
           }
         },

@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using ServiceDesk.SharedKernel.Authorization;
 
 namespace ServiceDesk.Api.Endpoints;
@@ -12,20 +13,27 @@ public static class DiagnosticEndpoints
         var group = app.MapGroup("/api/diag").WithTags("Diagnostic");
 
         // GET /api/diag/protected: Yêu cầu bất kỳ người dùng nào đã đăng nhập
-        group.MapGet("/protected", () => Results.Ok(new { message = "Authenticated" }))
+        group.MapGet("/protected", () => TypedResults.Ok(new DiagnosticResponse("Authenticated")))
             .WithName("DiagProtected")
             .RequireAuthorization();
 
         // GET /api/diag/agent-only: Yêu cầu quyền Agent hoặc Admin
-        group.MapGet("/agent-only", () => Results.Ok(new { message = "Agent+ only" }))
+        group.MapGet("/agent-only", () => TypedResults.Ok(new DiagnosticResponse("Agent+ only")))
             .WithName("DiagAgentOnly")
             .RequireAuthorization(PolicyNames.RequireAgent);
 
         // GET /api/diag/admin-only: Yêu cầu quyền Admin
-        group.MapGet("/admin-only", () => Results.Ok(new { message = "Admin only" }))
+        group.MapGet("/admin-only", () => TypedResults.Ok(new DiagnosticResponse("Admin only")))
             .WithName("DiagAdminOnly")
             .RequireAuthorization(PolicyNames.RequireAdmin);
 
         return app;
     }
 }
+
+internal sealed record DiagnosticResponse([property: Required] string Message);
+
+internal sealed record ApiInfoResponse(
+    [property: Required] string Service,
+    [property: Required] string Version,
+    [property: Required] string Status);

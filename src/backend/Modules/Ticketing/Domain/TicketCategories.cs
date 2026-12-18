@@ -5,7 +5,7 @@ namespace ServiceDesk.Modules.Ticketing.Domain;
 /// </summary>
 public static class TicketCategories
 {
-    /// <summary>Tài khoản & Phân quyền truy cập (Account & Access)</summary>
+    /// <summary>Tài khoản, mật khẩu và đăng nhập</summary>
     public const string ACC = "ACC";
 
     /// <summary>Mạng nội bộ & Internet (Network)</summary>
@@ -26,7 +26,7 @@ public static class TicketCategories
     /// <summary>Máy in & Máy quét (Printer)</summary>
     public const string PRINT = "PRINT";
 
-    /// <summary>Thẻ từ & Truy cập vật lý (Physical Access)</summary>
+    /// <summary>Quyền truy cập thư mục và tài nguyên chia sẻ</summary>
     public const string ACCESS = "ACCESS";
 
     /// <summary>Trang thiết bị văn phòng (Equipment)</summary>

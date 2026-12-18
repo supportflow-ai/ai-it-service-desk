@@ -3,6 +3,7 @@ namespace ServiceDesk.SharedKernel.Application.Abstractions;
 public sealed record StoredObject(long Size, string ContentType, string ETag);
 public sealed record PresignedUpload(
     string Url,
+    DateTime SignedUntilUtc,
     IReadOnlyDictionary<string, string>? FormData = null,
     IReadOnlyDictionary<string, string>? RequiredHeaders = null);
 

@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -28,7 +29,7 @@ public static partial class AuthEndpoints
         })
         .AddEndpointFilter<ApiErrorFilter>()
         .WithName("GetCurrentUser")
-        .Produces(StatusCodes.Status200OK)
+        .Produces<UserInfo>(StatusCodes.Status200OK)
         .Produces(StatusCodes.Status401Unauthorized)
         .Produces(StatusCodes.Status404NotFound)
         .RequireAuthorization();
@@ -63,14 +64,23 @@ public static partial class AuthEndpoints
         {
             var targetRole = string.IsNullOrWhiteSpace(role) ? RoleNames.Agent : role;
             var users = await getUsersByRole.ExecuteAsync(new(targetRole), ct);
-            return Results.Ok(users.Select(user => new { user.UserId, user.FullName }));
+            return Results.Ok(users.Select(user => new UserSummaryResponse(user.UserId, user.FullName)));
         })
         .AddEndpointFilter<ApiErrorFilter>()
         .WithName("GetUsers")
         .RequireAuthorization(PolicyNames.RequireAgent)
-        .Produces<IReadOnlyList<object>>(StatusCodes.Status200OK)
+        .Produces<IReadOnlyList<UserSummaryResponse>>(StatusCodes.Status200OK)
         .Produces(StatusCodes.Status401Unauthorized)
         .Produces(StatusCodes.Status403Forbidden);
+
+        app.MapGet("/api/admin/users", async (IListAdminUsers list, CancellationToken ct,
+            int page = 1, int pageSize = 20, string? role = null) =>
+            Results.Ok(await list.ExecuteAsync(page, pageSize, role, ct)))
+            .AddEndpointFilter<ApiErrorFilter>()
+            .WithName("ListAdminUsers")
+            .RequireAuthorization(PolicyNames.RequireAdmin)
+            .Produces<AdminUserPage>()
+            .Produces(400).Produces(401).Produces(403);
 
         // PUT /api/users/{id}/roles: Quản trị viên phân quyền cho người dùng
         app.MapPut("/api/users/{id:guid}/roles", async (
@@ -85,12 +95,13 @@ public static partial class AuthEndpoints
                 return Results.BadRequest(new { errors = result.Errors });
             }
 
-            return Results.Ok(new { message = "Cập nhật vai trò thành công." });
+            return Results.Ok(new IdentityMessageResponse("Cập nhật vai trò thành công."));
         })
         .AddEndpointFilter<ApiErrorFilter>()
         .WithName("AssignUserRoles")
+        .Produces(404).Produces(409)
         .RequireAuthorization(PolicyNames.RequireAdmin)
-        .Produces(StatusCodes.Status200OK)
+        .Produces<IdentityMessageResponse>(StatusCodes.Status200OK)
         .Produces(StatusCodes.Status400BadRequest)
         .Produces(StatusCodes.Status401Unauthorized)
         .Produces(StatusCodes.Status403Forbidden);
@@ -109,12 +120,12 @@ public static partial class AuthEndpoints
             }
 
             var message = request.IsActive ? "Kích hoạt tài khoản thành công." : "Vô hiệu hóa tài khoản thành công.";
-            return Results.Ok(new { message });
+            return Results.Ok(new IdentityMessageResponse(message));
         })
         .AddEndpointFilter<ApiErrorFilter>()
         .WithName("UpdateUserStatus")
         .RequireAuthorization(PolicyNames.RequireAdmin)
-        .Produces(StatusCodes.Status200OK)
+        .Produces<IdentityMessageResponse>(StatusCodes.Status200OK)
         .Produces(StatusCodes.Status400BadRequest)
         .Produces(StatusCodes.Status401Unauthorized)
         .Produces(StatusCodes.Status403Forbidden);
@@ -131,14 +142,19 @@ public static partial class AuthEndpoints
                 return Results.BadRequest(new { errors = result.Errors });
             }
 
-            return Results.Ok(new { message = "Mở khóa tài khoản thành công." });
+            return Results.Ok(new IdentityMessageResponse("Mở khóa tài khoản thành công."));
         })
         .AddEndpointFilter<ApiErrorFilter>()
         .WithName("UnlockUser")
         .RequireAuthorization(PolicyNames.RequireAdmin)
-        .Produces(StatusCodes.Status200OK)
+        .Produces<IdentityMessageResponse>(StatusCodes.Status200OK)
         .Produces(StatusCodes.Status400BadRequest)
         .Produces(StatusCodes.Status401Unauthorized)
         .Produces(StatusCodes.Status403Forbidden);
     }
 }
+
+internal sealed record UserSummaryResponse(
+    [property: Required] string UserId,
+    string? FullName);
+internal sealed record IdentityMessageResponse([property: Required] string Message);

@@ -44,7 +44,7 @@ internal sealed class PostgresAiAnalysisStore(DbContext context) : IAiAnalysisSt
         if (toUtc.HasValue)
             query = query.Where(a => a.CreatedAt <= new DateTimeOffset(DateTime.SpecifyKind(toUtc.Value, DateTimeKind.Utc)));
 
-        var rows = await query
+        var scores = query
             .Select(a => new
             {
                 a.Outcome,
@@ -54,31 +54,49 @@ internal sealed class PostgresAiAnalysisStore(DbContext context) : IAiAnalysisSt
                     .Select(s => s.ModelScore)
                     .FirstOrDefault()
             })
-            .ToListAsync(cancellationToken);
+            .AsAsyncEnumerable();
 
-        var total = rows.Count;
-        var succeeded = rows.Count(a => a.Outcome == TriageOutcome.Success);
+        var bands = new Dictionary<string, BandCounts>();
+        var succeeded = 0;
+        await foreach (var row in scores.WithCancellation(cancellationToken))
+        {
+            if (row.Outcome == TriageOutcome.Success) succeeded++;
+            var key = ConfidencePolicy.Classify(row.CategoryScore)?.ToString() ?? "Unknown";
+            if (!bands.TryGetValue(key, out var band)) bands[key] = band = new BandCounts();
+            band.Total++;
+            switch (row.Decision)
+            {
+                case SuggestionDecision.Accepted: band.Accepted++; break;
+                case SuggestionDecision.Overridden: band.Overridden++; break;
+                case SuggestionDecision.Rejected: band.Rejected++; break;
+                case SuggestionDecision.Pending: band.Pending++; break;
+            }
+        }
+        var total = bands.Values.Sum(b => b.Total);
         var failed = total - succeeded;
-        var accepted = rows.Count(a => a.Decision == SuggestionDecision.Accepted);
-        var overridden = rows.Count(a => a.Decision == SuggestionDecision.Overridden);
-        var rejected = rows.Count(a => a.Decision == SuggestionDecision.Rejected);
-        var pending = rows.Count(a => a.Decision == SuggestionDecision.Pending);
+        var accepted = bands.Values.Sum(b => b.Accepted);
+        var overridden = bands.Values.Sum(b => b.Overridden);
+        var rejected = bands.Values.Sum(b => b.Rejected);
+        var pending = bands.Values.Sum(b => b.Pending);
         var decided = accepted + overridden + rejected;
         var acceptanceRate = decided > 0 ? Math.Round((double)accepted / decided * 100.0, 2) : 0.0;
 
-        var byBand = rows
-            .GroupBy(a => ConfidencePolicy.Classify(a.CategoryScore)?.ToString() ?? "Unknown")
-            .Select(g => new AiConfidenceBandMetricDto(
-                g.Key,
-                g.Count(),
-                g.Count(a => a.Decision == SuggestionDecision.Accepted),
-                g.Count(a => a.Decision == SuggestionDecision.Overridden),
-                g.Count(a => a.Decision == SuggestionDecision.Rejected),
-                g.Count(a => a.Decision == SuggestionDecision.Pending)))
+        var byBand = bands
+            .Select(b => new AiConfidenceBandMetricDto(b.Key, b.Value.Total, b.Value.Accepted,
+                b.Value.Overridden, b.Value.Rejected, b.Value.Pending))
             .OrderBy(m => m.Band, StringComparer.Ordinal)
             .ToArray();
 
         return new AiPerformanceReportDto(total, succeeded, failed, accepted, overridden, rejected, pending, acceptanceRate, byBand);
+    }
+
+    private sealed class BandCounts
+    {
+        public int Total;
+        public int Accepted;
+        public int Overridden;
+        public int Rejected;
+        public int Pending;
     }
 
     public async Task<TResult> DecideAsync<TResult>(

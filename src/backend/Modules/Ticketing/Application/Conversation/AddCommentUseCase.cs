@@ -8,7 +8,7 @@ using ServiceDesk.Modules.Ticketing.Domain;
 
 namespace ServiceDesk.Modules.Ticketing.Application.Conversation;
 
-public record AddCommentCommand(Guid TicketId, string Content);
+public record AddCommentCommand(Guid TicketId, string Content, Guid? IdempotencyKey = null);
 
 public interface IAddComment
 {
@@ -28,8 +28,18 @@ internal sealed class AddCommentUseCase(
         ArgumentNullException.ThrowIfNull(command);
 
         var scope = TicketPermissions.ReadScopeFor(currentUser, actorId, includeOwner: true);
+        if (command.IdempotencyKey is Guid key)
+            return await timelineStore.ExecuteOnceAsync(command.TicketId, actorId, scope, false, key, command.Content,
+                locked => WriteAsync(command, actorId, locked, cancellationToken), cancellationToken);
+
         var ticket = await writer.GetForUpdateAsync(command.TicketId, scope, cancellationToken);
         if (ticket == null) throw new KeyNotFoundException("Ticket not found.");
+        return await WriteAsync(command, actorId, ticket, cancellationToken);
+    }
+
+    private async Task<TimelineItemDto> WriteAsync(AddCommentCommand command, Guid actorId, Ticket ticket,
+        CancellationToken cancellationToken)
+    {
 
         // Kiểm quyền xem trước trạng thái: ticket của người khác luôn trả 404, không lộ là đã đóng hay hủy.
         var isStaff = TicketPermissions.IsStaff(currentUser);
@@ -55,7 +65,7 @@ internal sealed class AddCommentUseCase(
             command.Content,
             now);
 
-        var recentDuplicate = await timelineStore.FindRecentDuplicateAsync(
+        var recentDuplicate = command.IdempotencyKey.HasValue ? null : await timelineStore.FindRecentDuplicateAsync(
             command.TicketId,
             actorId,
             comment.Content,
