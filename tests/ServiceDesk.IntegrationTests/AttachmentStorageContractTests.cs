@@ -83,19 +83,34 @@ public sealed class AttachmentStorageContractTests
     {
         var options = new R2Options { Endpoint = "https://example.r2.cloudflarestorage.com", AccessKeyId = "synthetic-key", SecretAccessKey = "synthetic-secret-only-for-tests", Bucket = "private-test", UploadExpirySeconds = 2 };
         using var adapter = new R2ObjectStorageService(Options.Create(options), NullLogger<R2ObjectStorageService>.Instance);
-        await Task.WhenAll(Enumerable.Range(0, 32).Select(async _ =>
+        var clock = new Mock<TimeProvider>();
+        var now = DateTimeOffset.UtcNow;
+        clock.SetupSequence(t => t.GetUtcNow()).Returns(now).Returns(now.AddMinutes(2));
+        using var delayed = new R2ObjectStorageService(Options.Create(options), NullLogger<R2ObjectStorageService>.Instance, clock.Object);
+        var failure = await Assert.ThrowsAsync<ServiceDesk.SharedKernel.Application.ServiceUnavailableException>(() =>
+            delayed.CreateUploadAsync(adapter.DefaultBucket, "delayed/file", "text/plain", 5, now.UtcDateTime.AddMinutes(1)));
+        Assert.Equal("upload_expired", failure.Code);
+        var successes = await Task.WhenAll(Enumerable.Range(0, 32).Select(async _ =>
         {
             var before = DateTime.UtcNow;
             var deadline = before.AddSeconds(2);
-            var signed = await adapter.CreateUploadAsync(adapter.DefaultBucket, "minimum/file", "text/plain", 5, deadline);
+            ServiceDesk.SharedKernel.Application.Abstractions.PresignedUpload signed;
+            try { signed = await adapter.CreateUploadAsync(adapter.DefaultBucket, "minimum/file", "text/plain", 5, deadline); }
+            catch (ServiceDesk.SharedKernel.Application.ServiceUnavailableException ex) when (ex.Code == "upload_expired")
+            {
+                return false;
+            }
             var after = DateTime.UtcNow;
             var query = QueryHelpers.ParseQuery(new Uri(signed.Url).Query);
             var seconds = int.Parse(query["X-Amz-Expires"].ToString(), CultureInfo.InvariantCulture);
             var at = DateTime.ParseExact(query["X-Amz-Date"].ToString(), "yyyyMMddTHHmmssZ", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal);
             Assert.InRange(seconds, 1, 2);
             Assert.True(at.AddSeconds(seconds) <= deadline);
-            Assert.True(at.AddSeconds(seconds) > before && after >= before);
+            Assert.Equal(at.AddSeconds(seconds), signed.SignedUntilUtc);
+            Assert.True(signed.SignedUntilUtc > after);
+            return true;
         }));
+        Assert.Contains(true, successes);
     }
 
     [Fact]

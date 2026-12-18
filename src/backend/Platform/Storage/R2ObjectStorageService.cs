@@ -14,6 +14,7 @@ namespace ServiceDesk.Platform.Storage;
 /// </summary>
 internal sealed class R2ObjectStorageService : IObjectStorageService, IDisposable
 {
+    private readonly TimeProvider _time;
     private readonly IAmazonS3? _s3Client;
     private readonly ILogger<R2ObjectStorageService> _logger;
     private readonly R2Options _options;
@@ -22,8 +23,9 @@ internal sealed class R2ObjectStorageService : IObjectStorageService, IDisposabl
     public int UploadExpirySeconds => _options.UploadExpirySeconds;
     public int DownloadExpirySeconds => _options.DownloadExpirySeconds;
 
-    public R2ObjectStorageService(IOptions<R2Options> options, ILogger<R2ObjectStorageService> logger)
+    public R2ObjectStorageService(IOptions<R2Options> options, ILogger<R2ObjectStorageService> logger, TimeProvider? time = null)
     {
+        _time = time ?? TimeProvider.System;
         _logger = logger;
         _options = options.Value;
 
@@ -54,7 +56,7 @@ internal sealed class R2ObjectStorageService : IObjectStorageService, IDisposabl
         if (expiresAtUtc.Kind != DateTimeKind.Utc)
             throw new ArgumentException("Upload expiry must be a future UTC timestamp.", nameof(expiresAtUtc));
 
-        if (expiresAtUtc <= DateTime.UtcNow)
+        if (expiresAtUtc <= _time.GetUtcNow().UtcDateTime)
             throw ServiceUnavailableException.UploadExpired();
 
         var sizeValue = size.ToString(CultureInfo.InvariantCulture);
@@ -76,7 +78,7 @@ internal sealed class R2ObjectStorageService : IObjectStorageService, IDisposabl
             ["Content-Length"] = sizeValue
         };
 
-        var signedUntil = ValidateUploadExpiry(url, expiresAtUtc, DateTime.UtcNow);
+        var signedUntil = ValidateUploadExpiry(url, expiresAtUtc, _time.GetUtcNow().UtcDateTime);
         return new PresignedUpload(url, signedUntil, FormData: null, RequiredHeaders: headers);
     }
 
