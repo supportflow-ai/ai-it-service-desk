@@ -85,7 +85,9 @@ public sealed class ReportMeasurementTests(TicketIdempotencyPostgresFixture fixt
 
             async Task<T> Measure<T>(string label, Func<Task<T>> read)
             {
+                var before = count;
                 var result = await read();
+                if (label == "SLA") Assert.Equal(1, count - before);
                 output.WriteLine($"DATA {label} {size} {JsonSerializer.Serialize(result)}");
                 if (!benchmark) return result;
                 for (var i = 1; i < 5; i++) await read();
