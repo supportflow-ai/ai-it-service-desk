@@ -239,3 +239,8 @@ Phiếu dùng mã danh mục dạng chuỗi và thời gian tạo theo ISO 8601.
 
 ApiErrorFilter, giới hạn tần suất, lỗi trạng thái Knowledge và trang lỗi HTTP cung cấp status, code dạng http_409, title và traceId theo yêu cầu. Trường error cũ vẫn được giữ khi có. Các API cũ có thể trả errors dạng danh sách hoặc theo tên trường, hoặc trả nội dung rỗng.
 Frontend dùng thông báo theo mã HTTP, không hiển thị trực tiếp title hay exception. Retry-After có thể là số giây hoặc ngày HTTP. Khi có thời hạn hợp lệ, frontend báo thời gian chờ và không tự thử lại truy vấn. Mutation không tự thử lại theo chính sách React Query.
+
+## Gửi lại bình luận và ghi chú
+
+Hai endpoint comments và internal-notes nhận Idempotency-Key dạng UUID. Trong 10 phút, cùng người gửi, phiếu, loại thao tác và khóa sẽ nhận lại kết quả 201 nếu nội dung sau Trim trùng nhau, hoặc 409 khi nội dung khác. Quyền được kiểm tra trước khi phát lại. Thiếu khóa thì áp dụng quy tắc cũ trong 30 giây.
+Khóa chỉ tồn tại trong form cho đến khi sửa nội dung hoặc gửi thành công. Khi mất mạng hãy thử lại trên cùng form. Sau 10 phút, tải lại trang hoặc đổi phiên có thể tạo thao tác mới. Triển khai schema trước API và frontend. Khi quay lại ứng dụng cũ, giữ bảng conversation_receipts. Bản ghi hết hạn được xóa khi có thao tác dùng khóa tiếp theo trên phiếu. Hạ migration sẽ mất khả năng phát lại nhưng giữ bình luận.

@@ -3204,6 +3204,13 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
@@ -3221,6 +3228,9 @@
           "required": true
         },
         "responses": {
+          "409": {
+            "description": "Conflict"
+          },
           "201": {
             "description": "Created",
             "content": {
@@ -3258,6 +3268,13 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
@@ -3275,6 +3292,9 @@
           "required": true
         },
         "responses": {
+          "409": {
+            "description": "Conflict"
+          },
           "201": {
             "description": "Created",
             "content": {

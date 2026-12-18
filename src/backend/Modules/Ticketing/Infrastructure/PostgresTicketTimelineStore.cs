@@ -1,4 +1,9 @@
+using System.Security.Cryptography;
+using System.Text;
 using Microsoft.EntityFrameworkCore;
+using ServiceDesk.Modules.Ticketing.Application.Authorization;
+using ServiceDesk.Modules.Ticketing.Application.Idempotency;
+using ServiceDesk.SharedKernel.Application.Abstractions;
 using ServiceDesk.Modules.Ticketing.Application.Common;
 using ServiceDesk.Modules.Ticketing.Application.Contracts;
 using ServiceDesk.Modules.Ticketing.Application.Ports;
@@ -6,9 +11,43 @@ using ServiceDesk.Modules.Ticketing.Domain;
 
 namespace ServiceDesk.Modules.Ticketing.Infrastructure;
 
-internal sealed class PostgresTicketTimelineStore(DbContext context) : ITicketTimelineStore
+internal sealed class PostgresTicketTimelineStore(DbContext context, ITicketWriter writer, IClock clock) : ITicketTimelineStore
 {
     internal const string TerminalTicketMessage = "Không thể thêm bình luận vào vé đã kết thúc.";
+
+    public async Task<TimelineItemDto> ExecuteOnceAsync(Guid ticketId, Guid actorId, TicketReadScope scope,
+        bool isInternal, Guid key, string content, Func<Ticket, Task<TimelineItemDto>> write, CancellationToken ct)
+    {
+        await using var transaction = await context.Database.BeginTransactionAsync(ct);
+        // Khóa phiếu và kiểm lại quyền trước khi tra cứu, kể cả khi chỉ phát lại kết quả.
+        var ticket = await writer.GetForUpdateAsync(ticketId, scope, ct)
+            ?? throw new KeyNotFoundException("Ticket not found.");
+        var now = clock.UtcNow.UtcDateTime;
+        var fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(content?.Trim() ?? "")));
+        var receipts = context.Set<ConversationReceipt>();
+        await receipts.Where(r => r.TicketId == ticketId && r.ExpiresAt <= now).ExecuteDeleteAsync(ct);
+        var receipt = await receipts.AsNoTracking().SingleOrDefaultAsync(r => r.ActorId == actorId &&
+            r.TicketId == ticketId && r.IsInternal == isInternal && r.Key == key, ct);
+        if (receipt is not null)
+        {
+            if (receipt.Fingerprint != fingerprint) throw new IdempotencyConflictException();
+            var prior = await context.Set<TicketComment>().AsNoTracking().SingleAsync(c => c.Id == receipt.CommentId &&
+                c.TicketId == ticketId && c.AuthorId == actorId && c.IsInternal == isInternal, ct);
+            await transaction.CommitAsync(ct);
+            return ToItem(prior);
+        }
+
+        var result = await write(ticket);
+        receipts.Add(new ConversationReceipt
+        {
+            ActorId = actorId, TicketId = ticketId, IsInternal = isInternal, Key = key,
+            Fingerprint = fingerprint, CommentId = result.Id, ExpiresAt = now.Add(PostgresTicketWriter.IdempotencyLifetime)
+        });
+        await context.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        // PostgreSQL lưu tới microsecond. Phản hồi đầu và replay phải trùng cả dấu thời gian.
+        return result with { CreatedAt = result.CreatedAt.AddTicks(-(result.CreatedAt.Ticks % 10)) };
+    }
 
     public Task<TimelineItemDto> AddToOpenTicketAsync(TicketComment comment, CancellationToken cancellationToken = default) =>
         AddToOpenTicketAsync(comment, null, null, cancellationToken);
@@ -20,7 +59,8 @@ internal sealed class PostgresTicketTimelineStore(DbContext context) : ITicketTi
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(comment);
-        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        await using var transaction = context.Database.CurrentTransaction is null
+            ? await context.Database.BeginTransactionAsync(cancellationToken) : null;
         await TicketRowLock.RequireOpenAsync(context, comment.TicketId, TerminalTicketMessage, cancellationToken, serializeWrites: ticket is not null);
 
         if (ticket is not null)
@@ -43,7 +83,7 @@ internal sealed class PostgresTicketTimelineStore(DbContext context) : ITicketTi
         try
         {
             var result = await AddAsync(comment, cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
+            if (transaction is not null) await transaction.CommitAsync(cancellationToken);
             return result;
         }
         catch (DbUpdateConcurrencyException)
@@ -56,7 +96,10 @@ internal sealed class PostgresTicketTimelineStore(DbContext context) : ITicketTi
     {
         context.Set<TicketComment>().Add(comment);
         await context.SaveChangesAsync(cancellationToken);
-        return new TimelineItemDto(
+        return ToItem(comment);
+    }
+
+    private static TimelineItemDto ToItem(TicketComment comment) => new(
             comment.Id,
             comment.TicketId,
             comment.AuthorId,
@@ -65,7 +108,6 @@ internal sealed class PostgresTicketTimelineStore(DbContext context) : ITicketTi
             comment.Content,
             comment.IsInternal,
             comment.CreatedAt);
-    }
 
     public async Task<IReadOnlyList<TimelineItemDto>> GetForTicketAsync(Guid ticketId, bool includeInternal, CancellationToken cancellationToken = default)
     {

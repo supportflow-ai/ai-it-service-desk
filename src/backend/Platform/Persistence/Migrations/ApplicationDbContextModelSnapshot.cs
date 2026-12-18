@@ -18,7 +18,7 @@ namespace ServiceDesk.Platform.Persistence.Migrations
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("public")
-                .HasAnnotation("ProductVersion", "10.0.13")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -1052,6 +1052,40 @@ namespace ServiceDesk.Platform.Persistence.Migrations
                     b.ToTable("ticket_comments", "public");
                 });
 
+            modelBuilder.Entity("ServiceDesk.Modules.Ticketing.Infrastructure.ConversationReceipt", b =>
+                {
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TicketId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsInternal")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("Key")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CommentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Fingerprint")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("ActorId", "TicketId", "IsInternal", "Key");
+
+                    b.HasIndex("CommentId");
+
+                    b.HasIndex("ExpiresAt");
+
+                    b.ToTable("conversation_receipts", "public");
+                });
+
             modelBuilder.Entity("ServiceDesk.Modules.Ticketing.Infrastructure.TicketIdempotencyRecord", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1296,6 +1330,15 @@ namespace ServiceDesk.Platform.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("SupportTeamId")
                         .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("ServiceDesk.Modules.Ticketing.Infrastructure.ConversationReceipt", b =>
+                {
+                    b.HasOne("ServiceDesk.Modules.Ticketing.Domain.TicketComment", null)
+                        .WithMany()
+                        .HasForeignKey("CommentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("ServiceDesk.Modules.Ticketing.Infrastructure.TicketIdempotencyRecord", b =>
