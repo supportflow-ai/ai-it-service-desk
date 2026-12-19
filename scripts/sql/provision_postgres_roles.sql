@@ -94,6 +94,9 @@ BEGIN
     GRANT USAGE ON SCHEMA public TO servicedesk_app;
     EXECUTE format('ALTER ROLE servicedesk_app IN DATABASE %I SET search_path = public', v_db_name);
 
+    -- Ensure pgvector extension is installed before granting EXECUTE on public functions.
+    CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA public;
+
     -- Idempotent grants on any objects that already exist in schema public.
     REVOKE ALL ON ALL TABLES IN SCHEMA public FROM PUBLIC, servicedesk_app;
     GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO servicedesk_app;

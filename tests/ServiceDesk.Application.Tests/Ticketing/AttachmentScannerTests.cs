@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.IO.Compression;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -52,6 +53,75 @@ public sealed class AttachmentScannerTests
     [InlineData("text/html", "<script>bad</script>")]
     public void DisguisedTypesCannotPassContentValidation(string type, string content) =>
         Assert.Throws<ArgumentException>(() => ClamAvAttachmentScanner.ValidateContent(Encoding.UTF8.GetBytes(content), type));
+
+    [Fact]
+    public void ValidZipAndDocxPassWhileDecompressedZipBombIsRejected()
+    {
+        var validZip = BuildZip(("note.txt", "hello world"u8.ToArray()));
+        ClamAvAttachmentScanner.ValidateContent(validZip, "application/zip");
+
+        var validDocx = BuildZip(
+            ("[Content_Types].xml", "<Types/>"u8.ToArray()),
+            ("word/document.xml", "<document/>"u8.ToArray()));
+        ClamAvAttachmentScanner.ValidateContent(validDocx, "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+
+        var zipBomb = BuildZip(("zeros.bin", new byte[51 * 1024 * 1024]));
+        Assert.Throws<ArgumentException>(() => ClamAvAttachmentScanner.ValidateContent(zipBomb, "application/zip"));
+
+        // Encrypted flag set (general purpose bit flag bit 0): must reject with ArgumentException, not NotSupportedException.
+        var encryptedZip = SetZipGeneralPurposeBit0(validZip);
+        Assert.Throws<ArgumentException>(() => ClamAvAttachmentScanner.ValidateContent(encryptedZip, "application/zip"));
+
+        // Unsupported compression method (14 = LZMA): exercises NotSupportedException catch.
+        var unsupportedMethodZip = SetZipCompressionMethod(validZip, 14);
+        Assert.Throws<ArgumentException>(() => ClamAvAttachmentScanner.ValidateContent(unsupportedMethodZip, "application/zip"));
+
+        // Corrupted deflate payload (local header is 30 bytes + 8-byte "note.txt" filename = offset 38).
+        var corruptedZip = (byte[])validZip.Clone();
+        corruptedZip[38] ^= 0xFF;
+        Assert.Throws<ArgumentException>(() => ClamAvAttachmentScanner.ValidateContent(corruptedZip, "application/zip"));
+    }
+
+    private static byte[] SetZipCompressionMethod(byte[] zipBytes, ushort method)
+    {
+        var copy = (byte[])zipBytes.Clone();
+        for (var i = 0; i <= copy.Length - 12; i++)
+        {
+            if (copy[i] == 0x50 && copy[i + 1] == 0x4B && copy[i + 2] == 0x03 && copy[i + 3] == 0x04)
+                BinaryPrimitives.WriteUInt16LittleEndian(copy.AsSpan(i + 8, 2), method);
+            if (copy[i] == 0x50 && copy[i + 1] == 0x4B && copy[i + 2] == 0x01 && copy[i + 3] == 0x02)
+                BinaryPrimitives.WriteUInt16LittleEndian(copy.AsSpan(i + 10, 2), method);
+        }
+        return copy;
+    }
+
+    private static byte[] SetZipGeneralPurposeBit0(byte[] zipBytes)
+    {
+        var copy = (byte[])zipBytes.Clone();
+        for (var i = 0; i <= copy.Length - 10; i++)
+        {
+            if (copy[i] == 0x50 && copy[i + 1] == 0x4B && copy[i + 2] == 0x03 && copy[i + 3] == 0x04)
+                copy[i + 6] |= 0x01;
+            if (copy[i] == 0x50 && copy[i + 1] == 0x4B && copy[i + 2] == 0x01 && copy[i + 3] == 0x02)
+                copy[i + 8] |= 0x01;
+        }
+        return copy;
+    }
+
+    private static byte[] BuildZip(params (string Name, byte[] Data)[] entries)
+    {
+        using var output = new MemoryStream();
+        using (var archive = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            foreach (var (name, data) in entries)
+            {
+                var entry = archive.CreateEntry(name, CompressionLevel.SmallestSize);
+                using var stream = entry.Open();
+                stream.Write(data);
+            }
+        }
+        return output.ToArray();
+    }
 
 [Fact]
     public async Task ActualSizeAndReadLengthMustBothMatchTheGrant()

@@ -96,6 +96,10 @@ def main(argv=None):
         if args.no_build:
             command.append("--no-build")
         command.extend(extra)
+        # VSTest có thể trả 0 khi không nạp được DLL và không phát hiện ca nào.
+        if "--" not in extra:
+            command.append("--")
+        command.append("RunConfiguration.TreatNoTestsAsError=true")
         return subprocess.call(command, cwd=ROOT, env=environment)
     except FileNotFoundError:
         print("Không tìm thấy tệp --env-file hoặc công cụ dotnet; kiểm tra đường dẫn và .NET SDK.", file=sys.stderr)

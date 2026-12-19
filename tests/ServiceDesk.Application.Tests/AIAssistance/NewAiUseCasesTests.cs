@@ -63,7 +63,14 @@ public class NewAiUseCasesTests
     {
         var actorId = Guid.NewGuid().ToString();
         var user = Mock.Of<ICurrentUser>(u => u.IsAuthenticated && u.UserId == actorId && u.IsInRole(RoleNames.Requester));
-        var sut = new GetTicketRagSuggestionsUseCase(Mock.Of<ITicketTriageBridge>(), user, Mock.Of<IClock>());
+        var sut = new GetTicketRagSuggestionsUseCase(
+            Mock.Of<ITicketTriageBridge>(),
+            Mock.Of<IEmbeddingService>(),
+            Mock.Of<IKnowledgeVectorSearch>(),
+            Mock.Of<IRagSynthesizer>(),
+            Mock.Of<IKnowledgeIndexClient>(),
+            user,
+            Mock.Of<IClock>());
 
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => sut.ExecuteAsync(Guid.NewGuid()));
     }

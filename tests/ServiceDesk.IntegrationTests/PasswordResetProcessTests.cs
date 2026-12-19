@@ -26,6 +26,7 @@ public sealed class PasswordResetProcessTests(TicketIdempotencyPostgresFixture f
         Guid otpId;
         var email = $"restart-{Guid.NewGuid():N}@test.invalid";
         await using (var first = await ApiProcess.StartAsync(fixture.ConnectionString, smtp.Port))
+        await using (var firstWorker = await WorkerProcess.StartAsync(fixture.ConnectionString, smtp.Port))
         {
             using var register = await first.Client.PostAsJsonAsync("/api/auth/register", new { email, password = "Test@1234" });
             Assert.Equal(HttpStatusCode.Created, register.StatusCode);
@@ -41,12 +42,13 @@ public sealed class PasswordResetProcessTests(TicketIdempotencyPostgresFixture f
             Assert.NotNull(job.ProtectedCode);
             jobId = job.Id;
             otpId = job.OtpCodeId!.Value;
-            // Dispose giết đúng child API trước khi SMTP trả ACK; không chạy shutdown graceful.
+            // Dispose giết đúng child API và Worker trước khi SMTP trả ACK; không chạy shutdown graceful.
         }
         smtp.ReleaseFirstAck();
         await using (var context = fixture.CreateContext())
             await context.PasswordResetJobs.Where(j => j.Id == jobId).ExecuteUpdateAsync(s => s.SetProperty(j => j.LeaseUntil, DateTime.UtcNow.AddSeconds(-1)));
         await using (var second = await ApiProcess.StartAsync(fixture.ConnectionString, smtp.Port))
+        await using (var secondWorker = await WorkerProcess.StartAsync(fixture.ConnectionString, smtp.Port))
         {
             var secondCode = await smtp.Accepted.Reader.ReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(20));
             await UntilAsync(async () =>
@@ -131,6 +133,43 @@ public sealed class PasswordResetProcessTests(TicketIdempotencyPostgresFixture f
             }
             process.Dispose();
             Client.Dispose();
+        }
+    }
+
+    private sealed class WorkerProcess : IAsyncDisposable
+    {
+        private readonly Process process;
+        private WorkerProcess(Process process) => this.process = process;
+
+        public static Task<WorkerProcess> StartAsync(string connectionString, int smtpPort)
+        {
+            var start = new ProcessStartInfo("dotnet") { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
+            start.ArgumentList.Add(typeof(ServiceDesk.Worker.WorkerServices).Assembly.Location);
+            foreach (var pair in new Dictionary<string, string>
+            {
+                ["DOTNET_ENVIRONMENT"] = "Production",
+                ["Database__ConnectionString"] = connectionString,
+                ["Otp__Key"] = OtpTestSettings.Key,
+                ["Email__Smtp__Host"] = "127.0.0.1",
+                ["Email__Smtp__Port"] = smtpPort.ToString(),
+                ["Email__Smtp__EnableSsl"] = "false",
+                ["Email__Smtp__FromAddress"] = "sender@test.invalid"
+            }) start.Environment[pair.Key] = pair.Value;
+            var process = Process.Start(start)!;
+            process.BeginOutputReadLine();
+            process.BeginErrorReadLine();
+            return Task.FromResult(new WorkerProcess(process));
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            if (!process.HasExited)
+            {
+                process.Kill(entireProcessTree: true);
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                await process.WaitForExitAsync(timeout.Token);
+            }
+            process.Dispose();
         }
     }
 

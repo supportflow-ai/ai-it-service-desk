@@ -9,7 +9,7 @@
 - Audit date: 2026-10-10 (Asia/Bangkok).
 - Worktree: ai-it-service-desk-ticket-domain; branch docs/ticket-domain-lifecycle.
 - Source HEAD/origin/dev: 6b124e73e9cb95350a505a24a548cb663ab1b7de, pulled --ff-only after fetch --prune; clean before audit.
-- Deliverables: [domain contract](../../architecture/03-ticket-domain-contract.md), [lifecycle policy](../../architecture/04-ticket-lifecycle-policy.md), this report.
+- Deliverables: [domain contract](../proposals/03-ticket-domain-contract.md), [lifecycle policy](../proposals/04-ticket-lifecycle-policy.md), this report.
 - Result: documents READY FOR REVIEW; implementation lifecycle/DB/security acceptance **BLOCKED** pending decision sign-off, code work and real PostgreSQL gates.
 - Scope: documentation only. No business code, migration, enum values or authentication changed; no commit/push/merge/PR/Jira write.
 

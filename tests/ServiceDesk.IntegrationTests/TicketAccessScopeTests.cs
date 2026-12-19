@@ -177,6 +177,77 @@ public sealed class TicketAccessScopeTests(TicketIdempotencyPostgresFixture fixt
         Assert.Equal(expected, timeline!.Any(item => item.IsInternal));
     }
 
+    [Theory]
+    [InlineData(1, SuggestionDecision.Accepted)]
+    [InlineData(2, SuggestionDecision.Overridden)]
+    [InlineData(3, SuggestionDecision.Rejected)]
+    public async Task ReleaseDecisionReplayOnSecondHostPreservesRevisionAndAudit(int decision, SuggestionDecision expected)
+    {
+        using var owner = fixture.First!.CreateClient();
+        SetToken(owner, (await RegisterAsync(owner)).Token);
+        using var agent = fixture.Second!.CreateClient();
+        var actor = await SignInAgentAsync(agent);
+        var created = await CreateTicketAsync(owner);
+        await using (var db = fixture.CreateContext())
+        {
+            var ticket = await db.Tickets.SingleAsync(t => t.Id == created.Id);
+            ticket.Assign(actor, DateTime.UtcNow);
+            await db.SaveChangesAsync();
+        }
+        var path = $"/api/tickets/{created.Id}";
+        var before = (await agent.GetFromJsonAsync<TicketDto>(path))!;
+        Guid analysisId;
+        await using (var db = fixture.CreateContext())
+        {
+            var ticket = await db.Tickets.SingleAsync(t => t.Id == created.Id);
+            var analysis = AIAnalysis.CreateSucceeded(ticket.Id, before.Revision,
+                InputHashComputer.Compute(ticket.Title, ticket.Description), DateTimeOffset.UtcNow);
+            analysis.AddSuggestion(AISuggestion.Create(analysis.Id, SuggestionType.Category, "VPN", 0.9));
+            analysis.AddSuggestion(AISuggestion.Create(analysis.Id, SuggestionType.Impact, "High", 0.8));
+            analysis.AddSuggestion(AISuggestion.Create(analysis.Id, SuggestionType.Urgency, "High", 0.8));
+            db.AiAnalyses.Add(analysis);
+            await db.SaveChangesAsync();
+            analysisId = analysis.Id;
+        }
+        var payload = new Dictionary<string, object>
+        {
+            ["analysisId"] = analysisId, ["decision"] = decision, ["expectedRevision"] = before.Revision
+        };
+        if (decision != 1) payload["reason"] = "Diễn tập phát hành";
+        if (decision == 2)
+        {
+            payload["categoryId"] = "VPN";
+            payload["impact"] = Impact.High;
+            payload["urgency"] = Urgency.High;
+        }
+        using var other = fixture.First.CreateClient();
+        other.DefaultRequestHeaders.Authorization = agent.DefaultRequestHeaders.Authorization;
+        var revision = before.Revision;
+        foreach (var client in new[] { agent, other })
+        {
+            using var response = await client.PostAsJsonAsync(path + "/triage/decision", payload);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            var after = (await client.GetFromJsonAsync<TicketDto>(path))!;
+            Assert.Equal(decision == 3, after.Revision == before.Revision);
+            if (client == other) Assert.Equal(revision, after.Revision);
+            revision = after.Revision;
+            await using var db = fixture.CreateContext();
+            var analysis = await db.AiAnalyses.SingleAsync(a => a.Id == analysisId);
+            Assert.Equal(expected, analysis.Decision);
+            Assert.Equal(actor, analysis.DecidedBy);
+            Assert.Equal(decision == 3 ? 0 : 1, await db.TicketComments.CountAsync(c => c.TicketId == created.Id));
+        }
+        using var conflicting = await other.PostAsJsonAsync(path + "/triage/decision", new
+        {
+            analysisId, decision = decision == 3 ? 1 : 3, expectedRevision = before.Revision,
+            reason = "Quyết định khác trên cùng kết quả"
+        });
+        Assert.Equal(HttpStatusCode.Conflict, conflicting.StatusCode);
+        await using var verify = fixture.CreateContext();
+        Assert.Equal(expected, (await verify.AiAnalyses.SingleAsync(a => a.Id == analysisId)).Decision);
+        Assert.Equal(decision == 3 ? 0 : 1, await verify.TicketComments.CountAsync(c => c.TicketId == created.Id));
+    }
+
     [Fact]
     public async Task StoredAnalysisIsReadableAfterNewHostAndOverrideReasonStaysInternal()
     {

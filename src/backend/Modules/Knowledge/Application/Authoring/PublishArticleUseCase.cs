@@ -17,7 +17,8 @@ public interface IPublishArticle
 internal sealed class PublishArticleUseCase(
     IKnowledgeWriter writer,
     ICurrentUser currentUser,
-    IClock clock) : IPublishArticle
+    IClock clock,
+    IKnowledgeIndexTrigger? indexTrigger = null) : IPublishArticle
 {
     public async Task<ArticleDto> ExecuteAsync(PublishArticleCommand command, CancellationToken cancellationToken = default)
     {
@@ -54,6 +55,22 @@ internal sealed class PublishArticleUseCase(
         article.Publish(publisherId, clock.UtcNow.UtcDateTime);
 
         var updated = await writer.UpdateArticleAsync(article, command.ExpectedRevision, cancellationToken);
+        if (indexTrigger is not null)
+        {
+            var latest = updated.Versions.OrderByDescending(v => v.VersionNumber).FirstOrDefault();
+            if (latest is not null)
+            {
+                try
+                {
+                    await indexTrigger.EnqueuePublishedVersionAsync(
+                        new KnowledgeArticleIndexSnapshotDto(
+                            updated.Id, latest.Id, latest.VersionNumber, latest.Title, latest.Content, latest.PublishedAt),
+                        cancellationToken);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+                catch (Exception) { /* Best-effort trigger; Worker reconciliation enqueues missed published versions. */ }
+            }
+        }
         var revision = writer.GetRevision(updated);
         return ArticleDtoMapper.ToDto(updated, revision);
     }

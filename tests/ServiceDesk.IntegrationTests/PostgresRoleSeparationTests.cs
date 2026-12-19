@@ -32,8 +32,6 @@ namespace ServiceDesk.IntegrationTests;
 [Trait("Category", "Integration")]
 public sealed class PostgresRoleSeparationTests
 {
-    private const string PgVector17Image =
-        "pgvector/pgvector:0.8.1-pg17-bookworm@sha256:3e8b3adfd27b5707128f60956f62a793c3c9326ea8cfaf0eab7adccb5d700b21";
     private const string ContainerSqlDir = "/tmp/sql";
     private const string DatabaseName = "servicedesk_staging";
     private const string AdminUser = "servicedesk";
@@ -44,7 +42,7 @@ public sealed class PostgresRoleSeparationTests
         var sqlDir = Path.Combine(AppContext.BaseDirectory, "scripts", "sql");
         Directory.Exists(sqlDir).Should().BeTrue($"thư mục SQL '{sqlDir}' phải có mặt trong build output test");
 
-        await using var postgres = new PostgreSqlBuilder(PgVector17Image)
+        await using var postgres = new PostgreSqlBuilder(TestPostgresImages.PgVector17)
             .WithDatabase(DatabaseName)
             .WithUsername(AdminUser)
             .WithPassword("Admin!Boot#2026")
@@ -333,7 +331,8 @@ public sealed class PostgresRoleSeparationTests
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["Database:ConnectionString"] = appConnectionString,
-            ["Attachments:OrphanRetentionHours"] = "24"
+            ["Attachments:OrphanRetentionHours"] = "24",
+            ["Otp:Key"] = OtpTestSettings.Key
         });
         builder.Services.AddWorkerServices(builder.Configuration);
         builder.Services.RemoveAll<IObjectStorageService>();

@@ -198,12 +198,7 @@ public sealed class PasswordResetJobPostgresTests(TicketIdempotencyPostgresFixtu
         var requests = Enumerable.Range(0, 16).Select(async i => { await gate.Task; return await EnqueueAsync(provider, $"racing-{i}@test.invalid"); }).ToArray();
         gate.SetResult();
         Assert.Single(await Task.WhenAll(requests), admitted => admitted);
-        await using var host = fixture.First!.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
-        {
-            foreach (var descriptor in services.Where(d => d.ServiceType == typeof(IHostedService) &&
-                         d.ImplementationType?.Name == "PasswordResetQueueProcessor").ToArray()) services.Remove(descriptor);
-        }));
-        using var client = host.CreateClient();
+        using var client = fixture.First!.CreateClient();
         var known = await UserAsync(provider);
         using var one = await client.PostAsJsonAsync("/api/auth/forgot-password", new { email = known });
         using var two = await client.PostAsJsonAsync("/api/auth/forgot-password", new { email = "unknown@test.invalid" });
