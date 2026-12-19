@@ -227,9 +227,16 @@ BEGIN
         SELECT count(*) INTO v_count
         FROM pg_proc p
         JOIN pg_namespace n ON n.oid = p.pronamespace
-        WHERE n.nspname = 'public';
+        WHERE n.nspname = 'public'
+          AND NOT EXISTS (
+              SELECT 1 FROM pg_depend d WHERE d.objid = p.oid AND d.deptype = 'e'
+          );
         IF v_count < 2 THEN
-            RAISE EXCEPTION 'Expected at least 2 functions in public after migrate, found %.', v_count;
+            RAISE EXCEPTION 'Expected at least 2 application functions in public after migrate, found %.', v_count;
+        END IF;
+
+        IF NOT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'vector') THEN
+            RAISE EXCEPTION 'Expected pgvector extension (vector) to be installed.';
         END IF;
 
         -- All tables and sequences in public must be owned by servicedesk_migrator.
@@ -243,11 +250,14 @@ BEGIN
             RAISE EXCEPTION 'Found % tables/sequences/views in public not owned by servicedesk_migrator.', v_count;
         END IF;
 
-        -- All functions in public must be owned by servicedesk_migrator.
+        -- All application (non-extension) functions in public must be owned by servicedesk_migrator.
         SELECT count(*) INTO v_count
         FROM pg_proc p
         JOIN pg_namespace n ON n.oid = p.pronamespace
         WHERE n.nspname = 'public'
+          AND NOT EXISTS (
+              SELECT 1 FROM pg_depend d WHERE d.objid = p.oid AND d.deptype = 'e'
+          )
           AND pg_get_userbyid(p.proowner) <> 'servicedesk_migrator';
         IF v_count <> 0 THEN
             RAISE EXCEPTION 'Found % functions in public not owned by servicedesk_migrator.', v_count;

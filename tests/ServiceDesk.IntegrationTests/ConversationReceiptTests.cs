@@ -17,7 +17,7 @@ public sealed class ConversationReceiptTests(Xunit.Abstractions.ITestOutputHelpe
     [Fact]
     public async Task ColdTicketsRetainOnlyLiveReceiptsAfterSweeps()
     {
-        await using var pg = new PostgreSqlBuilder("postgres:17-alpine").Build();
+        await using var pg = new PostgreSqlBuilder(TestPostgresImages.PgVector17).Build();
         await pg.StartAsync();
         var options = new DbContextOptionsBuilder<ApplicationDbContext>().UseNpgsql(pg.GetConnectionString()).Options;
         await using var db = new ApplicationDbContext(options);
@@ -84,7 +84,7 @@ public sealed class ConversationReceiptTests(Xunit.Abstractions.ITestOutputHelpe
     [Fact]
     public async Task UpgradeAndRollbackPreserveLegacyConversationsAndWritesAreAtomic()
     {
-        await using var pg = new PostgreSqlBuilder("postgres:17-alpine").Build();
+        await using var pg = new PostgreSqlBuilder(TestPostgresImages.PgVector17).Build();
         await pg.StartAsync();
         var options = new DbContextOptionsBuilder<ApplicationDbContext>().UseNpgsql(pg.GetConnectionString()).Options;
         await using var db = new ApplicationDbContext(options);

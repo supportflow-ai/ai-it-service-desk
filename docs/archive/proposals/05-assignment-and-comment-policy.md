@@ -1,6 +1,6 @@
 > **Đề xuất — chưa cấp phép triển khai.**
 > Các mô tả “hiện tại/dev” và kết quả kiểm tra bên dưới chỉ thuộc ngày/SHA nguồn trong bản gốc, không mô tả HEAD mới.
-> Đối chiếu [hợp đồng hiện hành](current-backend-contract.md), [quyết định còn mở](pending-business-decisions.md) và [quy tắc bảo mật](security-design-rules.md). Chú thích bổ sung ngày 2026-10-19; giữ bản gốc để truy vết.
+> Đối chiếu [hợp đồng hiện hành](../../architecture/current-backend-contract.md), [quyết định còn mở](../../architecture/pending-business-decisions.md) và [quy tắc bảo mật](../../architecture/security-design-rules.md). Chú thích bổ sung ngày 2026-10-19; giữ bản gốc để truy vết.
 
 ## Tóm tắt tiếng Việt: Phân công, bình luận và ghi chú nội bộ
 

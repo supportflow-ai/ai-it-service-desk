@@ -79,7 +79,7 @@ P1: có thể dẫn đến triển khai sai hợp đồng, sai dữ liệu hoặ
 
 ### CTX-03 — P1: sơ đồ phân công kiểm tra revision trước quyền truy cập
 
-**Bằng chứng:** [hợp đồng assignment cũ](https://github.com/supportflow-ai/ai-it-service-desk/blob/db756d27f07819cefca208548d8ecc8155fa0d48/docs/architecture/06-ticket-assignment-policy.md), dòng 53–59, chỉ tìm ticket theo ID rồi trả 409 nếu revision lệch, sau đó mới kiểm tra quyền caller. Không nêu bước tải tài nguyên trong phạm vi được phép. [Đề xuất assignment/comment](../../architecture/05-assignment-and-comment-policy.md), dòng 48, quy định quyền hiển thị và quyền hành động trước revision.
+**Bằng chứng:** [hợp đồng assignment cũ](https://github.com/supportflow-ai/ai-it-service-desk/blob/db756d27f07819cefca208548d8ecc8155fa0d48/docs/architecture/06-ticket-assignment-policy.md), dòng 53–59, chỉ tìm ticket theo ID rồi trả 409 nếu revision lệch, sau đó mới kiểm tra quyền caller. Không nêu bước tải tài nguyên trong phạm vi được phép. [Đề xuất assignment/comment](../proposals/05-assignment-and-comment-policy.md), dòng 48, quy định quyền hiển thị và quyền hành động trước revision.
 
 **Tác động:** nếu triển khai đúng sơ đồ cũ mà không thêm phạm vi truy cập, caller ngoài quyền có thể phân biệt ticket tồn tại qua phản hồi 409/403 thay vì bị che bằng 404. Đây là lỗi trong chỉ dẫn thiết kế; chưa có endpoint assignment để kết luận ứng dụng đang rò rỉ theo đường này.
 
@@ -99,10 +99,10 @@ Hai bộ ma trận mô tả Agent theo team/assignment, còn [GetTicketDetail](h
 
 | Chủ đề | Bộ hợp đồng cũ | Bộ đề xuất sau đó |
 | --- | --- | --- |
-| Requester phản hồi PendingUser | Tự chuyển InProgress: [privacy contract](https://github.com/supportflow-ai/ai-it-service-desk/blob/db756d27f07819cefca208548d8ecc8155fa0d48/docs/architecture/05-comment-and-internal-note-privacy-contract.md), dòng 91 | Giữ PendingUser, nhân viên chủ động resume: [assignment/comment](../../architecture/05-assignment-and-comment-policy.md), dòng 103 |
-| Resolve khi PendingExternal | Cho phép trực tiếp: [transition matrix](https://github.com/supportflow-ai/ai-it-service-desk/blob/db756d27f07819cefca208548d8ecc8155fa0d48/docs/architecture/04-ticket-state-transition-and-reopen-matrix.md), dòng 37 | Phải resume trước: [lifecycle policy](../../architecture/04-ticket-lifecycle-policy.md), dòng 75 |
+| Requester phản hồi PendingUser | Tự chuyển InProgress: [privacy contract](https://github.com/supportflow-ai/ai-it-service-desk/blob/db756d27f07819cefca208548d8ecc8155fa0d48/docs/architecture/05-comment-and-internal-note-privacy-contract.md), dòng 91 | Giữ PendingUser, nhân viên chủ động resume: [assignment/comment](../proposals/05-assignment-and-comment-policy.md), dòng 103 |
+| Resolve khi PendingExternal | Cho phép trực tiếp: [transition matrix](https://github.com/supportflow-ai/ai-it-service-desk/blob/db756d27f07819cefca208548d8ecc8155fa0d48/docs/architecture/04-ticket-state-transition-and-reopen-matrix.md), dòng 37 | Phải resume trước: [lifecycle policy](../proposals/04-ticket-lifecycle-policy.md), dòng 75 |
 | Reopen/auto-close | Mở lại trong 168 giờ; tự đóng sau 72 giờ | Cảnh báo cửa sổ thực tế bị rút ngắn vì Closed là terminal; thông số và job vẫn chờ quyết định |
-| Tải tệp | Presigned URL 900 giây: [attachment contract](https://github.com/supportflow-ai/ai-it-service-desk/blob/db756d27f07819cefca208548d8ecc8155fa0d48/docs/architecture/07-attachment-security-limits-and-policy.md), dòng 35 | API xác thực rồi truyền tệp, không trả URL MinIO: [attachment proposal](../../architecture/06-attachment-security.md), dòng 32 |
+| Tải tệp | Presigned URL 900 giây: [attachment contract](https://github.com/supportflow-ai/ai-it-service-desk/blob/db756d27f07819cefca208548d8ecc8155fa0d48/docs/architecture/07-attachment-security-limits-and-policy.md), dòng 35 | API xác thực rồi truyền tệp, không trả URL MinIO: [attachment proposal](../proposals/06-attachment-security.md), dòng 32 |
 | Giới hạn và xóa tệp | 10 MiB/file, 30 MiB/ticket, 10 file và quyền xóa trong một giờ | Giới hạn chưa duyệt; chưa mở API xóa trong MVP |
 
 **Tác động:** hai nhóm triển khai có thể đều làm đúng tài liệu họ đọc nhưng không tích hợp được; QA cũng không có kết quả mong đợi thống nhất.

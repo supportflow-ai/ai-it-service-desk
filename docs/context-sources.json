@@ -58,32 +58,35 @@
       "notice": "kế hoạch đề xuất",
       "replacement": "docs/adr/ADR-017-cloudflare-r2-object-storage.md"
     },
-    "docs/architecture/01-actor-use-cases.md": {
+    "docs/archive/proposals/README.md": {
+      "kind": "current"
+    },
+    "docs/archive/proposals/01-actor-use-cases.md": {
       "kind": "proposal",
       "notice": "Đề xuất",
       "replacement": "docs/architecture/pending-business-decisions.md"
     },
-    "docs/architecture/02-rbac-permission-matrix.md": {
+    "docs/archive/proposals/02-rbac-permission-matrix.md": {
       "kind": "proposal",
       "notice": "Đề xuất",
       "replacement": "docs/architecture/pending-business-decisions.md"
     },
-    "docs/architecture/03-ticket-domain-contract.md": {
+    "docs/archive/proposals/03-ticket-domain-contract.md": {
       "kind": "proposal",
       "notice": "Đề xuất",
       "replacement": "docs/architecture/pending-business-decisions.md"
     },
-    "docs/architecture/04-ticket-lifecycle-policy.md": {
+    "docs/archive/proposals/04-ticket-lifecycle-policy.md": {
       "kind": "proposal",
       "notice": "Đề xuất",
       "replacement": "docs/architecture/pending-business-decisions.md"
     },
-    "docs/architecture/05-assignment-and-comment-policy.md": {
+    "docs/archive/proposals/05-assignment-and-comment-policy.md": {
       "kind": "proposal",
       "notice": "Đề xuất",
       "replacement": "docs/architecture/pending-business-decisions.md"
     },
-    "docs/architecture/06-attachment-security.md": {
+    "docs/archive/proposals/06-attachment-security.md": {
       "kind": "proposal",
       "notice": "Đề xuất",
       "replacement": "docs/architecture/pending-business-decisions.md"

@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using ServiceDesk.Modules.Identity.Application.Ports;
+using ServiceDesk.Modules.Identity.Infrastructure.Notifications;
 using ServiceDesk.SharedKernel.Authorization;
 using ServiceDesk.Modules.Identity.Domain;
 using ServiceDesk.Platform.Persistence;
@@ -393,13 +394,22 @@ public sealed class IdentityHardeningPostgresTests(ServiceDeskWebApplicationFact
         Assert.Equal(HttpStatusCode.OK, known.StatusCode);
         Assert.Equal(HttpStatusCode.OK, unknown.StatusCode);
         Assert.Equal(await known.Content.ReadAsStringAsync(), await unknown.Content.ReadAsStringAsync());
-        var deadline = DateTime.UtcNow.AddSeconds(15);
+        using var processor = ActivatorUtilities.CreateInstance<PasswordResetQueueProcessor>(factory.Services);
+        await processor.StartAsync(CancellationToken.None);
         var issued = false;
-        while (!issued && DateTime.UtcNow < deadline)
+        try
         {
-            await using var scope = factory.Services.CreateAsyncScope();
-            issued = await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().OtpCodes.AnyAsync(o => o.Target == email);
-            if (!issued) await Task.Delay(100);
+            var deadline = DateTime.UtcNow.AddSeconds(15);
+            while (!issued && DateTime.UtcNow < deadline)
+            {
+                await using var scope = factory.Services.CreateAsyncScope();
+                issued = await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().OtpCodes.AnyAsync(o => o.Target == email);
+                if (!issued) await Task.Delay(100);
+            }
+        }
+        finally
+        {
+            await processor.StopAsync(CancellationToken.None);
         }
         Assert.True(issued);
     }

@@ -17,7 +17,8 @@ public interface IArchiveArticle
 internal sealed class ArchiveArticleUseCase(
     IKnowledgeWriter writer,
     ICurrentUser currentUser,
-    IClock clock) : IArchiveArticle
+    IClock clock,
+    IKnowledgeIndexTrigger? indexTrigger = null) : IArchiveArticle
 {
     public async Task<ArticleDto> ExecuteAsync(ArchiveArticleCommand command, CancellationToken cancellationToken = default)
     {
@@ -53,6 +54,15 @@ internal sealed class ArchiveArticleUseCase(
         article.Archive(clock.UtcNow.UtcDateTime);
 
         var updated = await writer.UpdateArticleAsync(article, command.ExpectedRevision, cancellationToken);
+        if (indexTrigger is not null)
+        {
+            try
+            {
+                await indexTrigger.MarkArchivedAsync(updated.Id, cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+            catch (Exception) { /* Best-effort trigger; RAG queries already enforce articles.status = Published. */ }
+        }
         return ArticleDtoMapper.ToDto(updated, writer.GetRevision(updated));
     }
 }
