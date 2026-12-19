@@ -89,6 +89,14 @@ jobs:
         run: python -m unittest discover -s scripts/tests -p "test_*.py"
       - name: Restore locked dependencies
         run: dotnet restore src/backend/ServiceDesk.sln --locked-mode
+      - name: Kiểm tra lỗ hổng bảo mật gói NuGet (CVE)
+        run: |
+          output=$(dotnet list src/backend/ServiceDesk.sln package --vulnerable --include-transitive)
+          echo "$output"
+          if echo "$output" | grep -q "has the following vulnerable packages"; then
+            echo "::error::Phát hiện gói NuGet có lỗ hổng bảo mật."
+            exit 1
+          fi
       - name: Build backend
         run: dotnet build src/backend/ServiceDesk.sln -c Release --no-restore
       - name: Unit, architecture and offline compatibility tests

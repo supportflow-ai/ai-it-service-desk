@@ -20,7 +20,7 @@ public sealed class SupportTeamPersistenceTests
     private const string AddSupportTeamsMigration = "20261108120000_AddSupportTeams";
 
     private static PostgreSqlContainer NewPostgres(string database) =>
-        new PostgreSqlBuilder("postgres:17-alpine").WithDatabase(database).WithUsername("test").WithPassword("test").Build();
+        new PostgreSqlBuilder(TestPostgresImages.PgVector17).WithDatabase(database).WithUsername("test").WithPassword("test").Build();
 
     private static ApplicationDbContext NewContext(string connectionString) =>
         new(new DbContextOptionsBuilder<ApplicationDbContext>().UseNpgsql(connectionString).Options);

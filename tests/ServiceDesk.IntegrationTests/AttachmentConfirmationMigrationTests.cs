@@ -15,7 +15,7 @@ public sealed class AttachmentConfirmationMigrationTests
     [Fact]
     public async Task UpgradePreservesPendingAndConfirmedGrantsAndDoesNotMarkOldFilesClean()
     {
-        await using var postgres = new PostgreSqlBuilder("postgres:17-alpine").WithDatabase("attachment_lease_upgrade").WithUsername("test").WithPassword("test").Build();
+        await using var postgres = new PostgreSqlBuilder(TestPostgresImages.PgVector17).WithDatabase("attachment_lease_upgrade").WithUsername("test").WithPassword("test").Build();
         await postgres.StartAsync();
         await using var db = new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>().UseNpgsql(postgres.GetConnectionString()).Options);
         await db.GetService<IMigrator>().MigrateAsync("20261128112618_AddDurablePasswordResetJobs");

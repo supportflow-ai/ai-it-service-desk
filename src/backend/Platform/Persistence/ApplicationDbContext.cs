@@ -42,6 +42,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<PasswordResetJob> PasswordResetJobs { get; set; }
 
     public DbSet<AIAnalysis> AiAnalyses { get; set; }
+    public DbSet<KnowledgeIndexJob> KnowledgeIndexJobs { get; set; }
 
     /// <summary>Assembly của các module có bảng trong database dùng chung.</summary>
     private static readonly System.Reflection.Assembly[] ModuleModelAssemblies =

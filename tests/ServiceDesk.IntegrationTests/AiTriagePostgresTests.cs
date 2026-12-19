@@ -449,7 +449,7 @@ public sealed class AiTriagePostgresTests(TicketIdempotencyPostgresFixture fixtu
     [Fact]
     public async Task UpgradeFromPreAiSchemaPreservesTicketAndAddsAiTables()
     {
-        await using var postgres = new PostgreSqlBuilder("postgres:17-alpine")
+        await using var postgres = new PostgreSqlBuilder(TestPostgresImages.PgVector17)
             .WithDatabase("ai_upgrade_tests").WithUsername("test").WithPassword("test").Build();
         await postgres.StartAsync();
         await using var context = new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>()

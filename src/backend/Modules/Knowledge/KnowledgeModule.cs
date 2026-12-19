@@ -1,5 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using ServiceDesk.Modules.Knowledge.Application.Authoring;
+using ServiceDesk.Modules.Knowledge.Application.Contracts;
 using ServiceDesk.Modules.Knowledge.Application.Reading;
 using ServiceDesk.Modules.Knowledge.Application.Ports;
 using ServiceDesk.Modules.Knowledge.Infrastructure;
@@ -36,6 +38,8 @@ public static class KnowledgeModule
     {
         services.AddScoped<IKnowledgeWriter, PostgresKnowledgeWriter>();
         services.AddScoped<IKnowledgeQueries, PostgresKnowledgeQueries>();
+        services.AddScoped<IKnowledgeIndexBridge, PostgresKnowledgeIndexBridge>();
+        services.TryAddScoped<IKnowledgeIndexTrigger, NoOpKnowledgeIndexTrigger>();
         return services;
     }
 }

@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using ServiceDesk.Modules.Identity.Application.Users;
@@ -60,30 +61,7 @@ public static partial class IdentityModule
     public static IServiceCollection AddIdentityInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddSingleton<IAccessTokenIssuer, JwtTokenGenerator>();
-        services.AddOptions<OtpProtectionOptions>().Bind(configuration.GetSection(OtpProtectionOptions.SectionName))
-            .Validate(o => o.HasValidKey(), "Otp:Key cần khóa riêng 32 byte được mã hóa Base64.").ValidateOnStart();
-        services.AddSingleton<IOtpCodeProtector, OtpCodeProtector>();
-        // Quên mật khẩu: endpoint chỉ xếp hàng, phát và gửi mã chạy nền để phản hồi không lộ email nào tồn tại.
-        services.AddSingleton<PasswordResetWakeup>();
-        services.AddScoped<PostgresPasswordResetJobStore>();
-        services.AddScoped<IPasswordResetQueue>(sp => sp.GetRequiredService<PostgresPasswordResetJobStore>());
-        services.AddScoped<IPasswordResetJobStore>(sp => sp.GetRequiredService<PostgresPasswordResetJobStore>());
-        services.AddHostedService<PasswordResetQueueProcessor>();
-        var smtpSection = configuration.GetSection(SmtpEmailOptions.SectionName);
-        services.AddOptions<SmtpEmailOptions>().Bind(smtpSection)
-            .Validate<IHostEnvironment>((options, environment) => !environment.IsProduction() || options.IsConfigured,
-                "Email:Smtp:Host là bắt buộc ở Production; thiếu thì mã đặt lại mật khẩu không được gửi.")
-            .ValidateOnStart();
-        services.AddSingleton<IValidateOptions<SmtpEmailOptions>, SmtpEmailOptionsValidator>();
-        if (string.IsNullOrWhiteSpace(smtpSection[nameof(SmtpEmailOptions.Host)]))
-        {
-            services.AddSingleton<IOtpSender, NoOpOtpSender>();
-        }
-        else
-        {
-            services.AddSingleton<IOtpSender, SmtpOtpSender>();
-        }
-
+        AddPasswordResetServices(services, configuration);
         services.AddSingleton(provider => new Presentation.BrowserAccessLifetime(
             TimeSpan.FromMinutes(provider.GetRequiredService<IOptions<JwtOptions>>().Value.ExpiryMinutes)));
         services.AddOptions<JwtOptions>().Bind(configuration.GetSection(JwtOptions.SectionName)).ValidateOnStart();
@@ -91,5 +69,43 @@ public static partial class IdentityModule
         services.AddOptions<RegistrationOptions>().Bind(configuration.GetSection(RegistrationOptions.SectionName));
         services.AddSingleton<IRegistrationPolicy, ConfiguredRegistrationPolicy>();
         return services;
+    }
+
+    /// <summary>
+    /// Đăng ký tác vụ nền xử lý hàng đợi đặt lại mật khẩu cho host Worker.
+    /// Không gọi từ <c>Hosts/Api</c> để tránh nhiều replica HTTP cùng poll PostgreSQL.
+    /// </summary>
+    public static IServiceCollection AddIdentityWorker(this IServiceCollection services, IConfiguration configuration)
+    {
+        AddPasswordResetServices(services, configuration);
+        services.TryAddScoped<PasswordResetCodeIssuer>();
+        services.AddHostedService<PasswordResetQueueProcessor>();
+        return services;
+    }
+
+    private static void AddPasswordResetServices(IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddOptions<OtpProtectionOptions>().Bind(configuration.GetSection(OtpProtectionOptions.SectionName))
+            .Validate(o => o.HasValidKey(), "Otp:Key cần khóa riêng 32 byte được mã hóa Base64.").ValidateOnStart();
+        services.TryAddSingleton<IOtpCodeProtector, OtpCodeProtector>();
+        // Quên mật khẩu: endpoint chỉ xếp hàng, phát và gửi mã chạy nền để phản hồi không lộ email nào tồn tại.
+        services.TryAddSingleton<PasswordResetWakeup>();
+        services.TryAddScoped<PostgresPasswordResetJobStore>();
+        services.TryAddScoped<IPasswordResetQueue>(sp => sp.GetRequiredService<PostgresPasswordResetJobStore>());
+        services.TryAddScoped<IPasswordResetJobStore>(sp => sp.GetRequiredService<PostgresPasswordResetJobStore>());
+        var smtpSection = configuration.GetSection(SmtpEmailOptions.SectionName);
+        services.AddOptions<SmtpEmailOptions>().Bind(smtpSection)
+            .Validate<IHostEnvironment>((options, environment) => !environment.IsProduction() || options.IsConfigured,
+                "Email:Smtp:Host là bắt buộc ở Production; thiếu thì mã đặt lại mật khẩu không được gửi.")
+            .ValidateOnStart();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<SmtpEmailOptions>, SmtpEmailOptionsValidator>());
+        if (string.IsNullOrWhiteSpace(smtpSection[nameof(SmtpEmailOptions.Host)]))
+        {
+            services.TryAddSingleton<IOtpSender, NoOpOtpSender>();
+        }
+        else
+        {
+            services.TryAddSingleton<IOtpSender, SmtpOtpSender>();
+        }
     }
 }

@@ -1,7 +1,9 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using ServiceDesk.Platform;
+using ServiceDesk.Modules.AIAssistance;
 using ServiceDesk.Modules.Identity;
+using ServiceDesk.Modules.Knowledge;
 using ServiceDesk.Modules.Ticketing;
 using ServiceDesk.SharedKernel.Application;
 using ServiceDesk.SharedKernel.Application.Abstractions;
@@ -20,8 +22,11 @@ public static class WorkerServices
         services.AddPersistence(configuration);
         services.AddStorage(configuration);
         services.AddClock();
-        // Ticketing tra vai trò/tên hiển thị qua danh bạ người dùng do Identity công bố.
-        services.AddIdentityUserDirectory();
+        // Worker chạy PasswordResetQueueProcessor nên cần đầy đủ kho Identity và danh bạ người dùng.
+        services.AddIdentityStores();
+        services.AddIdentityWorker(configuration);
+        services.AddKnowledgeModule();
+        services.AddAIAssistanceRagWorker(configuration);
         services.AddTicketingModule();
         services.AddScoped<ICurrentUser, AnonymousCurrentUser>();
         if (configuration.GetValue("Receipts:CleanupEnabled", true))
@@ -31,6 +36,7 @@ public static class WorkerServices
             .Validate(options => options.OrphanRetentionHours is null or >= 1 and <= 8760, "Invalid attachment retention.")
             .ValidateOnStart();
         services.AddHostedService<AttachmentReconciliationWorker>();
+        services.AddHostedService<KnowledgeIndexingWorker>();
         return services;
     }
 }

@@ -19,7 +19,8 @@ public sealed class WorkerRegistrationTests
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["Ai:Enabled"] = "true", ["Ai:Endpoint"] = "http://ai-service:8000",
-            ["Ai:BearerToken"] = "synthetic-service-token-at-least-32-characters"
+            ["Ai:BearerToken"] = "synthetic-service-token-at-least-32-characters",
+            ["Otp:Key"] = OtpTestSettings.Key
         });
         ServiceDesk.Worker.WorkerServices.AddWorkerServices(builder.Services, builder.Configuration);
         using var host = builder.Build();
@@ -28,6 +29,7 @@ public sealed class WorkerRegistrationTests
         Assert.Null(scope.ServiceProvider.GetService<ITicketClassificationService>());
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<IEvaluateSla>());
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<IReconcileAttachments>());
+        Assert.Contains(host.Services.GetServices<IHostedService>(), service => service.GetType().Name == "PasswordResetQueueProcessor");
         Assert.False(scope.ServiceProvider.GetRequiredService<ServiceDesk.SharedKernel.Application.Abstractions.ICurrentUser>().IsAuthenticated);
     }
 
@@ -35,6 +37,10 @@ public sealed class WorkerRegistrationTests
     public async Task ActualWorkerStartsInDevelopmentWithoutDatabaseOrHttpContext()
     {
         var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { EnvironmentName = "Development" });
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Otp:Key"] = OtpTestSettings.Key
+        });
         ServiceDesk.Worker.WorkerServices.AddWorkerServices(builder.Services, builder.Configuration);
         using var host = builder.Build();
         await host.StartAsync();
