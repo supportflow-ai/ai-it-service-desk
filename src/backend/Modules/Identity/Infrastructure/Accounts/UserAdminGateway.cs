@@ -24,20 +24,32 @@ internal sealed class UserAdminGateway(UserManager<IdentityUser> users, DbContex
             .ToListAsync(cancellationToken);
     }
 
-    public async Task<AdminUserPage> ListAdminUsersAsync(int page, int pageSize, string? role, CancellationToken ct)
+    public async Task<AdminUserPage> ListAdminUsersAsync(int page, int pageSize, string? role, CancellationToken ct, string? query = null)
     {
         var memberships = from link in context.Set<IdentityUserRole<string>>()
                           join item in context.Set<IdentityRole>() on link.RoleId equals item.Id
                           select new { link.UserId, Role = item.Name! };
-        var query = users.Users.AsNoTracking();
+        var usersQuery = users.Users.AsNoTracking();
         if (role is not null)
-            query = query.Where(user => memberships.Any(m => m.UserId == user.Id && m.Role == role));
+            usersQuery = usersQuery.Where(user => memberships.Any(m => m.UserId == user.Id && m.Role == role));
+        if (!string.IsNullOrWhiteSpace(query))
+        {
+            var pattern = $"%{EscapeLike(query.Trim().ToLowerInvariant())}%";
+            usersQuery = usersQuery.Where(user =>
+                (user.Email != null && EF.Functions.Like(user.Email.ToLower(), pattern, "\\")) ||
+                context.Set<IdentityUserClaim<string>>()
+                    .Any(c => c.UserId == user.Id && c.ClaimType == ClaimTypes.Name && c.ClaimValue != null &&
+                              EF.Functions.Like(c.ClaimValue.ToLower(), pattern, "\\")));
+        }
 
+        var now = DateTimeOffset.UtcNow;
         await using var snapshot = await context.Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, ct);
-        var count = await query.CountAsync(ct);
-        var pageRows = await query.Select(user => new
+        var count = await usersQuery.CountAsync(ct);
+        var pageRows = await usersQuery.Select(user => new
             {
                 user.Id,
+                user.Email,
+                user.LockoutEnd,
                 user.ConcurrencyStamp,
                 Name = context.Set<IdentityUserClaim<string>>()
                     .Where(c => c.UserId == user.Id && c.ClaimType == ClaimTypes.Name)
@@ -49,10 +61,22 @@ internal sealed class UserAdminGateway(UserManager<IdentityUser> users, DbContex
         var roles = (await memberships.Where(m => ids.Contains(m.UserId)).OrderBy(m => m.Role)
             .ToListAsync(ct)).ToLookup(m => m.UserId, m => m.Role);
         await snapshot.CommitAsync(ct);
-        return new AdminUserPage(pageRows.Select(row => new AdminUserRow(row.Id, row.Name,
-            roles[row.Id].ToArray(), row.ConcurrencyStamp ?? throw new InvalidOperationException())).ToArray(),
+        return new AdminUserPage(pageRows.Select(row => new AdminUserRow(
+                row.Id,
+                row.Name,
+                roles[row.Id].ToArray(),
+                row.ConcurrencyStamp ?? throw new InvalidOperationException(),
+                row.Email,
+                row.LockoutEnd != DateTimeOffset.MaxValue,
+                row.LockoutEnd.HasValue && row.LockoutEnd.Value != DateTimeOffset.MaxValue && row.LockoutEnd.Value > now))
+            .ToArray(),
             page, pageSize, count);
     }
+
+    private static string EscapeLike(string input) =>
+        input.Replace("\\", "\\\\", StringComparison.Ordinal)
+             .Replace("%", "\\%", StringComparison.Ordinal)
+             .Replace("_", "\\_", StringComparison.Ordinal);
 
     public async Task<IdentityOperationResult> AssignRolesAsync(
         string userId,

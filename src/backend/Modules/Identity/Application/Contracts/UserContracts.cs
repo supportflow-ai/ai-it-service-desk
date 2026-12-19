@@ -29,7 +29,14 @@ public sealed record UserInfo
 
 public sealed record AssignRolesRequest(IReadOnlyList<string> Roles, string ExpectedVersion);
 
-public sealed record AdminUserRow(string UserId, string? FullName, string[] Roles, string Version);
+public sealed record AdminUserRow(
+    string UserId,
+    string? FullName,
+    string[] Roles,
+    string Version,
+    string? Email = null,
+    bool IsActive = true,
+    bool IsLockedOut = false);
 public sealed record AdminUserPage(AdminUserRow[] Items, int Page, int PageSize, int TotalCount);
 
 public sealed record IdentityOperationResult(bool Succeeded, IReadOnlyList<string> Errors)

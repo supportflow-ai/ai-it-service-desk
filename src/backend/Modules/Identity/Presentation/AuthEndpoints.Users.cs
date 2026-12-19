@@ -74,8 +74,8 @@ public static partial class AuthEndpoints
         .Produces(StatusCodes.Status403Forbidden);
 
         app.MapGet("/api/admin/users", async (IListAdminUsers list, CancellationToken ct,
-            int page = 1, int pageSize = 20, string? role = null) =>
-            Results.Ok(await list.ExecuteAsync(page, pageSize, role, ct)))
+            int page = 1, int pageSize = 20, string? role = null, string? query = null) =>
+            Results.Ok(await list.ExecuteAsync(page, pageSize, role, ct, query)))
             .AddEndpointFilter<ApiErrorFilter>()
             .WithName("ListAdminUsers")
             .RequireAuthorization(PolicyNames.RequireAdmin)
