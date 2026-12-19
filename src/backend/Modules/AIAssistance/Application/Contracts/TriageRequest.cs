@@ -20,4 +20,7 @@ public sealed record TriageRequest
 
     /// <summary>Nội dung mô tả ticket — tín hiệu phân loại phụ trợ.</summary>
     public required string Description { get; init; }
+
+    /// <summary>Đánh dấu yêu cầu phân loại nháp trước khi tạo phiếu (cho phép TicketId rỗng).</summary>
+    public bool IsDraft { get; init; }
 }
