@@ -25,7 +25,7 @@ internal static class ClassificationContractMapper
 
     public static ClassificationRequest ToRequest(TriageRequest request, Guid requestId)
     {
-        if (requestId == Guid.Empty || request.TicketId == Guid.Empty || request.TicketRevision < 0 ||
+        if (requestId == Guid.Empty || (!request.IsDraft && request.TicketId == Guid.Empty) || request.TicketRevision < 0 ||
             string.IsNullOrWhiteSpace(request.Title) || string.IsNullOrWhiteSpace(request.Description))
             throw new ArgumentException("A valid authorized ticket snapshot is required.");
         return new(requestId, request.TicketId, request.TicketRevision,
