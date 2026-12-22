@@ -14,6 +14,8 @@ public interface IAiAnalysisStore
 {
     Task AddAsync(AIAnalysis analysis, CancellationToken cancellationToken = default);
 
+    Task AddReplacingPendingAsync(AIAnalysis analysis, CancellationToken cancellationToken = default);
+
     Task<AIAnalysis?> GetLatestAsync(Guid ticketId, CancellationToken cancellationToken = default);
 
     /// <summary>

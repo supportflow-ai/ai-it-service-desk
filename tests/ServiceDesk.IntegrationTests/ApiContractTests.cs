@@ -88,6 +88,8 @@ public sealed class ApiContractTests
     [InlineData("/api/auth/reset-password", "post", "200,400,429")]
     [InlineData("/api/auth/change-password", "post", "200,400,401")]
     [InlineData("/api/auth/me", "get", "200,401,404")]
+    [InlineData("/api/admin/users", "post", "201,400,401,403,409,503")]
+    [InlineData("/api/users/{id}/department", "put", "204,400,401,403,404")]
     public async Task IdentityDocumentsItsActualResponseCodes(string path, string method, string codes)
     {
         await using var factory = new ContractFactory();
@@ -239,6 +241,7 @@ public sealed class ApiContractTests
         var document = await ReadSwaggerAsync();
         var operation = document["paths"]!["/api/tickets/{id}/rag-suggestions"]!["get"]!;
         var description = operation["description"]!.GetValue<string>();
+        Assert.Contains("pgvector", description);
         Assert.Contains("NoEvidence", description);
         Assert.Contains("answer null", description);
         Assert.Contains("citations rỗng", description);

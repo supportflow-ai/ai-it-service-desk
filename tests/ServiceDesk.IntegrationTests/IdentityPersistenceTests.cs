@@ -2,6 +2,8 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using ServiceDesk.Modules.Identity.Application.Ports;
+using ServiceDesk.Modules.Identity.Domain;
+using ServiceDesk.SharedKernel.Application.Abstractions;
 using ServiceDesk.SharedKernel.Authorization;
 using ServiceDesk.Platform.Persistence;
 using Xunit;
@@ -60,6 +62,96 @@ public sealed class IdentityPersistenceTests(ServiceDeskWebApplicationFactory fa
         var user = await freshScope.ServiceProvider.GetRequiredService<IUserProfileGateway>()
             .FindByIdAsync(userId, default);
         Assert.Equal("Example User", user!.FullName);
+    }
+
+    [Fact]
+    public async Task UserDirectoryReturnsDepartmentAndNullForMissingProfile()
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var account = await scope.ServiceProvider.GetRequiredService<IAuthAccountGateway>()
+            .CreateRequesterAsync($"department-{Guid.NewGuid()}@test.invalid", "Test@1234", null, default);
+        var userId = Guid.Parse(account.User!.UserId);
+        var directory = scope.ServiceProvider.GetRequiredService<IUserDirectory>();
+        Assert.Null(await directory.FindDepartmentIdAsync(userId));
+
+        var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var department = Department.Create($"IT-{Guid.NewGuid():N}", "IT", null, DateTime.UtcNow);
+        context.Departments.Add(department);
+        context.UserProfiles.Add(UserProfile.Create(userId.ToString(), department.Id, DateTime.UtcNow));
+        await context.SaveChangesAsync();
+
+        Assert.Equal(department.Id, await directory.FindDepartmentIdAsync(userId));
+    }
+
+    [Fact]
+    public async Task AdminGatewayCreatesUserAndPersistsDepartmentProfile()
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var roles = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
+        if (!await roles.RoleExistsAsync(RoleNames.Requester)) await roles.CreateAsync(new IdentityRole(RoleNames.Requester));
+        var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var department = Department.Create($"IT-{Guid.NewGuid():N}", "IT", null, DateTime.UtcNow);
+        context.Departments.Add(department);
+        await context.SaveChangesAsync();
+
+        var email = $"admin-create-{Guid.NewGuid()}@test.invalid";
+        var result = await scope.ServiceProvider.GetRequiredService<IUserAdminGateway>().CreateAdminUserAsync(
+            email, "Test@1234", "New User", null, [RoleNames.Requester], department.Id, true, DateTime.UtcNow, default);
+
+        Assert.NotNull(result.User);
+        Assert.Equal(department.Id, result.User.DepartmentId);
+        Assert.Equal("IT", result.User.DepartmentName);
+        Assert.True(await context.UserProfiles.AnyAsync(profile => profile.UserId == result.User.UserId && profile.DepartmentId == department.Id));
+    }
+
+    [Fact]
+    public async Task UpdateDepartmentUpsertsProfileIdempotently()
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var accounts = scope.ServiceProvider.GetRequiredService<IAuthAccountGateway>();
+        var user = (await accounts.CreateRequesterAsync($"profile-upsert-{Guid.NewGuid():N}@test.invalid", "Test@1234", null, default)).User!;
+        var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var department = Department.Create($"D-{Guid.NewGuid():N}", "IT", null, DateTime.UtcNow);
+        context.Departments.Add(department);
+        await context.SaveChangesAsync();
+
+        var gateway = scope.ServiceProvider.GetRequiredService<IUserProfileGateway>();
+        var firstUpdate = new DateTime(2026, 12, 22, 4, 59, 0, DateTimeKind.Utc);
+        var secondUpdate = new DateTime(2026, 12, 22, 5, 0, 0, DateTimeKind.Utc);
+        Assert.True(await gateway.UpdateDepartmentAsync(user.UserId, department.Id, firstUpdate, default));
+        Assert.True(await gateway.UpdateDepartmentAsync(user.UserId, department.Id, secondUpdate, default));
+
+        var profiles = await context.UserProfiles.AsNoTracking().Where(profile => profile.UserId == user.UserId).ToListAsync();
+        var profile = Assert.Single(profiles);
+        Assert.Equal(department.Id, profile.DepartmentId);
+        Assert.Equal(secondUpdate, profile.UpdatedAt);
+        Assert.False(await gateway.UpdateDepartmentAsync(user.UserId, Guid.NewGuid(), DateTime.UtcNow, default));
+    }
+
+    [Fact]
+    public async Task AdminListLeftJoinsUsersWithoutProfilesAndFiltersByDepartment()
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var accounts = scope.ServiceProvider.GetRequiredService<IAuthAccountGateway>();
+        var prefix = $"admin-list-{Guid.NewGuid():N}";
+        var withoutProfile = (await accounts.CreateRequesterAsync($"{prefix}-none@test.invalid", "Test@1234", null, default)).User!;
+        var withProfile = (await accounts.CreateRequesterAsync($"{prefix}-dept@test.invalid", "Test@1234", null, default)).User!;
+        var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var department = Department.Create($"D-{Guid.NewGuid():N}", "Support", null, DateTime.UtcNow);
+        context.Departments.Add(department);
+        await context.SaveChangesAsync();
+        Assert.True(await scope.ServiceProvider.GetRequiredService<IUserProfileGateway>()
+            .UpdateDepartmentAsync(withProfile.UserId, department.Id, DateTime.UtcNow, default));
+
+        var gateway = scope.ServiceProvider.GetRequiredService<IUserAdminGateway>();
+        var all = await gateway.ListAdminUsersAsync(1, 20, null, default, prefix);
+        Assert.Equal(2, all.TotalCount);
+        Assert.Null(Assert.Single(all.Items, item => item.UserId == withoutProfile.UserId).DepartmentId);
+        Assert.Equal(department.Id, Assert.Single(all.Items, item => item.UserId == withProfile.UserId).DepartmentId);
+
+        var filtered = await gateway.ListAdminUsersAsync(1, 20, null, default, prefix, department.Id);
+        Assert.Equal(1, filtered.TotalCount);
+        Assert.Equal(withProfile.UserId, Assert.Single(filtered.Items).UserId);
     }
 
     [Fact]

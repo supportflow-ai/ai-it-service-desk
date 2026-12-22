@@ -11,6 +11,7 @@
     <ProjectReference Include="..\..\src\backend\Modules\AIAssistance\ServiceDesk.Modules.AIAssistance.csproj" />
     <ProjectReference Include="..\..\src\backend\Modules\Identity\ServiceDesk.Modules.Identity.csproj" />
     <ProjectReference Include="..\..\src\backend\Modules\Knowledge\ServiceDesk.Modules.Knowledge.csproj" />
+    <ProjectReference Include="..\..\src\backend\Modules\Notifications\ServiceDesk.Modules.Notifications.csproj" />
     <ProjectReference Include="..\..\src\backend\Modules\Ticketing\ServiceDesk.Modules.Ticketing.csproj" />
   </ItemGroup>
 

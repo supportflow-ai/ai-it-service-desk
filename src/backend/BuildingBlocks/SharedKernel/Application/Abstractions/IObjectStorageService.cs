@@ -34,6 +34,8 @@ Task<StorageObjectPage> ListAsync(string bucket, string prefix, string? continua
 
 Task<byte[]> ReadAsync(string bucket, string key, string expectedETag, int maxBytes, CancellationToken cancellationToken = default);
 
+Task<byte[]> ReadPrefixAsync(string bucket, string key, string expectedETag, int maxBytes, CancellationToken cancellationToken = default);
+
     Task CopyAsync(
         string bucket,
         string source,
@@ -50,5 +52,6 @@ Task<byte[]> ReadAsync(string bucket, string key, string expectedETag, int maxBy
         string bucketName,
         string objectName,
         int expiryInSeconds = 300,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        bool inline = false);
 }

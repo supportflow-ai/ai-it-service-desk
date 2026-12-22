@@ -23,7 +23,8 @@ internal sealed class AssignTicketUseCase(
     IAgentDirectory agentDirectory,
     ISupportTeamMembershipReader membershipReader,
     ICurrentUser currentUser,
-    IClock clock) : IAssignTicket
+    IClock clock,
+    INotificationPublisher? notificationPublisher = null) : IAssignTicket
 {
     public async Task<TicketDto> ExecuteAsync(AssignTicketCommand command, CancellationToken cancellationToken = default)
     {
@@ -68,6 +69,11 @@ internal sealed class AssignTicketUseCase(
         var now = clock.UtcNow.UtcDateTime;
         TicketCommandGuard.ApplyRule(ticket, t => t.Assign(command.AgentId, now), includeArgumentErrors: true);
 
-        return await TicketCommandGuard.SaveWithSystemAuditAsync(writer, ticket, actorId, "Yêu cầu đã được phân công cho kỹ thuật viên.", now, cancellationToken);
+        var saved = await TicketCommandGuard.SaveWithSystemAuditAsync(writer, ticket, actorId, "Yêu cầu đã được phân công cho kỹ thuật viên.", now, cancellationToken);
+        await TicketNotificationHelper.SafeEnqueueAsync(
+            notificationPublisher,
+            TicketNotificationHelper.BuildTicketAssigned(saved, command.AgentId, actorId),
+            cancellationToken);
+        return saved;
     }
 }

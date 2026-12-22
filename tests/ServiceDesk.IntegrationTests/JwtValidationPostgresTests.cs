@@ -45,6 +45,7 @@ public sealed class JwtValidationPostgresTests(TicketIdempotencyPostgresFixture 
     {
         var claims = new List<Claim>();
         if (mode != "missing-subject") claims.Add(new Claim(ClaimTypes.NameIdentifier, user.UserId));
+        if (mode != "missing-jti") claims.Add(new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString("N")));
         if (mode != "missing-stamp") claims.Add(new Claim(JwtTokenGenerator.SecurityStampClaimType,
             mode == "wrong-stamp" ? "wrong-stamp" : mode == "blank-stamp" ? " " : user.SecurityStamp!));
         var token = new JwtSecurityToken(
@@ -75,6 +76,7 @@ public sealed class JwtValidationPostgresTests(TicketIdempotencyPostgresFixture 
     [InlineData("audience")]
     [InlineData("expired")]
     [InlineData("missing-subject")]
+    [InlineData("missing-jti")]
     [InlineData("missing-stamp")]
     [InlineData("blank-stamp")]
     [InlineData("wrong-stamp")]
@@ -138,9 +140,24 @@ public sealed class JwtValidationPostgresTests(TicketIdempotencyPostgresFixture 
             else if (change == "roles")
                 Assert.True((await scope.ServiceProvider.GetRequiredService<IUserAdminGateway>().AssignRolesAsync(user.UserId, [RoleNames.Agent], DateTime.UtcNow, default)).Succeeded);
             else
-                Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsJsonAsync("/api/auth/revoke", new { refreshToken = auth.RefreshToken })).StatusCode);
+            {
+                using var revoke = new HttpRequestMessage(HttpMethod.Post, "/api/auth/revoke")
+                {
+                    Content = JsonContent.Create(new { refreshToken = auth.RefreshToken })
+                };
+                revoke.Headers.Authorization = new AuthenticationHeaderValue("Bearer", auth.Token);
+                using var response = await client.SendAsync(revoke);
+                Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+            }
         }
-        await AssertBothHostsAsync(auth.Token!, HttpStatusCode.Unauthorized);
+        if (change == "revoke")
+        {
+            await AssertBothHostsAsync(auth.Token!, HttpStatusCode.Unauthorized);
+        }
+        else
+        {
+            await AssertBothHostsAsync(auth.Token!, HttpStatusCode.Unauthorized);
+        }
     }
 
 [Fact]
@@ -188,7 +205,9 @@ public sealed class JwtValidationPostgresTests(TicketIdempotencyPostgresFixture 
         var refreshed = (await refresh.Content.ReadFromJsonAsync<AuthResult>())!;
         foreach (var token in new[] { registered.Token!, loggedIn.Token!, refreshed.Token! })
         {
-            Assert.Contains(new JwtSecurityTokenHandler().ReadJwtToken(token).Claims,
+            var jwt = new JwtSecurityTokenHandler().ReadJwtToken(token);
+            Assert.Matches("^[0-9a-f]{32}$", jwt.Id);
+            Assert.Contains(jwt.Claims,
                 c => c.Type == JwtTokenGenerator.SecurityStampClaimType && !string.IsNullOrWhiteSpace(c.Value));
             await AssertBothHostsAsync(token, HttpStatusCode.OK);
         }

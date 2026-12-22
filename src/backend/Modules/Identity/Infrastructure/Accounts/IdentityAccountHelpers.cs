@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using ServiceDesk.Modules.Identity.Application.Contracts;
 using ServiceDesk.Modules.Identity.Domain;
+using ServiceDesk.SharedKernel.Application.Abstractions;
 using ServiceDesk.SharedKernel.Authorization;
 
 namespace ServiceDesk.Modules.Identity.Infrastructure.Accounts;
@@ -28,13 +29,32 @@ internal static class IdentityAccountHelpers
             .Where(r => r.UserId == userId && r.RevokedAt == null)
             .ExecuteUpdateAsync(setters => setters.SetProperty(r => r.RevokedAt, revokedAt), cancellationToken);
 
-    internal static async Task<UserInfo> ToUserAsync(UserManager<IdentityUser> users, IdentityUser user) => new()
+    internal static async Task<UserInfo> ToUserAsync(
+        UserManager<IdentityUser> users,
+        DbContext context,
+        IdentityUser user,
+        IObjectStorageService storage,
+        CancellationToken cancellationToken = default)
     {
-        UserId = user.Id,
-        Email = user.Email!,
-        FullName = (await users.GetClaimsAsync(user)).FirstOrDefault(c => c.Type == ClaimTypes.Name)?.Value,
-        PhoneNumber = user.PhoneNumber,
-        Roles = (await users.GetRolesAsync(user)).ToArray(),
-        SecurityStamp = user.SecurityStamp
-    };
+        var profile = await context.Set<UserProfile>().AsNoTracking()
+            .Where(value => value.UserId == user.Id)
+            .Select(value => new { value.DepartmentId, value.AvatarUrl, value.AvatarStorageKey, DepartmentName = value.Department == null ? null : value.Department.Name })
+            .SingleOrDefaultAsync(cancellationToken);
+        var avatarUrl = profile?.AvatarStorageKey is { } storageKey
+            ? await storage.GetPresignedDownloadUrlAsync(storage.DefaultBucket, storageKey,
+                storage.DownloadExpirySeconds, cancellationToken, inline: true)
+            : profile?.AvatarUrl;
+        return new UserInfo
+        {
+            UserId = user.Id,
+            Email = user.Email!,
+            FullName = (await users.GetClaimsAsync(user)).FirstOrDefault(c => c.Type == ClaimTypes.Name)?.Value,
+            PhoneNumber = user.PhoneNumber,
+            Roles = (await users.GetRolesAsync(user)).ToArray(),
+            SecurityStamp = user.SecurityStamp,
+            DepartmentId = profile?.DepartmentId,
+            DepartmentName = profile?.DepartmentName,
+            AvatarUrl = avatarUrl
+        };
+    }
 }

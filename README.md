@@ -65,7 +65,7 @@ src/backend/
     Api/                     # HTTP Host: Program.cs, Authentication/, Endpoints/, Middleware/, OpenApi/, Dockerfile
     Worker/                  # Background Host: SlaEvaluationWorker, AttachmentReconciliationWorker, Dockerfile
     Migrator/                # DB CLI: migrate, seed-roles, bootstrap-admin, check-production, Dockerfile
-  Platform/                  # Shared infra: ApplicationDbContext, 21 EF Migrations, R2ObjectStorageService, Clock
+  Platform/                  # Shared infra: ApplicationDbContext, 26 EF Migrations, R2ObjectStorageService, Clock
   BuildingBlocks/
     SharedKernel/            # RoleNames, PolicyNames, ICurrentUser, IUserDirectory, IObjectStorageService, shared exceptions
     SharedKernel.Web/        # ApiErrorFilter, ExceptionOrigin
@@ -165,7 +165,7 @@ See [docs/runbooks/environment-runbook.md](docs/runbooks/environment-runbook.md)
 
 | Command | Purpose | Safety Notes |
 | --- | --- | --- |
-| `migrate` | Apply all 21 EF Core migrations | Run as `servicedesk_migrator`, then execute `scripts/sql/lockdown_post_migrate.sql` |
+| `migrate` | Apply all 26 EF Core migrations | Run as `servicedesk_migrator`, then execute `scripts/sql/lockdown_post_migrate.sql` |
 | `seed-roles` | Seed the 3 standard roles (`Requester`, `Agent`, `Admin`) | Idempotent; run after `migrate` |
 | `bootstrap-admin` | Create initial Admin account (`BootstrapAdmin__*`) | One-time process; rejects if account already exists |
 | `check-production` | Verify no default demo passwords remain | Run before opening Production traffic |
@@ -259,7 +259,7 @@ Run the test suite inside the official `.NET 10 SDK` Linux container (matching `
 | Layer | Technology | Role |
 | --- | --- | --- |
 | **Runtime & Web** | .NET 10, ASP.NET Core Minimal APIs | Modular Monolith HTTP API, Background Worker, Migrator CLI |
-| **Data & ORM** | PostgreSQL 17 (`pgvector`), EF Core | Relational persistence, `xmin` optimistic concurrency, `FOR UPDATE` locking, 21 migrations |
+| **Data & ORM** | PostgreSQL 17 (`pgvector`), EF Core | Relational persistence, `xmin` optimistic concurrency, `FOR UPDATE` locking, 26 migrations |
 | **Storage & Security** | Cloudflare R2 (`AWSSDK.S3`), ClamAV, JWT + OTP | Presigned PUT/GET attachments, fail-closed malware scan, `HttpOnly` dual-proof web sessions |
 | **Quality & Testing** | xUnit, NetArchTest, Mono.Cecil, Testcontainers | Unit/Application tests, IL architecture enforcement, real PostgreSQL & R2 integration |
 | **CI/CD & Packaging** | GitHub Actions, Gitleaks, Docker, GHCR | Secret scanning, locked-mode Release builds, SBOM/Provenance container publishing |
@@ -281,4 +281,4 @@ Run the test suite inside the official `.NET 10 SDK` Linux container (matching `
 ## 🤝 Contributing & Compatibility
 
 - Branch from `dev` using `<type>/<short-kebab-description>`, and write commit/PR messages in accented Vietnamese following `<loại>(<phạm vi>): <mô tả tiếng Việt>` ([details](docs/process/branch-commit-pr-convention.md)).
-- Preserve backward compatibility for the HTTP contract (`openapi-baseline.json`), persisted enum values, and all 21 released EF Core migrations; never rewrite Git history.
+- Preserve backward compatibility for the HTTP contract (`openapi-baseline.json`), persisted enum values, and all 26 EF Core migrations; never rewrite Git history.

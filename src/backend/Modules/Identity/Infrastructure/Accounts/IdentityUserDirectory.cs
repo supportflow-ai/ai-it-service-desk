@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using ServiceDesk.Modules.Identity.Domain;
 using ServiceDesk.SharedKernel.Application.Abstractions;
 
 namespace ServiceDesk.Modules.Identity.Infrastructure.Accounts;
@@ -44,5 +45,36 @@ internal sealed class IdentityUserDirectory(DbContext context) : IUserDirectory
             .Select(c => new { c.UserId, c.ClaimValue })
             .ToListAsync(cancellationToken);
         return claims.GroupBy(c => c.UserId).ToDictionary(g => Guid.Parse(g.Key), g => g.First().ClaimValue!);
+    }
+
+    public Task<Guid?> FindDepartmentIdAsync(Guid userId, CancellationToken cancellationToken = default) =>
+        context.Set<UserProfile>().AsNoTracking()
+            .Where(profile => profile.UserId == userId.ToString())
+            .Select(profile => profile.DepartmentId)
+            .SingleOrDefaultAsync(cancellationToken);
+
+    public Task<string?> FindEmailAsync(Guid userId, CancellationToken cancellationToken = default)
+    {
+        var id = userId.ToString();
+        return context.Set<IdentityUser>().AsNoTracking()
+            .Where(u => u.Id == id && u.Email != null && u.Email != "")
+            .Select(u => u.Email)
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, string>> FindEmailsAsync(IReadOnlyCollection<Guid> userIds, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(userIds);
+        if (userIds.Count == 0) return new Dictionary<Guid, string>();
+        var ids = userIds.Select(id => id.ToString()).Distinct().ToArray();
+        var users = await context.Set<IdentityUser>().AsNoTracking()
+            .Where(u => ids.Contains(u.Id) && u.Email != null && u.Email != "")
+            .Select(u => new { u.Id, u.Email })
+            .ToListAsync(cancellationToken);
+        return users
+            .Select(u => (Parsed: Guid.TryParse(u.Id, out var parsed) ? parsed : Guid.Empty, u.Email))
+            .Where(item => item.Parsed != Guid.Empty && !string.IsNullOrWhiteSpace(item.Email))
+            .GroupBy(item => item.Parsed)
+            .ToDictionary(g => g.Key, g => g.First().Email!);
     }
 }

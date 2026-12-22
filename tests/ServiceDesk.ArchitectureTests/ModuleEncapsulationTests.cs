@@ -12,7 +12,7 @@ public sealed class ModuleEncapsulationTests
     internal static readonly string[] ProductionAssemblies =
     [
         "ServiceDesk.SharedKernel", "ServiceDesk.SharedKernel.Web",
-        "ServiceDesk.Modules.Identity", "ServiceDesk.Modules.Ticketing", "ServiceDesk.Modules.Knowledge", "ServiceDesk.Modules.AIAssistance",
+        "ServiceDesk.Modules.Identity", "ServiceDesk.Modules.Ticketing", "ServiceDesk.Modules.Knowledge", "ServiceDesk.Modules.AIAssistance", "ServiceDesk.Modules.Notifications",
         "ServiceDesk.Platform", "ServiceDesk.Api", "ServiceDesk.Worker", "ServiceDesk.Migrator"
     ];
 

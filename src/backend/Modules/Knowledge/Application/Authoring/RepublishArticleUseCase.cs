@@ -1,6 +1,7 @@
 using ServiceDesk.Modules.Knowledge.Application.Authorization;
 using ServiceDesk.Modules.Knowledge.Application.Contracts;
 using ServiceDesk.Modules.Knowledge.Application.Ports;
+using ServiceDesk.Modules.Knowledge.Domain;
 using ServiceDesk.SharedKernel.Application.Abstractions;
 using ServiceDesk.SharedKernel.Application;
 using ServiceDesk.SharedKernel.Authorization;
@@ -12,7 +13,8 @@ public record RepublishArticleCommand(
     string Title,
     string Content,
     IReadOnlyList<string>? Tags = null,
-    uint? ExpectedRevision = null
+    uint? ExpectedRevision = null,
+    ArticleVisibility? Visibility = null
 );
 
 public interface IRepublishArticle
@@ -58,7 +60,7 @@ internal sealed class RepublishArticleUseCase(
         }
 
         var publisherId = AuthenticatedActor.RequireId(currentUser);
-        article.Republish(command.Title, command.Content, command.Tags, publisherId, clock.UtcNow.UtcDateTime);
+        article.Republish(command.Title, command.Content, command.Tags, publisherId, clock.UtcNow.UtcDateTime, command.Visibility);
 
         var updated = await writer.UpdateArticleAsync(article, command.ExpectedRevision, cancellationToken);
         if (indexTrigger is not null)

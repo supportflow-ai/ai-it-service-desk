@@ -8,7 +8,11 @@ namespace ServiceDesk.Modules.Identity.Application.Ports;
 /// </summary>
 public interface IUserAdminGateway
 {
-    Task<AdminUserPage> ListAdminUsersAsync(int page, int pageSize, string? role, CancellationToken ct, string? query = null);
+    Task<AdminUserPage> ListAdminUsersAsync(int page, int pageSize, string? role, CancellationToken ct, string? query = null, Guid? departmentId = null);
+
+    Task<AccountCreation> CreateAdminUserAsync(
+        string email, string password, string? fullName, string? phoneNumber, IReadOnlyList<string> roles,
+        Guid? departmentId, bool emailConfirmed, DateTime now, CancellationToken cancellationToken);
 
     /// <summary>Lấy danh sách người dùng theo vai trò cụ thể.</summary>
     Task<IReadOnlyList<UserDirectoryEntry>> GetUsersInRoleAsync(string roleName, CancellationToken cancellationToken);

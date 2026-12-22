@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using NpgsqlTypes;
 using ServiceDesk.Modules.Knowledge.Domain;
 
 namespace ServiceDesk.Modules.Knowledge.Infrastructure.Configurations;
@@ -32,6 +33,12 @@ internal sealed class ArticleConfiguration : IEntityTypeConfiguration<Article>
             .HasConversion<int>()
             .IsRequired();
 
+        entity.Property(a => a.Visibility)
+            .HasColumnName("visibility")
+            .HasConversion<int>()
+            .HasDefaultValue(ArticleVisibility.Public)
+            .IsRequired();
+
         entity.Property(a => a.AuthorId)
             .HasColumnName("author_id")
             .IsRequired();
@@ -59,6 +66,13 @@ internal sealed class ArticleConfiguration : IEntityTypeConfiguration<Article>
             .ValueGeneratedOnAddOrUpdate()
             .IsConcurrencyToken();
 
+        entity.Property<NpgsqlTsVector>("search_vector")
+            .HasColumnName("search_vector")
+            .HasColumnType("tsvector")
+            .HasComputedColumnSql(
+                "setweight(to_tsvector('simple', coalesce(public.immutable_unaccent(title), '')), 'A') || setweight(to_tsvector('simple', coalesce(public.immutable_unaccent(content), '')), 'B')",
+                stored: true);
+
         entity.HasMany(a => a.Tags)
             .WithOne()
             .HasForeignKey(t => t.ArticleId)
@@ -77,5 +91,8 @@ internal sealed class ArticleConfiguration : IEntityTypeConfiguration<Article>
         entity.HasIndex(a => a.AuthorId);
         entity.HasIndex(a => a.CreatedAt);
         entity.HasIndex(a => a.Title);
+        entity.HasIndex("search_vector")
+            .HasDatabaseName("ix_articles_search_vector")
+            .HasMethod("GIN");
     }
 }

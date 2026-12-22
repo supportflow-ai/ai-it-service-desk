@@ -47,6 +47,50 @@ public static class SupportTeamEndpoints
         .Produces(StatusCodes.Status401Unauthorized)
         .Produces(StatusCodes.Status404NotFound);
 
+        group.MapGet("/routing-rules", async (
+            [FromServices] IGetCategoryRoutingRules getRoutingRules,
+            CancellationToken ct) =>
+        {
+            var rules = await getRoutingRules.ExecuteAsync(ct);
+            return Results.Ok(rules);
+        })
+        .WithName("GetCategoryRoutingRules")
+        .RequireAuthorization(PolicyNames.RequireAgent)
+        .Produces<IReadOnlyList<CategoryRoutingRuleDto>>(StatusCodes.Status200OK)
+        .Produces(StatusCodes.Status401Unauthorized)
+        .Produces(StatusCodes.Status403Forbidden);
+
+        group.MapPut("/routing-rules/{categoryId}", async (
+            string categoryId,
+            [FromBody] UpsertCategoryRoutingRuleRequest request,
+            [FromServices] IUpsertCategoryRoutingRule upsertRoutingRule,
+            CancellationToken ct) =>
+        {
+            var rule = await upsertRoutingRule.ExecuteAsync(categoryId, request, ct);
+            return Results.Ok(rule);
+        })
+        .WithName("UpsertCategoryRoutingRule")
+        .RequireAuthorization(PolicyNames.RequireAdmin)
+        .Produces<CategoryRoutingRuleDto>(StatusCodes.Status200OK)
+        .Produces(StatusCodes.Status400BadRequest)
+        .Produces(StatusCodes.Status401Unauthorized)
+        .Produces(StatusCodes.Status403Forbidden)
+        .Produces(StatusCodes.Status404NotFound);
+
+        group.MapDelete("/routing-rules/{categoryId}", async (
+            string categoryId,
+            [FromServices] IDeleteCategoryRoutingRule deleteRoutingRule,
+            CancellationToken ct) =>
+        {
+            await deleteRoutingRule.ExecuteAsync(categoryId, ct);
+            return Results.NoContent();
+        })
+        .WithName("DeleteCategoryRoutingRule")
+        .RequireAuthorization(PolicyNames.RequireAdmin)
+        .Produces(StatusCodes.Status204NoContent)
+        .Produces(StatusCodes.Status401Unauthorized)
+        .Produces(StatusCodes.Status403Forbidden);
+
         // POST /api/support-teams/{id}/members: Thêm thành viên vào nhóm hỗ trợ
         group.MapPost("/{id:guid}/members", async (
             Guid id,

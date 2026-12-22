@@ -31,7 +31,8 @@ internal sealed class ResolveTicketUseCase(
     ITicketWriter writer,
     ISupportTeamMembershipReader membershipReader,
     ICurrentUser currentUser,
-    IClock clock) : IResolveTicket
+    IClock clock,
+    INotificationPublisher? notificationPublisher = null) : IResolveTicket
 {
     public async Task<TicketDto> ExecuteAsync(ResolveTicketCommand command, CancellationToken cancellationToken = default)
     {
@@ -64,6 +65,11 @@ internal sealed class ResolveTicketUseCase(
             ? "Yêu cầu đã được đánh dấu giải quyết xong."
             : $"Yêu cầu đã được đánh dấu giải quyết xong. Giải pháp: {command.ResolutionNote.Trim()}";
 
-        return await TicketCommandGuard.SaveWithSystemAuditAsync(writer, ticket, actorId, auditMessage, now, cancellationToken);
+        var saved = await TicketCommandGuard.SaveWithSystemAuditAsync(writer, ticket, actorId, auditMessage, now, cancellationToken);
+        await TicketNotificationHelper.SafeEnqueueAsync(
+            notificationPublisher,
+            TicketNotificationHelper.BuildStatusChangedForRequester(saved, TicketStatus.Resolved, actorId),
+            cancellationToken);
+        return saved;
     }
 }
