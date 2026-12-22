@@ -7,6 +7,7 @@ COPY src/backend/BuildingBlocks/SharedKernel.Web/ServiceDesk.SharedKernel.Web.cs
 COPY src/backend/Modules/AIAssistance/ServiceDesk.Modules.AIAssistance.csproj src/backend/Modules/AIAssistance/packages.lock.json src/backend/Modules/AIAssistance/
 COPY src/backend/Modules/Identity/ServiceDesk.Modules.Identity.csproj src/backend/Modules/Identity/packages.lock.json src/backend/Modules/Identity/
 COPY src/backend/Modules/Knowledge/ServiceDesk.Modules.Knowledge.csproj src/backend/Modules/Knowledge/packages.lock.json src/backend/Modules/Knowledge/
+COPY src/backend/Modules/Notifications/ServiceDesk.Modules.Notifications.csproj src/backend/Modules/Notifications/packages.lock.json src/backend/Modules/Notifications/
 COPY src/backend/Modules/Ticketing/ServiceDesk.Modules.Ticketing.csproj src/backend/Modules/Ticketing/packages.lock.json src/backend/Modules/Ticketing/
 COPY src/backend/Hosts/Api/ServiceDesk.Api.csproj src/backend/Hosts/Api/packages.lock.json src/backend/Hosts/Api/
 COPY src/backend/Hosts/Migrator/ServiceDesk.Migrator.csproj src/backend/Hosts/Migrator/packages.lock.json src/backend/Hosts/Migrator/

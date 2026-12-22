@@ -6,10 +6,11 @@ using ServiceDesk.Modules.Identity.Application.Contracts;
 using ServiceDesk.Modules.Identity.Application.Ports;
 using ServiceDesk.Modules.Identity.Domain;
 using ServiceDesk.SharedKernel.Authorization;
+using ServiceDesk.SharedKernel.Application.Abstractions;
 
 namespace ServiceDesk.Modules.Identity.Infrastructure.Accounts;
 
-internal sealed class AuthAccountGateway(UserManager<IdentityUser> users, DbContext context) : IAuthAccountGateway
+internal sealed class AuthAccountGateway(UserManager<IdentityUser> users, DbContext context, IObjectStorageService storage) : IAuthAccountGateway
 {
     private static readonly IdentityUser DummyUser = new() { UserName = "dummy", Email = "dummy@invalid" };
     private static readonly string DummyPasswordHash = new PasswordHasher<IdentityUser>().HashPassword(DummyUser, "Dummy@123456789!");
@@ -32,7 +33,7 @@ internal sealed class AuthAccountGateway(UserManager<IdentityUser> users, DbCont
             var claim = await users.AddClaimAsync(user, new Claim(ClaimTypes.Name, fullName.Trim()));
             if (!claim.Succeeded) return new(null, claim.Errors.Select(e => e.Description).ToArray());
         }
-        var result = await IdentityAccountHelpers.ToUserAsync(users, user);
+        var result = await IdentityAccountHelpers.ToUserAsync(users, context, user, storage, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return new(result, []);
     }
@@ -104,7 +105,7 @@ internal sealed class AuthAccountGateway(UserManager<IdentityUser> users, DbCont
         IdentityAccountHelpers.EnsureSecurityWrite(reset);
         if (await users.IsLockedOutAsync(user)) return null;
         await onVerified(user);
-        var result = await IdentityAccountHelpers.ToUserAsync(users, user);
+        var result = await IdentityAccountHelpers.ToUserAsync(users, context, user, storage, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         await transaction.CommitAsync(cancellationToken);
         return result;

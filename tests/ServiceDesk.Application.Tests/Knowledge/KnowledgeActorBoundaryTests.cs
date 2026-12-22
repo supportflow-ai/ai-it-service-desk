@@ -13,7 +13,7 @@ public sealed class KnowledgeActorBoundaryTests
 {
     public static IEnumerable<object?[]> InvalidActors()
     {
-        foreach (var operation in new[] { "detail", "versions", "tags", "search", "create", "update", "publish", "republish", "archive" })
+        foreach (var operation in new[] { "detail", "versions", "tags", "search", "create", "update", "publish", "republish", "archive", "unarchive", "delete", "vote", "remove-vote" })
         {
             yield return [operation, false, Guid.NewGuid().ToString()];
             foreach (var id in new[] { null, "", "invalid", Guid.Empty.ToString() }) yield return [operation, true, id];
@@ -45,6 +45,10 @@ public sealed class KnowledgeActorBoundaryTests
             "update" => () => new UpdateDraftArticleUseCase(writer.Object, user.Object, clock.Object).ExecuteAsync(new(article.Id, "New title", "New content", null, 1)),
             "publish" => () => new PublishArticleUseCase(writer.Object, user.Object, clock.Object).ExecuteAsync(new(article.Id, 1)),
             "republish" => () => new RepublishArticleUseCase(writer.Object, user.Object, clock.Object).ExecuteAsync(new(article.Id, "New title", "New content", null, 1)),
+            "unarchive" => () => new UnarchiveArticleUseCase(writer.Object, user.Object, clock.Object).ExecuteAsync(new(article.Id, 1)),
+            "delete" => () => new DeleteDraftArticleUseCase(writer.Object, user.Object).ExecuteAsync(new(article.Id, 1)),
+            "vote" => () => new VoteArticleUseCase(queries.Object, Mock.Of<IArticleVoteStore>(), user.Object, clock.Object).ExecuteAsync(Guid.NewGuid(), true),
+            "remove-vote" => () => new RemoveArticleVoteUseCase(queries.Object, Mock.Of<IArticleVoteStore>(), user.Object).ExecuteAsync(Guid.NewGuid()),
             _ => () => new ArchiveArticleUseCase(writer.Object, user.Object, clock.Object).ExecuteAsync(new(article.Id, 1))
         };
         await Assert.ThrowsAsync<UnauthorizedAccessException>(run);

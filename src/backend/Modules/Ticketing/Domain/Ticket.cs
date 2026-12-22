@@ -103,7 +103,8 @@ public class Ticket
         string description,
         string categoryId,
         DateTime createdAt,
-        Guid? requesterDepartmentId = null)
+        Guid? requesterDepartmentId = null,
+        Guid? initialSupportTeamId = null)
     {
         if (requesterId == Guid.Empty)
         {
@@ -121,7 +122,7 @@ public class Ticket
             Description = normalizedDescription,
             CategoryId = categoryId,
             Status = TicketStatus.Submitted,
-            SupportTeamId = SupportTeam.ManualTriageId,
+            SupportTeamId = initialSupportTeamId ?? SupportTeam.ManualTriageId,
             Impact = Domain.Impact.Medium,
             Urgency = Domain.Urgency.Medium,
             Priority = Domain.Priority.P3,

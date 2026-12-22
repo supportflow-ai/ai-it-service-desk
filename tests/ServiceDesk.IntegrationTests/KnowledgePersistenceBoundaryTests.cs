@@ -94,9 +94,9 @@ public sealed class KnowledgePersistenceBoundaryTests(TicketIdempotencyPostgresF
         Assert.Equal(2, publicPage.TotalCount);
         Assert.Single(publicPage.Items);
         Assert.NotEqual(publicPage.Items[0].Id, Assert.Single(nextPage.Items).Id);
-        var own = await query.SearchStaffAsync(keyword, null, null, new KnowledgeReadScope.Author(author), 1, 1);
+        var own = await query.SearchStaffAsync(keyword, null, null, null, new KnowledgeReadScope.Author(author), 1, 1);
         Assert.Equal(4, own.TotalCount);
         Assert.Single(own.Items);
-        Assert.DoesNotContain(await query.GetTagsAsync(), t => t.Name == keyword);
+        Assert.DoesNotContain(await query.GetTagsAsync(new KnowledgeReadScope.Public()), t => t.Name == keyword);
     }
 }

@@ -1,15 +1,19 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using ServiceDesk.Modules.Identity.Application.Contracts;
 using ServiceDesk.Modules.Identity.Application.Users;
 using ServiceDesk.Modules.Identity.Application.Ports;
 using ServiceDesk.Modules.Identity.Infrastructure.Security;
+using ServiceDesk.Modules.Identity.Domain;
+using ServiceDesk.SharedKernel.Application;
 using ServiceDesk.SharedKernel.Authorization;
+using ServiceDesk.SharedKernel.Application.Abstractions;
 
 namespace ServiceDesk.Modules.Identity.Infrastructure.Accounts;
 
-internal sealed class UserAdminGateway(UserManager<IdentityUser> users, DbContext context) : IUserAdminGateway
+internal sealed class UserAdminGateway(UserManager<IdentityUser> users, DbContext context, IObjectStorageService storage) : IUserAdminGateway
 {
     public async Task<IReadOnlyList<UserDirectoryEntry>> GetUsersInRoleAsync(string roleName, CancellationToken cancellationToken)
     {
@@ -24,7 +28,7 @@ internal sealed class UserAdminGateway(UserManager<IdentityUser> users, DbContex
             .ToListAsync(cancellationToken);
     }
 
-    public async Task<AdminUserPage> ListAdminUsersAsync(int page, int pageSize, string? role, CancellationToken ct, string? query = null)
+    public async Task<AdminUserPage> ListAdminUsersAsync(int page, int pageSize, string? role, CancellationToken ct, string? query = null, Guid? departmentId = null)
     {
         var memberships = from link in context.Set<IdentityUserRole<string>>()
                           join item in context.Set<IdentityRole>() on link.RoleId equals item.Id
@@ -32,6 +36,8 @@ internal sealed class UserAdminGateway(UserManager<IdentityUser> users, DbContex
         var usersQuery = users.Users.AsNoTracking();
         if (role is not null)
             usersQuery = usersQuery.Where(user => memberships.Any(m => m.UserId == user.Id && m.Role == role));
+        if (departmentId.HasValue)
+            usersQuery = usersQuery.Where(user => context.Set<UserProfile>().Any(profile => profile.UserId == user.Id && profile.DepartmentId == departmentId));
         if (!string.IsNullOrWhiteSpace(query))
         {
             var pattern = $"%{EscapeLike(query.Trim().ToLowerInvariant())}%";
@@ -45,12 +51,21 @@ internal sealed class UserAdminGateway(UserManager<IdentityUser> users, DbContex
         var now = DateTimeOffset.UtcNow;
         await using var snapshot = await context.Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, ct);
         var count = await usersQuery.CountAsync(ct);
-        var pageRows = await usersQuery.Select(user => new
+        var pageRows = await (from user in usersQuery
+            join profile in context.Set<UserProfile>().AsNoTracking() on user.Id equals profile.UserId into profiles
+            from profile in profiles.DefaultIfEmpty()
+            join department in context.Set<Department>().AsNoTracking() on profile.DepartmentId equals department.Id into departments
+            from department in departments.DefaultIfEmpty()
+            select new
             {
                 user.Id,
                 user.Email,
                 user.LockoutEnd,
                 user.ConcurrencyStamp,
+                DepartmentId = profile == null ? (Guid?)null : profile.DepartmentId,
+                DepartmentName = department == null ? null : department.Name,
+                AvatarUrl = profile == null ? null : profile.AvatarUrl,
+                AvatarStorageKey = profile == null ? null : profile.AvatarStorageKey,
                 Name = context.Set<IdentityUserClaim<string>>()
                     .Where(c => c.UserId == user.Id && c.ClaimType == ClaimTypes.Name)
                     .OrderBy(c => c.Id).Select(c => c.ClaimValue).FirstOrDefault()
@@ -61,22 +76,79 @@ internal sealed class UserAdminGateway(UserManager<IdentityUser> users, DbContex
         var roles = (await memberships.Where(m => ids.Contains(m.UserId)).OrderBy(m => m.Role)
             .ToListAsync(ct)).ToLookup(m => m.UserId, m => m.Role);
         await snapshot.CommitAsync(ct);
-        return new AdminUserPage(pageRows.Select(row => new AdminUserRow(
+        var adminRows = await Task.WhenAll(pageRows.Select(async row => new AdminUserRow(
                 row.Id,
                 row.Name,
                 roles[row.Id].ToArray(),
                 row.ConcurrencyStamp ?? throw new InvalidOperationException(),
                 row.Email,
                 row.LockoutEnd != DateTimeOffset.MaxValue,
-                row.LockoutEnd.HasValue && row.LockoutEnd.Value != DateTimeOffset.MaxValue && row.LockoutEnd.Value > now))
-            .ToArray(),
+                row.LockoutEnd.HasValue && row.LockoutEnd.Value != DateTimeOffset.MaxValue && row.LockoutEnd.Value > now,
+                row.DepartmentId,
+                row.DepartmentName,
+                row.AvatarStorageKey is { } key
+                    ? await storage.GetPresignedDownloadUrlAsync(storage.DefaultBucket, key,
+                        storage.DownloadExpirySeconds, ct, inline: true)
+                    : row.AvatarUrl)));
+        return new AdminUserPage(adminRows,
             page, pageSize, count);
+    }
+
+    public async Task<AccountCreation> CreateAdminUserAsync(
+        string email, string password, string? fullName, string? phoneNumber, IReadOnlyList<string> roles,
+        Guid? departmentId, bool emailConfirmed, DateTime now, CancellationToken cancellationToken)
+    {
+        if (await users.FindByEmailAsync(email) is not null)
+            throw new UserEmailConflictException();
+
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        var user = new IdentityUser
+        {
+            UserName = email,
+            Email = email,
+            PhoneNumber = string.IsNullOrWhiteSpace(phoneNumber) ? null : phoneNumber.Trim(),
+            EmailConfirmed = emailConfirmed
+        };
+        IdentityResult created;
+        try
+        {
+            created = await users.CreateAsync(user, password);
+        }
+        catch (DbUpdateException exception) when (exception.GetBaseException() is PostgresException
+               { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            throw new UserEmailConflictException();
+        }
+        if (!created.Succeeded)
+        {
+            if (created.Errors.Any(error => error.Code is "DuplicateEmail" or "DuplicateUserName"))
+                throw new UserEmailConflictException();
+            return new(null, created.Errors.Select(error => error.Description).ToArray());
+        }
+
+        var assigned = await users.AddToRolesAsync(user, roles);
+        if (!assigned.Succeeded) return new(null, assigned.Errors.Select(error => error.Description).ToArray());
+
+        if (!string.IsNullOrWhiteSpace(fullName))
+        {
+            var claimed = await users.AddClaimAsync(user, new Claim(ClaimTypes.Name, fullName.Trim()));
+            if (!claimed.Succeeded) return new(null, claimed.Errors.Select(error => error.Description).ToArray());
+        }
+        if (departmentId.HasValue)
+            context.Set<UserProfile>().Add(UserProfile.Create(user.Id, departmentId, now));
+
+        await context.SaveChangesAsync(cancellationToken);
+        var result = await IdentityAccountHelpers.ToUserAsync(users, context, user, storage, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return new(result, []);
     }
 
     private static string EscapeLike(string input) =>
         input.Replace("\\", "\\\\", StringComparison.Ordinal)
              .Replace("%", "\\%", StringComparison.Ordinal)
              .Replace("_", "\\_", StringComparison.Ordinal);
+
+    private sealed class UserEmailConflictException() : ConflictException("Email is already registered.");
 
     public async Task<IdentityOperationResult> AssignRolesAsync(
         string userId,

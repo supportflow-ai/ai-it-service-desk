@@ -16,6 +16,8 @@ public sealed class TicketUseCaseTests
     private readonly Mock<ITicketWriter> _writer = new(MockBehavior.Strict);
     private readonly Mock<ITicketQueries> _queries = new(MockBehavior.Strict);
     private readonly Mock<ISupportTeamMembershipReader> _memberships = new(MockBehavior.Strict);
+    private readonly Mock<IUserDirectory> _userDirectory = new();
+    private readonly Mock<ICategoryRoutingStore> _routingStore = new();
     private readonly Mock<ICurrentUser> _user = new();
     private readonly Mock<IClock> _clock = new();
     private readonly Guid _actor = Guid.NewGuid();
@@ -31,7 +33,9 @@ public sealed class TicketUseCaseTests
         _user.SetupGet(u => u.UserId).Returns(_actor.ToString());
         _user.SetupGet(u => u.Roles).Returns([RoleNames.Requester]);
         _clock.SetupGet(c => c.UtcNow).Returns(_now);
-        _create = new(_writer.Object, _user.Object, _clock.Object);
+        _userDirectory.Setup(d => d.FindDepartmentIdAsync(_actor, It.IsAny<CancellationToken>())).ReturnsAsync((Guid?)null);
+        _routingStore.Setup(s => s.FindActiveTeamIdAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync((Guid?)null);
+        _create = new(_writer.Object, _user.Object, _clock.Object, _userDirectory.Object, _routingStore.Object);
         _list = new(_queries.Object, _user.Object);
         _detail = new(_queries.Object, _user.Object, _memberships.Object);
     }
@@ -88,7 +92,7 @@ public sealed class TicketUseCaseTests
     public async Task List_UsesAuthenticatedActorAndPreservesPagedResult()
     {
         var result = new PagedTicketResult([], 2, 5, 12);
-        _queries.Setup(q => q.GetForRequesterAsync(_actor, 2, 5, It.IsAny<CancellationToken>())).ReturnsAsync(result);
+        _queries.Setup(q => q.GetForRequesterAsync(_actor, 2, 5, null, null, It.IsAny<CancellationToken>())).ReturnsAsync(result);
         Assert.Same(result, await _list.ExecuteAsync(new(2, 5)));
         _queries.VerifyAll();
     }
@@ -100,8 +104,33 @@ public sealed class TicketUseCaseTests
     public async Task PagingBoundary_DoesNotOverflowForValidSingleItemPages(int page, int pageSize)
     {
         var result = new PagedTicketResult([], page, pageSize, 0);
-        _queries.Setup(q => q.GetForRequesterAsync(_actor, page, pageSize, It.IsAny<CancellationToken>())).ReturnsAsync(result);
+        _queries.Setup(q => q.GetForRequesterAsync(_actor, page, pageSize, null, null, It.IsAny<CancellationToken>())).ReturnsAsync(result);
         Assert.Same(result, await _list.ExecuteAsync(new(page, pageSize)));
+    }
+
+    [Fact]
+    public async Task List_TrimSearchAndPassStatusFilters()
+    {
+        var result = new PagedTicketResult([], 1, 10, 0);
+        _queries.Setup(q => q.GetForRequesterAsync(_actor, 1, 10, "VPN", (int)TicketStatus.Submitted, It.IsAny<CancellationToken>())).ReturnsAsync(result);
+        Assert.Same(result, await _list.ExecuteAsync(new(Query: " VPN ", Status: (int)TicketStatus.Submitted)));
+        _queries.VerifyAll();
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(999)]
+    public async Task List_InvalidStatusIsRejected(int status)
+    {
+        await Assert.ThrowsAsync<ArgumentException>(() => _list.ExecuteAsync(new(Status: status)));
+        _queries.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task List_TooLongQueryIsRejected()
+    {
+        await Assert.ThrowsAsync<ArgumentException>(() => _list.ExecuteAsync(new(Query: new string('x', 201))));
+        _queries.VerifyNoOtherCalls();
     }
 
     [Theory]

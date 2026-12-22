@@ -89,4 +89,36 @@ public class NewAiUseCasesTests
 
         actual.Should().BeSameAs(expected);
     }
+
+    [Fact]
+    public void AiPerformanceReport_EmptyAggregatesReturnZeroRateAndNoBands()
+    {
+        var report = AiPerformanceReportDto.FromBandAggregates(0, []);
+
+        Assert.Equal(0, report.TotalAnalyses);
+        Assert.Equal(0, report.SucceededAnalyses);
+        Assert.Equal(0, report.FailedAnalyses);
+        Assert.Equal(0, report.AcceptanceRate);
+        Assert.Empty(report.ByConfidenceBand);
+    }
+
+    [Fact]
+    public void AiPerformanceReport_CalculatesDecisionsAcrossBands()
+    {
+        var report = AiPerformanceReportDto.FromBandAggregates(2,
+        [
+            new AiConfidenceBandMetricDto("Medium", 2, 1, 0, 0, 1),
+            new AiConfidenceBandMetricDto("High", 2, 1, 1, 0, 0)
+        ]);
+
+        Assert.Equal(4, report.TotalAnalyses);
+        Assert.Equal(2, report.SucceededAnalyses);
+        Assert.Equal(2, report.FailedAnalyses);
+        Assert.Equal(2, report.AcceptedCount);
+        Assert.Equal(1, report.OverriddenCount);
+        Assert.Equal(0, report.RejectedCount);
+        Assert.Equal(1, report.PendingCount);
+        Assert.Equal(66.67, report.AcceptanceRate);
+        Assert.Equal(new[] { "High", "Medium" }, report.ByConfidenceBand.Select(band => band.Band));
+    }
 }

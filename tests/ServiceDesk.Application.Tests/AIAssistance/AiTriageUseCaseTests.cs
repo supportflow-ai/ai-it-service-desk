@@ -86,10 +86,21 @@ public class AiTriageUseCaseTests
         public Action? AfterRead { get; set; }
         public int Adds { get; private set; }
         public int Commits { get; private set; }
+        public int ReplacingPendingAdds { get; private set; }
 
         public Task AddAsync(AIAnalysis analysis, CancellationToken cancellationToken = default)
         {
             Adds++;
+            Items.Add(analysis);
+            return Task.CompletedTask;
+        }
+
+        public Task AddReplacingPendingAsync(AIAnalysis analysis, CancellationToken cancellationToken = default)
+        {
+            Adds++;
+            ReplacingPendingAdds++;
+            foreach (var suggestion in Items.Where(item => item.TicketId == analysis.TicketId).SelectMany(item => item.Suggestions))
+                suggestion.MarkExpired();
             Items.Add(analysis);
             return Task.CompletedTask;
         }
@@ -145,6 +156,40 @@ public class AiTriageUseCaseTests
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => Request().ExecuteAsync(_ticketId));
         _classificationService.Verify(s => s.ClassifyAsync(It.IsAny<TriageRequest>(), It.IsAny<CancellationToken>()), Times.Never);
         VerifyAnalysisNotSaved();
+    }
+
+    [Fact]
+    public async Task Request_ReanalysisExpiresPreviousPendingSuggestionsAndKeepsReviewedOnes()
+    {
+        SetupSnapshot(canTriage: true);
+        var previous = SetupFullAnalysis();
+        previous.Suggestions.Single(suggestion => suggestion.Type == SuggestionType.Impact)
+            .Accept(_actorId.ToString("D"), _clock.Object.UtcNow);
+        _classificationService.Setup(service => service.ClassifyAsync(It.IsAny<TriageRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(TriageResult.Success(TicketCategory.NET, Impact.Low, Urgency.Medium));
+
+        await Request().ExecuteAsync(_ticketId);
+
+        Assert.Equal(SuggestionDecision.Accepted, previous.Suggestions.Single(suggestion => suggestion.Type == SuggestionType.Impact).Decision);
+        Assert.All(previous.Suggestions.Where(suggestion => suggestion.Type != SuggestionType.Impact),
+            suggestion => Assert.Equal(SuggestionDecision.Expired, suggestion.Decision));
+        Assert.Equal(2, _store.Items.Count);
+    }
+
+    [Fact]
+    public async Task Request_WhenClassificationFails_LeavesPreviousPendingSuggestionsUnchanged()
+    {
+        SetupSnapshot(canTriage: true);
+        var previous = SetupFullAnalysis();
+        _classificationService.Setup(service => service.ClassifyAsync(It.IsAny<TriageRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(TriageResult.Timeout("timeout"));
+
+        await Request().ExecuteAsync(_ticketId);
+
+        Assert.All(previous.Suggestions, suggestion => Assert.Equal(SuggestionDecision.Pending, suggestion.Decision));
+        Assert.Equal(0, _store.ReplacingPendingAdds);
+        Assert.Equal(1, _store.Adds);
+        Assert.Equal(2, _store.Items.Count);
     }
 
     [Fact]

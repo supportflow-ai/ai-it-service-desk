@@ -127,4 +127,22 @@ public sealed class AttachmentStorageContractTests
         var url = await adapter.GetPresignedDownloadUrlAsync(adapter.DefaultBucket, "tickets/test/file.html", 3600);
         Assert.Contains("response-content-disposition=attachment", url, StringComparison.OrdinalIgnoreCase);
     }
+
+    [Fact]
+    public async Task PresignedGetCanSetInlineContentDispositionForAvatars()
+    {
+        var options = new R2Options
+        {
+            Endpoint = "https://example.r2.cloudflarestorage.com",
+            AccessKeyId = "synthetic-key",
+            SecretAccessKey = "synthetic-secret-only-for-tests",
+            Bucket = "configured-bucket"
+        };
+        using var adapter = new R2ObjectStorageService(Options.Create(options), NullLogger<R2ObjectStorageService>.Instance);
+
+        var url = await adapter.GetPresignedDownloadUrlAsync(adapter.DefaultBucket, "avatars/user/avatar.png", 300,
+            inline: true);
+
+        Assert.Contains("response-content-disposition=inline", url, StringComparison.OrdinalIgnoreCase);
+    }
 }

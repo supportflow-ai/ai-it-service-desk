@@ -1,6 +1,7 @@
 using ServiceDesk.Modules.Knowledge.Application.Authorization;
 using ServiceDesk.Modules.Knowledge.Application.Contracts;
 using ServiceDesk.Modules.Knowledge.Application.Ports;
+using ServiceDesk.Modules.Knowledge.Domain;
 using ServiceDesk.SharedKernel.Application.Abstractions;
 using ServiceDesk.SharedKernel.Application;
 using ServiceDesk.SharedKernel.Authorization;
@@ -12,7 +13,8 @@ public record UpdateDraftArticleCommand(
     string Title,
     string Content,
     IReadOnlyList<string>? Tags = null,
-    uint? ExpectedRevision = null
+    uint? ExpectedRevision = null,
+    ArticleVisibility? Visibility = null
 );
 
 public interface IUpdateDraftArticle
@@ -56,7 +58,7 @@ internal sealed class UpdateDraftArticleUseCase(
             throw new ConcurrencyConflictException("Phiên bản bài viết đã thay đổi. Vui lòng tải lại.");
         }
 
-        article.UpdateDraft(command.Title, command.Content, command.Tags, clock.UtcNow.UtcDateTime);
+        article.UpdateDraft(command.Title, command.Content, command.Tags, clock.UtcNow.UtcDateTime, command.Visibility);
         var updated = await writer.UpdateArticleAsync(article, command.ExpectedRevision, cancellationToken);
         var revision = writer.GetRevision(updated);
         return ArticleDtoMapper.ToDto(updated, revision);

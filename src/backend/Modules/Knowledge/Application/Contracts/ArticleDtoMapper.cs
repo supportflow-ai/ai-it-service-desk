@@ -16,6 +16,7 @@ internal static class ArticleDtoMapper
         article.CreatedAt,
         article.UpdatedAt,
         article.PublishedAt,
-        article.ArchivedAt
+        article.ArchivedAt,
+        article.Visibility
     );
 }

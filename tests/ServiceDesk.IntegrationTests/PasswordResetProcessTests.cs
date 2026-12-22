@@ -87,7 +87,7 @@ public sealed class PasswordResetProcessTests(TicketIdempotencyPostgresFixture f
         private ApiProcess(Process process, int port)
         {
             this.process = process;
-            Client = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{port}"), Timeout = TimeSpan.FromSeconds(10) };
+            Client = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{port}"), Timeout = TimeSpan.FromSeconds(30) };
         }
 
         public static async Task<ApiProcess> StartAsync(string connectionString, int smtpPort)

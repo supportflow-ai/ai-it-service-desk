@@ -26,7 +26,8 @@ internal sealed class PendingTicketUseCase(
     ITicketWriter writer,
     ISupportTeamMembershipReader membershipReader,
     ICurrentUser currentUser,
-    IClock clock) : IPendingTicket
+    IClock clock,
+    INotificationPublisher? notificationPublisher = null) : IPendingTicket
 {
     public async Task<TicketDto> ExecuteAsync(PendingTicketCommand command, CancellationToken cancellationToken = default)
     {
@@ -60,6 +61,15 @@ internal sealed class PendingTicketUseCase(
             ? "Yêu cầu đã được chuyển sang trạng thái chờ người dùng phản hồi."
             : "Yêu cầu đã được chuyển sang trạng thái chờ đối tác bên ngoài xử lý.";
 
-        return await TicketCommandGuard.SaveWithSystemAuditAsync(writer, ticket, actorId, auditMessage, now, cancellationToken);
+        var saved = await TicketCommandGuard.SaveWithSystemAuditAsync(writer, ticket, actorId, auditMessage, now, cancellationToken);
+        if (command.PendingStatus == TicketStatus.PendingUser)
+        {
+            await TicketNotificationHelper.SafeEnqueueAsync(
+                notificationPublisher,
+                TicketNotificationHelper.BuildStatusChangedForRequester(saved, TicketStatus.PendingUser, actorId),
+                cancellationToken);
+        }
+
+        return saved;
     }
 }

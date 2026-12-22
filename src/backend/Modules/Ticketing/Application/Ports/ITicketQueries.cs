@@ -11,6 +11,8 @@ public interface ITicketQueries
     /// <summary>Lấy danh sách vé có phân trang thuộc quyền sở hữu của một Requester.</summary>
     Task<PagedTicketResult> GetForRequesterAsync(Guid requesterId, int page, int pageSize, CancellationToken cancellationToken);
 
+    Task<PagedTicketResult> GetForRequesterAsync(Guid requesterId, int page, int pageSize, string? query, int? status, CancellationToken cancellationToken);
+
     /// <summary>Lấy thông tin chi tiết một vé theo phạm vi quyền (TicketReadScope).</summary>
     Task<TicketDto?> GetByIdAsync(Guid id, TicketReadScope scope, CancellationToken cancellationToken);
 
@@ -30,5 +32,22 @@ public interface ITicketQueries
         int pageSize,
         string? slaStatus,
         DateTime? evaluatedAt,
+        CancellationToken cancellationToken = default);
+
+    Task<PagedTicketResult> GetAgentQueueAsync(
+        Guid currentUserId,
+        TicketReadScope readScope,
+        int? status,
+        string? categoryId,
+        string? scope,
+        string? priority,
+        bool sortByPriority,
+        int page,
+        int pageSize,
+        string? slaStatus,
+        DateTime? evaluatedAt,
+        string? query,
+        Guid? teamId,
+        Guid? assigneeId,
         CancellationToken cancellationToken = default);
 }

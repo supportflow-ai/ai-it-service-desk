@@ -24,6 +24,7 @@ using ServiceDesk.Modules.Identity.Infrastructure.Persistence;
 using ServiceDesk.Modules.Identity.Infrastructure.Security;
 using ServiceDesk.Platform;
 using ServiceDesk.SharedKernel.Application.Abstractions;
+using Moq;
 using Xunit;
 
 namespace ServiceDesk.IntegrationTests;
@@ -61,6 +62,7 @@ public sealed class PasswordResetJobPostgresTests(TicketIdempotencyPostgresFixtu
         var services = new ServiceCollection().AddLogging();
         if (logs is not null) services.AddLogging(logging => logging.AddProvider(logs));
         services.AddPersistence(config).AddIdentityStores().AddIdentityModule(config);
+        services.AddSingleton<IObjectStorageService>(Mock.Of<IObjectStorageService>());
         services.AddDataProtection().UseEphemeralDataProtectionProvider();
         if (onClaim is not null)
             services.AddDbContext<ApplicationDbContext>(options => options.LogTo(

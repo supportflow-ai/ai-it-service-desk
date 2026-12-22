@@ -4,6 +4,7 @@ using ServiceDesk.Platform;
 using ServiceDesk.Modules.AIAssistance;
 using ServiceDesk.Modules.Identity;
 using ServiceDesk.Modules.Knowledge;
+using ServiceDesk.Modules.Notifications;
 using ServiceDesk.Modules.Ticketing;
 using ServiceDesk.SharedKernel.Application;
 using ServiceDesk.SharedKernel.Application.Abstractions;
@@ -26,6 +27,8 @@ public static class WorkerServices
         services.AddIdentityStores();
         services.AddIdentityWorker(configuration);
         services.AddKnowledgeModule();
+        services.AddNotificationsModule();
+        services.AddNotificationsWorker(configuration);
         services.AddAIAssistanceRagWorker(configuration);
         services.AddTicketingModule();
         services.AddScoped<ICurrentUser, AnonymousCurrentUser>();

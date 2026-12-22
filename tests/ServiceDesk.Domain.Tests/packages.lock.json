@@ -241,6 +241,15 @@
           "ServiceDesk.SharedKernel.Web": "[1.0.0, )"
         }
       },
+      "servicedesk.modules.notifications": {
+        "type": "Project",
+        "dependencies": {
+          "Microsoft.EntityFrameworkCore.Relational": "[10.0.16, )",
+          "Npgsql.EntityFrameworkCore.PostgreSQL": "[10.0.3, )",
+          "ServiceDesk.SharedKernel": "[1.0.0, )",
+          "ServiceDesk.SharedKernel.Web": "[1.0.0, )"
+        }
+      },
       "servicedesk.modules.ticketing": {
         "type": "Project",
         "dependencies": {

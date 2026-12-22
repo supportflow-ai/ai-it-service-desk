@@ -11,7 +11,8 @@ namespace ServiceDesk.Modules.Knowledge.Application.Authoring;
 public record CreateDraftArticleCommand(
     string Title,
     string Content,
-    IReadOnlyList<string>? Tags = null
+    IReadOnlyList<string>? Tags = null,
+    ArticleVisibility Visibility = ArticleVisibility.Public
 );
 
 public interface ICreateDraftArticle
@@ -34,7 +35,7 @@ internal sealed class CreateDraftArticleUseCase(
         }
 
         var authorId = AuthenticatedActor.RequireId(currentUser);
-        var article = Article.CreateDraft(authorId, command.Title, command.Content, command.Tags, clock.UtcNow.UtcDateTime);
+        var article = Article.CreateDraft(authorId, command.Title, command.Content, command.Tags, clock.UtcNow.UtcDateTime, command.Visibility);
         var created = await writer.CreateDraftAsync(article, cancellationToken);
         var revision = writer.GetRevision(created);
         return ArticleDtoMapper.ToDto(created, revision);

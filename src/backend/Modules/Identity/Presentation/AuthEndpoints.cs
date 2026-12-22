@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Routing;
 namespace ServiceDesk.Modules.Identity.Presentation;
 
 /// <summary>Request body cập nhật thông tin người dùng đang đăng nhập.</summary>
-public record UpdateCurrentUserProfileRequest(string? FullName, string? PhoneNumber);
+public record UpdateCurrentUserProfileRequest(string? FullName, string? PhoneNumber, string? AvatarUrl = null, bool ClearAvatar = false);
 
 /// <summary>
 /// Định nghĩa các API endpoints cho phân hệ định danh &amp; xác thực người dùng (Identity &amp; Authentication).

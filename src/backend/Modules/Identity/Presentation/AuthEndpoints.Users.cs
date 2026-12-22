@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Routing;
 using ServiceDesk.Modules.Identity.Application.Users;
 using ServiceDesk.Modules.Identity.Application.Contracts;
@@ -40,7 +41,7 @@ public static partial class AuthEndpoints
             IUpdateCurrentUserProfile updateProfile,
             CancellationToken ct) =>
         {
-            var user = await updateProfile.ExecuteAsync(new(request.FullName, request.PhoneNumber), ct);
+            var user = await updateProfile.ExecuteAsync(new(request.FullName, request.PhoneNumber, request.AvatarUrl, request.ClearAvatar), ct);
             if (user == null)
             {
                 return Results.NotFound();
@@ -55,6 +56,49 @@ public static partial class AuthEndpoints
         .Produces(StatusCodes.Status400BadRequest)
         .Produces(StatusCodes.Status401Unauthorized)
         .Produces(StatusCodes.Status404NotFound);
+
+        group.MapPost("/me/avatar/upload-url", async (
+            [FromBody] AvatarUploadRequest request,
+            IManageCurrentUserAvatar avatars,
+            CancellationToken ct) => Results.Ok(await avatars.CreateUploadUrlAsync(request, ct)))
+            .AddEndpointFilter<ApiErrorFilter>()
+            .WithName("CreateCurrentUserAvatarUploadUrl")
+            .RequireAuthorization()
+            .RequireRateLimiting(AuthRateLimiting.IpPolicy)
+            .Produces<AvatarUploadUrlResponse>(StatusCodes.Status200OK)
+            .Produces(StatusCodes.Status400BadRequest)
+            .Produces(StatusCodes.Status401Unauthorized);
+
+        group.MapPost("/me/avatar/confirm", async (
+            [FromBody] AvatarConfirmRequest request,
+            IManageCurrentUserAvatar avatars,
+            CancellationToken ct) =>
+        {
+            var user = await avatars.ConfirmAsync(request, ct);
+            return user is null ? Results.NotFound() : Results.Ok(user);
+        })
+            .AddEndpointFilter<ApiErrorFilter>()
+            .WithName("ConfirmCurrentUserAvatar")
+            .RequireAuthorization()
+            .RequireRateLimiting(AuthRateLimiting.IpPolicy)
+            .Produces<UserInfo>(StatusCodes.Status200OK)
+            .Produces(StatusCodes.Status400BadRequest)
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces(StatusCodes.Status404NotFound);
+
+        group.MapDelete("/me/avatar", async (
+            IManageCurrentUserAvatar avatars,
+            CancellationToken ct) =>
+        {
+            var user = await avatars.DeleteAsync(ct);
+            return user is null ? Results.NotFound() : Results.Ok(user);
+        })
+            .AddEndpointFilter<ApiErrorFilter>()
+            .WithName("DeleteCurrentUserAvatar")
+            .RequireAuthorization()
+            .Produces<UserInfo>(StatusCodes.Status200OK)
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces(StatusCodes.Status404NotFound);
 
         // GET /api/users: Lấy danh sách người dùng theo vai trò (Agent/Admin)
         app.MapGet("/api/users", async (
@@ -74,13 +118,49 @@ public static partial class AuthEndpoints
         .Produces(StatusCodes.Status403Forbidden);
 
         app.MapGet("/api/admin/users", async (IListAdminUsers list, CancellationToken ct,
-            int page = 1, int pageSize = 20, string? role = null, string? query = null) =>
-            Results.Ok(await list.ExecuteAsync(page, pageSize, role, ct, query)))
+            int page = 1, int pageSize = 20, string? role = null, string? query = null, Guid? departmentId = null) =>
+            Results.Ok(await list.ExecuteAsync(page, pageSize, role, ct, query, departmentId)))
             .AddEndpointFilter<ApiErrorFilter>()
             .WithName("ListAdminUsers")
             .RequireAuthorization(PolicyNames.RequireAdmin)
             .Produces<AdminUserPage>()
             .Produces(400).Produces(401).Produces(403);
+
+        app.MapPost("/api/admin/users", async (
+            [FromBody] AdminCreateUserRequest request,
+            [FromServices] ICreateAdminUser createUser,
+            CancellationToken ct) =>
+        {
+            var user = await createUser.ExecuteAsync(request, ct);
+            return Results.Created($"/api/admin/users/{user.UserId}", user);
+        })
+        .AddEndpointFilter<ApiErrorFilter>()
+        .WithName("CreateAdminUser")
+        .RequireAuthorization(PolicyNames.RequireAdmin)
+        .Produces<AdminCreateUserResponse>(StatusCodes.Status201Created)
+        .Produces(StatusCodes.Status400BadRequest)
+        .Produces(StatusCodes.Status401Unauthorized)
+        .Produces(StatusCodes.Status403Forbidden)
+        .Produces(StatusCodes.Status409Conflict)
+        .Produces(StatusCodes.Status503ServiceUnavailable);
+
+        app.MapPut("/api/users/{id:guid}/department", async (
+            Guid id,
+            [FromBody] UpdateUserDepartmentRequest request,
+            [FromServices] IUpdateUserDepartment updateDepartment,
+            CancellationToken ct) =>
+        {
+            await updateDepartment.ExecuteAsync(id, request, ct);
+            return Results.NoContent();
+        })
+        .AddEndpointFilter<ApiErrorFilter>()
+        .WithName("UpdateUserDepartment")
+        .RequireAuthorization(PolicyNames.RequireAdmin)
+        .Produces(StatusCodes.Status204NoContent)
+        .Produces(StatusCodes.Status400BadRequest)
+        .Produces(StatusCodes.Status401Unauthorized)
+        .Produces(StatusCodes.Status403Forbidden)
+        .Produces(StatusCodes.Status404NotFound);
 
         // PUT /api/users/{id}/roles: Quản trị viên phân quyền cho người dùng
         app.MapPut("/api/users/{id:guid}/roles", async (

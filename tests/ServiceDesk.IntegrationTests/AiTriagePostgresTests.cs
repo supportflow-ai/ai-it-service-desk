@@ -142,6 +142,61 @@ public sealed class AiTriagePostgresTests(TicketIdempotencyPostgresFixture fixtu
     }
 
     [Fact]
+    public async Task ReanalysisExpiresPendingSuggestionsFromEarlierAnalysis()
+    {
+        var seed = await SeedAsync();
+        await using var context = fixture.CreateContext();
+        var actor = new Actor(_reviewer);
+        var clock = new SystemClock();
+        var classifier = new Mock<ITicketClassificationService>();
+        classifier.Setup(value => value.ClassifyAsync(It.IsAny<TriageRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(TriageResult.Success(TicketCategory.NET, Impact.Low, Urgency.Low));
+
+        await new RequestAiTriageUseCase(
+            new TicketTriageBridge(new PostgresTicketQueries(context, new SystemClock()), new PostgresTicketWriter(context), actor, clock),
+            classifier.Object, new PostgresAiAnalysisStore(context), clock).ExecuteAsync(seed.Ticket);
+
+        await using var restarted = fixture.CreateContext();
+        var previous = await restarted.AiAnalyses.Include(value => value.Suggestions).SingleAsync(value => value.Id == seed.Analysis);
+        Assert.All(previous.Suggestions, suggestion => Assert.Equal(SuggestionDecision.Expired, suggestion.Decision));
+        var latest = await restarted.AiAnalyses.Include(value => value.Suggestions)
+            .Where(value => value.TicketId == seed.Ticket).OrderByDescending(value => value.CreatedAt).ThenByDescending(value => value.Id).FirstAsync();
+        Assert.All(latest.Suggestions, suggestion => Assert.Equal(SuggestionDecision.Pending, suggestion.Decision));
+    }
+
+    [Fact]
+    public async Task PerformanceReportGroupsConfidenceBandsAndReturnsZeroForEmptyWindow()
+    {
+        var seed = await SeedAsync();
+        await using var context = fixture.CreateContext();
+        var reportAt = new DateTimeOffset(2001, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        foreach (var score in new double?[] { 0.9, 0.39, 0.4, null })
+        {
+            var analysis = AIAnalysis.CreateSucceeded(seed.Ticket, seed.Revision,
+                InputHashComputer.Compute("VPN down", "Cannot connect from home"), reportAt);
+            analysis.AddSuggestion(AISuggestion.Create(analysis.Id, SuggestionType.Category, "NET", score));
+            await new PostgresAiAnalysisStore(context).AddAsync(analysis);
+        }
+        var failed = AIAnalysis.CreateFailed(seed.Ticket, seed.Revision,
+            InputHashComputer.Compute("VPN down", "Cannot connect from home"), reportAt, "provider error");
+        await new PostgresAiAnalysisStore(context).AddAsync(failed);
+
+        var store = new PostgresAiAnalysisStore(context);
+        var report = await store.GetPerformanceReportAsync(reportAt.UtcDateTime.AddDays(-1), reportAt.UtcDateTime.AddDays(1));
+        var empty = await store.GetPerformanceReportAsync(DateTime.UtcNow.AddYears(1), DateTime.UtcNow.AddYears(2));
+
+        Assert.Equal(5, report.TotalAnalyses);
+        Assert.Equal(4, report.SucceededAnalyses);
+        Assert.Equal(1, report.FailedAnalyses);
+        Assert.Equal(new[] { "High", "Low", "Medium", "Unknown" }, report.ByConfidenceBand.Select(band => band.Band));
+        Assert.Equal(new[] { 1, 1, 1, 2 }, report.ByConfidenceBand.Select(band => band.Total));
+        Assert.Equal(0, report.AcceptanceRate);
+        Assert.Equal(0, empty.TotalAnalyses);
+        Assert.Equal(0, empty.AcceptanceRate);
+        Assert.Empty(empty.ByConfidenceBand);
+    }
+
+    [Fact]
     public async Task AnalysesAndSuggestionsSurviveNewContextAndPreserveHistory()
     {
         var seed = await SeedAsync();

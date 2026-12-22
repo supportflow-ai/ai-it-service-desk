@@ -364,11 +364,21 @@
           "Microsoft.AspNetCore.Authentication.JwtBearer": "[10.0.16, )",
           "Microsoft.AspNetCore.Identity.EntityFrameworkCore": "[10.0.16, )",
           "Microsoft.Bcl.Cryptography": "[10.0.16, )",
+          "Npgsql.EntityFrameworkCore.PostgreSQL": "[10.0.3, )",
           "ServiceDesk.SharedKernel": "[1.0.0, )",
           "ServiceDesk.SharedKernel.Web": "[1.0.0, )"
         }
       },
       "servicedesk.modules.knowledge": {
+        "type": "Project",
+        "dependencies": {
+          "Microsoft.EntityFrameworkCore.Relational": "[10.0.16, )",
+          "Npgsql.EntityFrameworkCore.PostgreSQL": "[10.0.3, )",
+          "ServiceDesk.SharedKernel": "[1.0.0, )",
+          "ServiceDesk.SharedKernel.Web": "[1.0.0, )"
+        }
+      },
+      "servicedesk.modules.notifications": {
         "type": "Project",
         "dependencies": {
           "Microsoft.EntityFrameworkCore.Relational": "[10.0.16, )",
@@ -396,6 +406,7 @@
           "ServiceDesk.Modules.AIAssistance": "[1.0.0, )",
           "ServiceDesk.Modules.Identity": "[1.0.0, )",
           "ServiceDesk.Modules.Knowledge": "[1.0.0, )",
+          "ServiceDesk.Modules.Notifications": "[1.0.0, )",
           "ServiceDesk.Modules.Ticketing": "[1.0.0, )",
           "ServiceDesk.SharedKernel": "[1.0.0, )"
         }

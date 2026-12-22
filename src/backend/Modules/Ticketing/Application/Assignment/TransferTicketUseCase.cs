@@ -19,7 +19,8 @@ internal sealed class TransferTicketUseCase(
     ISupportTeamStore supportTeamStore,
     ISupportTeamMembershipReader membershipReader,
     ICurrentUser currentUser,
-    IClock clock) : ITransferTicket
+    IClock clock,
+    INotificationPublisher? notificationPublisher = null) : ITransferTicket
 {
     public async Task<TicketDto> ExecuteAsync(TransferTicketCommand command, CancellationToken cancellationToken = default)
     {
@@ -63,6 +64,29 @@ internal sealed class TransferTicketUseCase(
         TicketCommandGuard.ApplyRule(ticket, t => t.TransferToTeam(command.Request.TargetTeamId, command.Request.Reason, targetTeamHasCurrentAssignee, now));
 
         var auditText = $"Điều phối chuyển sang nhóm hỗ trợ [{targetTeam.Name}]. Lý do: {command.Request.Reason.Trim()}";
-        return await TicketCommandGuard.SaveWithSystemAuditAsync(writer, ticket, actorId, auditText, now, cancellationToken);
+        var saved = await TicketCommandGuard.SaveWithSystemAuditAsync(writer, ticket, actorId, auditText, now, cancellationToken);
+        if (notificationPublisher is not null)
+        {
+            IReadOnlyList<Guid> targetMembers = [];
+            try
+            {
+                targetMembers = await membershipReader.GetActiveMemberUserIdsAsync(command.Request.TargetTeamId, cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch
+            {
+                targetMembers = [];
+            }
+
+            await TicketNotificationHelper.SafeEnqueueAsync(
+                notificationPublisher,
+                TicketNotificationHelper.BuildTicketTransferred(saved, targetTeam.Name, targetMembers, actorId),
+                cancellationToken);
+        }
+
+        return saved;
     }
 }

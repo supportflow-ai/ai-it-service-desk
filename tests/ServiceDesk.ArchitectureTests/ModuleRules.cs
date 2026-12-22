@@ -15,7 +15,7 @@ namespace ServiceDesk.ArchitectureTests;
 /// </summary>
 internal static class ModuleRules
 {
-    internal static readonly string[] Modules = ["Identity", "Ticketing", "Knowledge", "AIAssistance"];
+    internal static readonly string[] Modules = ["Identity", "Ticketing", "Knowledge", "AIAssistance", "Notifications"];
 
     private static readonly string[] Layers = ["Domain", "Application", "Infrastructure", "Presentation"];
 

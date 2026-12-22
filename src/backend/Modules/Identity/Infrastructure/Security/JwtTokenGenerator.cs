@@ -36,7 +36,7 @@ internal sealed class JwtTokenGenerator : IAccessTokenIssuer
             new(ClaimTypes.NameIdentifier, user.UserId),
             new(ClaimTypes.Email, user.Email ?? string.Empty),
             new(JwtRegisteredClaimNames.Sub, user.UserId),
-            new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
+            new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString("N"))
         };
 
         if (!string.IsNullOrWhiteSpace(user.SecurityStamp))

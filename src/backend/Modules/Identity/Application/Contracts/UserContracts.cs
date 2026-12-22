@@ -25,7 +25,30 @@ public sealed record UserInfo
     /// <summary>Dấu bảo mật hiện tại của tài khoản để phát hiện phiên/JWT đã bị thu hồi.</summary>
     [JsonIgnore]
     public string? SecurityStamp { get; init; }
+
+    public Guid? DepartmentId { get; init; }
+    public string? DepartmentName { get; init; }
+    public string? AvatarUrl { get; init; }
 }
+
+public sealed record AdminCreateUserRequest(
+    string Email,
+    string? FullName,
+    string? PhoneNumber,
+    Guid? DepartmentId,
+    IReadOnlyList<string> Roles,
+    string? InitialPassword = null,
+    bool SendInvite = true);
+
+public sealed record AdminCreateUserResponse(
+    string UserId,
+    string Email,
+    string? FullName,
+    string[] Roles,
+    Guid? DepartmentId,
+    bool InviteQueued);
+
+public sealed record UpdateUserDepartmentRequest(Guid? DepartmentId);
 
 public sealed record AssignRolesRequest(IReadOnlyList<string> Roles, string ExpectedVersion);
 
@@ -36,7 +59,10 @@ public sealed record AdminUserRow(
     string Version,
     string? Email = null,
     bool IsActive = true,
-    bool IsLockedOut = false);
+    bool IsLockedOut = false,
+    Guid? DepartmentId = null,
+    string? DepartmentName = null,
+    string? AvatarUrl = null);
 public sealed record AdminUserPage(AdminUserRow[] Items, int Page, int PageSize, int TotalCount);
 
 public sealed record IdentityOperationResult(bool Succeeded, IReadOnlyList<string> Errors)

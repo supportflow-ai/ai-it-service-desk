@@ -65,7 +65,7 @@ src/backend/
     Api/                     # Host HTTP: Program.cs, Authentication/, Endpoints/, Middleware/, OpenApi/, Dockerfile
     Worker/                  # Host tiến trình nền: SlaEvaluationWorker, AttachmentReconciliationWorker, Dockerfile
     Migrator/                # CLI vận hành DB: migrate, seed-roles, bootstrap-admin, check-production, Dockerfile
-  Platform/                  # Hạ tầng dùng chung: ApplicationDbContext, 21 EF Migrations, R2ObjectStorageService, Clock
+  Platform/                  # Hạ tầng dùng chung: ApplicationDbContext, 26 EF Migrations, R2ObjectStorageService, Clock
   BuildingBlocks/
     SharedKernel/            # RoleNames, PolicyNames, ICurrentUser, IUserDirectory, IObjectStorageService, ngoại lệ chung
     SharedKernel.Web/        # ApiErrorFilter, ExceptionOrigin
@@ -165,7 +165,7 @@ Chi tiết quy tắc nạp cấu hình và môi trường xem tại [docs/runboo
 
 | Lệnh | Mục đích | Lưu ý an toàn |
 | --- | --- | --- |
-| `migrate` | Áp dụng 21 EF Core migrations | Chạy bằng `servicedesk_migrator`, sau đó chạy `scripts/sql/lockdown_post_migrate.sql` |
+| `migrate` | Áp dụng 26 EF Core migrations | Chạy bằng `servicedesk_migrator`, sau đó chạy `scripts/sql/lockdown_post_migrate.sql` |
 | `seed-roles` | Khởi tạo 3 vai trò chuẩn (`Requester`, `Agent`, `Admin`) | Idempotent, chạy sau `migrate` |
 | `bootstrap-admin` | Tạo tài khoản Admin đầu tiên (`BootstrapAdmin__*`) | Tiến trình chạy một lần, từ chối tài khoản đã tồn tại |
 | `check-production` | Kiểm tra không còn mật khẩu demo mặc định | Chạy trước khi mở lưu lượng Production |
@@ -259,7 +259,7 @@ Chạy bộ test bên trong container `mcr.microsoft.com/dotnet/sdk:10.0` (tươ
 | Tầng | Công nghệ | Vai trò |
 | --- | --- | --- |
 | **Runtime & Web** | .NET 10, ASP.NET Core Minimal APIs | Modular Monolith HTTP API, Background Worker, Migrator CLI |
-| **Dữ liệu & ORM** | PostgreSQL 17 (`pgvector`), EF Core | Lưu trữ quan hệ, kiểm soát đồng thời `xmin`, khóa `FOR UPDATE`, 21 migrations |
+| **Dữ liệu & ORM** | PostgreSQL 17 (`pgvector`), EF Core | Lưu trữ quan hệ, kiểm soát đồng thời `xmin`, khóa `FOR UPDATE`, 26 migrations |
 | **Lưu trữ & Bảo mật** | Cloudflare R2 (`AWSSDK.S3`), ClamAV, JWT + OTP | Presigned PUT/GET tệp đính kèm, quét mã độc fail-closed, phiên web `HttpOnly` + proof |
 | **Kiểm thử & Chất lượng** | xUnit, NetArchTest, Mono.Cecil, Testcontainers | Unit/Application tests, kiểm soát ranh giới IL, integration test PostgreSQL & R2 thật |
 | **CI/CD & Đóng gói** | GitHub Actions, Gitleaks, Docker, GHCR | Quét bí mật, build Release `--locked-mode`, phát hành image kèm SBOM/Provenance |
@@ -281,4 +281,4 @@ Chạy bộ test bên trong container `mcr.microsoft.com/dotnet/sdk:10.0` (tươ
 ## 🤝 Đóng góp & Tương thích
 
 - Tạo nhánh từ `dev` theo mẫu `<loại>/<mô-tả-ngắn-không-dấu>`, viết thông điệp commit và PR bằng tiếng Việt có dấu dạng `<loại>(<phạm vi>): <mô tả tiếng Việt>` ([chi tiết](docs/process/branch-commit-pr-convention.md)).
-- Mặc định bảo toàn tương thích hợp đồng HTTP (`openapi-baseline.json`), enum đã lưu và toàn bộ 21 EF Core migrations đã phát hành; không rewrite lịch sử Git.
+- Mặc định bảo toàn tương thích hợp đồng HTTP (`openapi-baseline.json`), enum đã lưu và toàn bộ 26 EF Core migrations; không rewrite lịch sử Git.

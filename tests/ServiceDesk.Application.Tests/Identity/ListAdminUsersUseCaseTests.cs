@@ -52,4 +52,33 @@ public sealed class ListAdminUsersUseCaseTests
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
             sut.ExecuteAsync(1, 20, null, CancellationToken.None, "alice"));
     }
+
+    [Fact]
+    public async Task ExecuteAsync_RejectsQueryLongerThan200Characters()
+    {
+        var adminId = Guid.NewGuid().ToString();
+        var actor = Mock.Of<ICurrentUser>(u => u.IsAuthenticated && u.UserId == adminId && u.IsInRole(RoleNames.Admin));
+        var gateway = new Mock<IUserAdminGateway>(MockBehavior.Strict);
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            new ListAdminUsersUseCase(gateway.Object, actor).ExecuteAsync(1, 20, null, CancellationToken.None, new string('x', 201)));
+
+        gateway.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_ForwardsDepartmentFilter()
+    {
+        var adminId = Guid.NewGuid().ToString();
+        var actor = Mock.Of<ICurrentUser>(u => u.IsAuthenticated && u.UserId == adminId && u.IsInRole(RoleNames.Admin));
+        var departmentId = Guid.NewGuid();
+        var gateway = new Mock<IUserAdminGateway>();
+        gateway.Setup(g => g.ListAdminUsersAsync(1, 20, null, It.IsAny<CancellationToken>(), null, departmentId))
+            .ReturnsAsync(new AdminUserPage([], 1, 20, 0));
+
+        await new ListAdminUsersUseCase(gateway.Object, actor)
+            .ExecuteAsync(1, 20, null, CancellationToken.None, departmentId: departmentId);
+
+        gateway.Verify(g => g.ListAdminUsersAsync(1, 20, null, It.IsAny<CancellationToken>(), null, departmentId), Times.Once);
+    }
 }
