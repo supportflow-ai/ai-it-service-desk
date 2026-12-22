@@ -14,6 +14,7 @@ public class Article
     public string Title { get; private set; } = string.Empty;
     public string Content { get; private set; } = string.Empty;
     public ArticleStatus Status { get; private set; }
+    public ArticleVisibility Visibility { get; private set; } = ArticleVisibility.Public;
     public Guid AuthorId { get; private set; }
     public int Version { get; private set; }
     public DateTime CreatedAt { get; private set; }
@@ -29,13 +30,15 @@ public class Article
         string title,
         string content,
         IEnumerable<string>? tags,
-        DateTime now)
+        DateTime now,
+        ArticleVisibility visibility = ArticleVisibility.Public)
     {
         if (authorId == Guid.Empty)
         {
             throw new ArgumentException("Author ID is required.");
         }
 
+        ValidateVisibility(visibility);
         var normalizedTitle = ValidateAndNormalizeTitle(title);
         var normalizedContent = ValidateAndNormalizeContent(content);
 
@@ -49,6 +52,7 @@ public class Article
             Title = normalizedTitle,
             Content = normalizedContent,
             Status = ArticleStatus.Draft,
+            Visibility = visibility,
             Version = 1,
             CreatedAt = now,
             UpdatedAt = now
@@ -58,11 +62,21 @@ public class Article
         return article;
     }
 
-    public void UpdateDraft(string title, string content, IEnumerable<string>? tags, DateTime now)
+    public void UpdateDraft(
+        string title,
+        string content,
+        IEnumerable<string>? tags,
+        DateTime now,
+        ArticleVisibility? visibility = null)
     {
         if (Status != ArticleStatus.Draft)
         {
             throw new InvalidOperationException("Chỉ có thể chỉnh sửa bài viết ở trạng thái nháp.");
+        }
+
+        if (visibility.HasValue)
+        {
+            ValidateVisibility(visibility.Value);
         }
 
         var normalizedTitle = ValidateAndNormalizeTitle(title);
@@ -71,6 +85,10 @@ public class Article
 
         Title = normalizedTitle;
         Content = normalizedContent;
+        if (visibility.HasValue)
+        {
+            Visibility = visibility.Value;
+        }
         _tags.Clear();
         _tags.AddRange(normalizedTags);
         UpdatedAt = now;
@@ -99,7 +117,8 @@ public class Article
         string content,
         IEnumerable<string>? tags,
         Guid publishedById,
-        DateTime now)
+        DateTime now,
+        ArticleVisibility? visibility = null)
     {
         if (Status != ArticleStatus.Published)
         {
@@ -111,12 +130,21 @@ public class Article
             throw new ArgumentException("PublishedBy ID is required.");
         }
 
+        if (visibility.HasValue)
+        {
+            ValidateVisibility(visibility.Value);
+        }
+
         var normalizedTitle = ValidateAndNormalizeTitle(title);
         var normalizedContent = ValidateAndNormalizeContent(content);
         var normalizedTags = NormalizeTags(Id, tags);
 
         Title = normalizedTitle;
         Content = normalizedContent;
+        if (visibility.HasValue)
+        {
+            Visibility = visibility.Value;
+        }
         _tags.Clear();
         _tags.AddRange(normalizedTags);
         Version++;
@@ -137,7 +165,35 @@ public class Article
         UpdatedAt = now;
     }
 
+    public void Unarchive(DateTime now)
+    {
+        if (Status != ArticleStatus.Archived)
+        {
+            throw new InvalidOperationException("Chỉ có thể khôi phục bài viết đang ở trạng thái lưu trữ.");
+        }
+
+        Status = ArticleStatus.Draft;
+        ArchivedAt = null;
+        UpdatedAt = now;
+    }
+
+    public void EnsureCanDeleteDraft()
+    {
+        if (Status != ArticleStatus.Draft)
+        {
+            throw new InvalidOperationException("Chỉ có thể xóa bài viết ở trạng thái nháp.");
+        }
+    }
+
     public bool IsAuthor(Guid userId) => AuthorId == userId;
+
+    private static void ValidateVisibility(ArticleVisibility visibility)
+    {
+        if (!Enum.IsDefined(visibility))
+        {
+            throw new ArgumentException("Visibility is invalid.", nameof(visibility));
+        }
+    }
 
     private static string ValidateAndNormalizeTitle(string title)
     {

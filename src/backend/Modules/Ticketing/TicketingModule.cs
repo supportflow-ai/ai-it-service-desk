@@ -63,6 +63,9 @@ public static class TicketingModule
         services.AddScoped<ITransferTicket, TransferTicketUseCase>();
         services.AddScoped<ICreateSupportTeam, CreateSupportTeamUseCase>();
         services.AddScoped<IUpdateSupportTeam, UpdateSupportTeamUseCase>();
+        services.AddScoped<IGetCategoryRoutingRules, GetCategoryRoutingRulesUseCase>();
+        services.AddScoped<IUpsertCategoryRoutingRule, UpsertCategoryRoutingRuleUseCase>();
+        services.AddScoped<IDeleteCategoryRoutingRule, DeleteCategoryRoutingRuleUseCase>();
         services.AddScoped<IGetTicketCategories, GetTicketCategoriesUseCase>();
         services.AddScoped<IGetSlaPerformanceReport, GetSlaPerformanceReportUseCase>();
         services.AddScoped<IGetTicketDistributionReport, GetTicketDistributionReportUseCase>();
@@ -93,6 +96,7 @@ public static class TicketingModule
         services.AddScoped<IAgentDirectory, AgentDirectory>();
         services.AddScoped<ISupportTeamMembershipReader, PostgresSupportTeamMembershipReader>();
         services.AddScoped<ISupportTeamStore, PostgresSupportTeamStore>();
+        services.AddScoped<ICategoryRoutingStore, PostgresCategoryRoutingStore>();
         services.AddScoped<ITicketReportQueries, PostgresTicketReportQueries>();
         return services;
     }

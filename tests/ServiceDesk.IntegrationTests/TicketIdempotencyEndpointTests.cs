@@ -10,6 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Moq;
 using ServiceDesk.Modules.Ticketing.Presentation;
 using ServiceDesk.SharedKernel.Application.Abstractions;
+using ServiceDesk.Platform.Clock;
 using ServiceDesk.Modules.Ticketing.Application.Crud;
 using ServiceDesk.Modules.Ticketing.Application.Contracts;
 using ServiceDesk.Modules.Ticketing.Application.Idempotency;
@@ -50,6 +51,7 @@ public class TicketIdempotencyEndpointTests(TicketIdempotencyPostgresFixture fix
             options.Audience = "ServiceDeskClient";
         });
         builder.Services.AddIdentityAuthentication();
+        builder.Services.AddSingleton<IClock, SystemClock>();
         builder.Services.AddScoped<Microsoft.EntityFrameworkCore.DbContext>(_ => fixture.CreateContext());
         builder.Services.AddAuthorization(options =>
         {

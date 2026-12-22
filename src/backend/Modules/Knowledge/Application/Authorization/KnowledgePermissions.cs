@@ -25,8 +25,8 @@ internal static class KnowledgePermissions
     public static KnowledgeReadScope ReadScope(ICurrentUser currentUser)
     {
         var actorId = AuthenticatedActor.RequireId(currentUser);
-        if (currentUser.IsInRole(RoleNames.Admin)) return new KnowledgeReadScope.Staff();
+        if (currentUser.IsInRole(RoleNames.Admin)) return new KnowledgeReadScope.Staff(actorId);
         if (currentUser.IsInRole(RoleNames.Agent)) return new KnowledgeReadScope.Author(actorId);
-        return new KnowledgeReadScope.Public();
+        return new KnowledgeReadScope.Public(actorId);
     }
 }

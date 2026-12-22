@@ -1,9 +1,11 @@
 using System.Security.Claims;
+using System.IdentityModel.Tokens.Jwt;
 using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using ServiceDesk.Modules.Identity.Infrastructure.Accounts;
@@ -11,6 +13,7 @@ using ServiceDesk.Modules.Identity.Infrastructure.Notifications;
 using ServiceDesk.Modules.Identity.Infrastructure.Persistence;
 using ServiceDesk.Modules.Identity.Infrastructure.Security;
 using ServiceDesk.Modules.Identity.Infrastructure.Options;
+using ServiceDesk.Modules.Identity.Application.Ports;
 
 namespace ServiceDesk.Modules.Identity;
 
@@ -19,6 +22,7 @@ public static partial class IdentityModule
     /// <summary>Đăng ký xác thực JWT cho host HTTP, dùng cùng cấu hình với trình cấp token.</summary>
     public static IServiceCollection AddIdentityAuthentication(this IServiceCollection services)
     {
+        services.TryAddScoped<IAccessTokenRevocationStore, PostgresAccessTokenRevocationStore>();
         services.AddAuthentication(options =>
         {
             options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
@@ -36,6 +40,7 @@ public static partial class IdentityModule
                     ValidateAudience = true,
                     ValidateLifetime = true,
                     ValidateIssuerSigningKey = true,
+                    ClockSkew = AccessTokenRevocationPolicy.AccessTokenClockSkew,
                     ValidIssuer = jwt.Issuer,
                     ValidAudience = jwt.Audience,
                     RoleClaimType = ClaimTypes.Role,
@@ -75,7 +80,19 @@ public static partial class IdentityModule
                             !string.Equals(currentStamp, tokenStamp, StringComparison.Ordinal))
                         {
                             context.Fail("Token đã bị thu hồi hoặc thông tin bảo mật đã thay đổi.");
+                            return;
                         }
+
+                        var jti = context.Principal?.FindFirstValue(JwtRegisteredClaimNames.Jti);
+                        if (string.IsNullOrWhiteSpace(jti))
+                        {
+                            context.Fail("Access token không có jti.");
+                            return;
+                        }
+
+                        var revocations = context.HttpContext.RequestServices.GetRequiredService<IAccessTokenRevocationStore>();
+                        if (await revocations.IsRevokedAsync(jti, context.HttpContext.RequestAborted))
+                            context.Fail("Access token has been revoked.");
                     }
                 };
             });

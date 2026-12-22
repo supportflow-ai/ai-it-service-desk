@@ -45,10 +45,13 @@ public static partial class IdentityModule
         services.AddScoped<PasswordResetCodeIssuer>();
         services.AddScoped<IResetPassword, ResetPasswordUseCase>();
         services.AddScoped<IListAdminUsers, ListAdminUsersUseCase>();
+        services.AddScoped<ICreateAdminUser, CreateAdminUserUseCase>();
+        services.AddScoped<IUpdateUserDepartment, UpdateUserDepartmentUseCase>();
         services.AddScoped<IAssignUserRoles, AssignUserRolesUseCase>();
         services.AddScoped<IUpdateUserStatus, UpdateUserStatusUseCase>();
         services.AddScoped<IUnlockUser, UnlockUserUseCase>();
         services.AddScoped<IUpdateCurrentUserProfile, UpdateCurrentUserProfileUseCase>();
+        services.AddScoped<IManageCurrentUserAvatar, ManageCurrentUserAvatarUseCase>();
         services.AddScoped<ICreateDepartment, CreateDepartmentUseCase>();
         services.AddScoped<IUpdateDepartment, UpdateDepartmentUseCase>();
         return services;
@@ -60,6 +63,7 @@ public static partial class IdentityModule
     /// </summary>
     public static IServiceCollection AddIdentityInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
+        services.TryAddScoped<IAccessTokenRevocationStore, PostgresAccessTokenRevocationStore>();
         services.AddSingleton<IAccessTokenIssuer, JwtTokenGenerator>();
         AddPasswordResetServices(services, configuration);
         services.AddSingleton(provider => new Presentation.BrowserAccessLifetime(
@@ -78,8 +82,10 @@ public static partial class IdentityModule
     public static IServiceCollection AddIdentityWorker(this IServiceCollection services, IConfiguration configuration)
     {
         AddPasswordResetServices(services, configuration);
+        services.TryAddScoped<IAccessTokenRevocationStore, PostgresAccessTokenRevocationStore>();
         services.TryAddScoped<PasswordResetCodeIssuer>();
         services.AddHostedService<PasswordResetQueueProcessor>();
+        services.AddHostedService<AccessTokenRevocationPurgeWorker>();
         return services;
     }
 

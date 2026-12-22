@@ -60,7 +60,10 @@ internal sealed class PostgresRefreshTokenStore(DbContext context) : IRefreshTok
             return;
         }
 
-        await RevokeFamilyAsync(token.UserId, token.FamilyId, revokedAt, cancellationToken);
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        await UserSessionLock.LockAsync(context, token.UserId, cancellationToken);
+        await RevokeFamilyInTransactionAsync(token.FamilyId, revokedAt, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
     }
 
     private Task<int> RevokeFamilyInTransactionAsync(Guid familyId, DateTime revokedAt, CancellationToken cancellationToken) =>

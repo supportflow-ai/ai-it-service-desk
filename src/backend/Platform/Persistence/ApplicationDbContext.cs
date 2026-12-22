@@ -7,6 +7,8 @@ using ServiceDesk.Modules.Identity;
 using ServiceDesk.Modules.Identity.Domain;
 using ServiceDesk.Modules.Knowledge;
 using ServiceDesk.Modules.Knowledge.Domain;
+using ServiceDesk.Modules.Notifications;
+using ServiceDesk.Modules.Notifications.Domain;
 using ServiceDesk.Modules.Ticketing;
 using ServiceDesk.Modules.Ticketing.Domain;
 using ServiceDesk.Modules.Ticketing.Infrastructure;
@@ -31,12 +33,16 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<AttachmentUploadGrant> AttachmentUploadGrants { get; set; }
     public DbSet<SupportTeam> SupportTeams { get; set; }
     public DbSet<SupportTeamMember> SupportTeamMembers { get; set; }
+    public DbSet<CategoryRoutingRule> CategoryRoutingRules { get; set; }
 
     public DbSet<Article> Articles { get; set; }
     public DbSet<ArticleTag> ArticleTags { get; set; }
     public DbSet<ArticleVersion> ArticleVersions { get; set; }
+    public DbSet<ArticleVote> ArticleVotes { get; set; }
 
     public DbSet<Department> Departments { get; set; }
+    public DbSet<UserProfile> UserProfiles { get; set; }
+    public DbSet<RevokedAccessToken> RevokedAccessTokens { get; set; }
     public DbSet<RefreshToken> RefreshTokens { get; set; }
     public DbSet<OtpCode> OtpCodes { get; set; }
     public DbSet<PasswordResetJob> PasswordResetJobs { get; set; }
@@ -44,10 +50,13 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<AIAnalysis> AiAnalyses { get; set; }
     public DbSet<KnowledgeIndexJob> KnowledgeIndexJobs { get; set; }
 
+    public DbSet<Notification> Notifications { get; set; }
+    public DbSet<NotificationEmailOutbox> NotificationEmailOutbox { get; set; }
+
     /// <summary>Assembly của các module có bảng trong database dùng chung.</summary>
     private static readonly System.Reflection.Assembly[] ModuleModelAssemblies =
         [typeof(IdentityModule).Assembly, typeof(TicketingModule).Assembly, typeof(KnowledgeModule).Assembly,
-         typeof(AIAssistanceModule).Assembly];
+         typeof(AIAssistanceModule).Assembly, typeof(NotificationsModule).Assembly];
 
     protected override void OnModelCreating(ModelBuilder builder)
     {

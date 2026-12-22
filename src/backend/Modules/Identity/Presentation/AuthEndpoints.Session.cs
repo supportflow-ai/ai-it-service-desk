@@ -1,10 +1,18 @@
 using System.ComponentModel.DataAnnotations;
+using System.Globalization;
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.Tokens;
 using ServiceDesk.Modules.Identity.Application.Contracts;
 using ServiceDesk.Modules.Identity.Application.Auth;
+using ServiceDesk.Modules.Identity.Application.Ports;
 
 namespace ServiceDesk.Modules.Identity.Presentation;
 
@@ -92,8 +100,11 @@ public static partial class AuthEndpoints
             HttpContext context,
             [FromBody] RevokeTokenRequest request,
             IRevokeToken revokeToken,
+            IAccessTokenRevocationStore accessTokens,
             CancellationToken ct) =>
         {
+            var browserMarker = BrowserSession.Requested(context) ? request.RefreshToken : null;
+            await RevokeCurrentAccessTokenAsync(context, accessTokens, ct, browserMarker);
             if (BrowserSession.Requested(context))
             {
                 var secret = BrowserSession.Read(context, request.RefreshToken, true, out var session);
@@ -102,6 +113,7 @@ public static partial class AuthEndpoints
                 request = new RevokeTokenRequest(secret);
             }
             await revokeToken.ExecuteAsync(request, ct);
+            await RevokeCurrentAccessTokenAsync(context, accessTokens, ct, browserMarker);
             return Results.NoContent();
         })
         .WithName("RevokeToken")
@@ -109,6 +121,52 @@ public static partial class AuthEndpoints
         .Produces(StatusCodes.Status204NoContent)
         .Produces(StatusCodes.Status429TooManyRequests)
         .AllowAnonymous();
+    }
+
+    private static async Task RevokeCurrentAccessTokenAsync(
+        HttpContext context,
+        IAccessTokenRevocationStore accessTokens,
+        CancellationToken cancellationToken,
+        string? browserMarker)
+    {
+        var principal = context.User;
+        if (string.IsNullOrWhiteSpace(principal.FindFirstValue(JwtRegisteredClaimNames.Jti)))
+        {
+            string? token = null;
+            var authorization = context.Request.Headers.Authorization.ToString();
+            if (authorization.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+            {
+                var supplied = authorization[7..];
+                token = supplied.StartsWith("web-", StringComparison.Ordinal)
+                    ? BrowserSession.Read(context, supplied, false, out _)
+                    : supplied;
+            }
+            if (token is null && browserMarker is not null &&
+                BrowserSession.Read(context, browserMarker, true, out var browserSession) is not null &&
+                browserSession is not null)
+                token = BrowserSession.ReadAccessTokenForSession(context, browserSession);
+            if (string.IsNullOrWhiteSpace(token)) return;
+
+            var options = context.RequestServices.GetRequiredService<IOptionsMonitor<JwtBearerOptions>>()
+                .Get(JwtBearerDefaults.AuthenticationScheme);
+            try
+            {
+                principal = new JwtSecurityTokenHandler().ValidateToken(token, options.TokenValidationParameters, out _);
+            }
+            catch (SecurityTokenException) { return; }
+            catch (ArgumentException) { return; }
+        }
+
+        var jti = principal.FindFirstValue(JwtRegisteredClaimNames.Jti);
+        var expiration = principal.FindFirstValue(JwtRegisteredClaimNames.Exp) ??
+                         principal.FindFirstValue(ClaimTypes.Expiration);
+        if (string.IsNullOrWhiteSpace(jti) ||
+            !long.TryParse(expiration, NumberStyles.None, CultureInfo.InvariantCulture, out var expirationSeconds) ||
+            expirationSeconds < DateTimeOffset.MinValue.ToUnixTimeSeconds() ||
+            expirationSeconds > DateTimeOffset.MaxValue.ToUnixTimeSeconds())
+            return;
+
+        await accessTokens.RevokeAsync(jti, DateTimeOffset.FromUnixTimeSeconds(expirationSeconds).UtcDateTime, cancellationToken);
     }
 }
 

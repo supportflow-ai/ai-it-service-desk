@@ -20,7 +20,8 @@ public sealed class WorkerRegistrationTests
         {
             ["Ai:Enabled"] = "true", ["Ai:Endpoint"] = "http://ai-service:8000",
             ["Ai:BearerToken"] = "synthetic-service-token-at-least-32-characters",
-            ["Otp:Key"] = OtpTestSettings.Key
+            ["Otp:Key"] = OtpTestSettings.Key,
+            ["Database:ConnectionString"] = "Host=worker-registration.invalid;Database=registration_fixture;Username=fixture"
         });
         ServiceDesk.Worker.WorkerServices.AddWorkerServices(builder.Services, builder.Configuration);
         using var host = builder.Build();

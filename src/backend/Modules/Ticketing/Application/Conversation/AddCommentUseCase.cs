@@ -20,7 +20,9 @@ internal sealed class AddCommentUseCase(
     ITicketTimelineStore timelineStore,
     IAgentDirectory agentDirectory,
     ICurrentUser currentUser,
-    IClock clock) : IAddComment
+    IClock clock,
+    ISupportTeamMembershipReader? membershipReader = null,
+    INotificationPublisher? notificationPublisher = null) : IAddComment
 {
     public async Task<TimelineItemDto> ExecuteAsync(AddCommentCommand command, CancellationToken cancellationToken = default)
     {
@@ -103,8 +105,43 @@ internal sealed class AddCommentUseCase(
         }
 
         // Kiểm lại trạng thái trong giao dịch ghi: ticket có thể vừa bị đóng sau lần kiểm ở trên.
-        return ticketModified
+        var saved = ticketModified
             ? await timelineStore.AddToOpenTicketAsync(comment, ticket, resumeAudit, cancellationToken)
             : await timelineStore.AddToOpenTicketAsync(comment, cancellationToken);
+
+        if (notificationPublisher is not null)
+        {
+            IReadOnlyList<Guid> recipients = [];
+            try
+            {
+                if (isStaff && !isOwner)
+                {
+                    recipients = [ticket.RequesterId];
+                }
+                else if (ticket.AssignedToId is { } assigneeId && assigneeId != actorId)
+                {
+                    recipients = [assigneeId];
+                }
+                else if (ticket.SupportTeamId is { } teamId && membershipReader is not null)
+                {
+                    recipients = await membershipReader.GetActiveMemberUserIdsAsync(teamId, cancellationToken);
+                }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch
+            {
+                recipients = [];
+            }
+
+            await TicketNotificationHelper.SafeEnqueueAsync(
+                notificationPublisher,
+                TicketNotificationHelper.BuildPublicCommentAdded(ticket, saved.Id, authorName, recipients, actorId),
+                cancellationToken);
+        }
+
+        return saved;
     }
 }

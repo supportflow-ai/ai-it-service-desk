@@ -9,6 +9,7 @@ using ServiceDesk.Modules.AIAssistance.Domain;
 using ServiceDesk.Modules.Identity;
 using ServiceDesk.Modules.Identity.Application.Auth;
 using ServiceDesk.Modules.Knowledge;
+using ServiceDesk.Modules.Notifications;
 using ServiceDesk.Modules.Ticketing;
 using ServiceDesk.Modules.Ticketing.Application.Crud;
 using Xunit;
@@ -53,7 +54,7 @@ public sealed class BoundaryTests
     }
 
     [Theory]
-    [InlineData("Ticketing")] [InlineData("Knowledge")] [InlineData("AIAssistance")]
+    [InlineData("Ticketing")] [InlineData("Knowledge")] [InlineData("AIAssistance")] [InlineData("Notifications")]
     public void OnlyIdentityReadsAspNetCoreIdentityTables(string module)
     {
         // Module khác tra người dùng qua IUserDirectory do Identity công bố.
@@ -89,8 +90,8 @@ public sealed class BoundaryTests
     [Fact]
     public void OnlyApprovedBackgroundServicesExist()
     {
-        // G4-07 bổ sung worker đối soát; Pha 1 bổ sung worker chỉ mục Knowledge/RAG; danh sách vẫn đóng với mọi hosted service khác.
-        string[] approved = ["AttachmentReconciliationWorker", "KnowledgeIndexingWorker", "PasswordResetQueueProcessor", "ReceiptCleanupWorker", "SlaEvaluationWorker"];
+        // G4-07 bổ sung worker đối soát; Pha 1 bổ sung worker chỉ mục Knowledge/RAG; Gói 4 bổ sung worker gửi email thông báo; danh sách vẫn đóng với mọi hosted service khác.
+        string[] approved = ["AccessTokenRevocationPurgeWorker", "AttachmentReconciliationWorker", "KnowledgeIndexingWorker", "NotificationEmailWorker", "PasswordResetQueueProcessor", "ReceiptCleanupWorker", "SlaEvaluationWorker"];
         var hosted = ModuleRules.Modules.Select(module => Assembly.Load($"ServiceDesk.Modules.{module}"))
             .Append(Assembly.Load("ServiceDesk.Worker"))
             .Append(typeof(ServiceDesk.Api.Program).Assembly)
@@ -117,6 +118,7 @@ public sealed class BoundaryTests
         services.AddIdentityModule(configuration);
         services.AddTicketingModule();
         services.AddKnowledgeModule();
+        services.AddNotificationsModule();
         services.AddAIAssistanceModule(configuration);
 
         var moduleHostedServices = services

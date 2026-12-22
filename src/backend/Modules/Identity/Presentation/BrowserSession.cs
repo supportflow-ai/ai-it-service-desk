@@ -44,14 +44,25 @@ internal static class BrowserSession
     internal static string? Read(HttpContext context, string? marker, bool refresh, out string? id)
     {
         id = null;
-        if (marker is not { Length: 101 } || !marker.StartsWith("web-", StringComparison.Ordinal)
-            || !Guid.TryParseExact(marker.AsSpan(4, 32), "N", out var parsed)) return null;
-        var key = parsed.ToString("N");
+        if (marker is null || !TryGetSessionId(marker, out var key)) return null;
         var value = context.Request.Cookies[(refresh ? "__Host-sd-r-" : "__Host-sd-a-") + key];
         if (string.IsNullOrEmpty(value) || !CryptographicOperations.FixedTimeEquals(
             Encoding.UTF8.GetBytes(marker), Encoding.UTF8.GetBytes(Marker(key, value)))) return null;
         id = key;
         return value;
+    }
+
+    internal static string? ReadAccessTokenForSession(HttpContext context, string sessionId) =>
+        Guid.TryParseExact(sessionId, "N", out _) ? context.Request.Cookies["__Host-sd-a-" + sessionId] : null;
+
+    private static bool TryGetSessionId(string? marker, out string key)
+    {
+        key = string.Empty;
+        if (marker is not { Length: 101 } || !marker.StartsWith("web-", StringComparison.Ordinal) ||
+            !Guid.TryParseExact(marker.AsSpan(4, 32), "N", out var parsed) || !marker.AsSpan(37).ToString().All(Uri.IsHexDigit))
+            return false;
+        key = parsed.ToString("N");
+        return true;
     }
 
     // Chỉ dọn tên cookie đã đi cùng request. Phản hồi muộn không biết id mới.

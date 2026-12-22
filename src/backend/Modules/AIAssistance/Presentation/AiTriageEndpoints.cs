@@ -104,7 +104,7 @@ public static class AiTriageEndpoints
             return Results.Ok(result);
         })
         .WithName("GetTicketRagSuggestions")
-        .WithDescription("Runtime hiện trả NoEvidence với answer null và citations rỗng.")
+        .WithDescription("Runtime dùng pgvector RAG khi KnowledgeIndex/Ai được bật và có đủ bằng chứng; nếu tắt hoặc thiếu bằng chứng, trả NoEvidence với answer null và citations rỗng.")
         .RequireAuthorization("RequireAgent")
         .Produces<RagSuggestionView>(StatusCodes.Status200OK)
         .Produces(StatusCodes.Status401Unauthorized)
