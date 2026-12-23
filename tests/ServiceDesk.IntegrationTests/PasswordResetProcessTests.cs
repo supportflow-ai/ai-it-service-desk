@@ -102,6 +102,7 @@ public sealed class PasswordResetProcessTests(TicketIdempotencyPostgresFixture f
             {
                 ["ASPNETCORE_ENVIRONMENT"] = "Production", ["DOTNET_ENVIRONMENT"] = "Production",
                 ["ASPNETCORE_URLS"] = $"http://127.0.0.1:{port}", ["Database__ConnectionString"] = connectionString,
+                ["Auth__RequireEmailVerification"] = "false",
                 ["Jwt__SecretKey"] = TicketIdempotencyPostgresFixture.Secret, ["Jwt__Issuer"] = "ServiceDesk", ["Jwt__Audience"] = "ServiceDeskClient",
                 ["Otp__Key"] = OtpTestSettings.Key, ["Email__Smtp__Host"] = "127.0.0.1", ["Email__Smtp__Port"] = smtpPort.ToString(),
                 ["Email__Smtp__EnableSsl"] = "false", ["Email__Smtp__FromAddress"] = "sender@test.invalid"

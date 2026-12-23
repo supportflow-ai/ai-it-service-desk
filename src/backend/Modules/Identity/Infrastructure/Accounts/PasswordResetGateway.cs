@@ -49,6 +49,8 @@ internal sealed class PasswordResetGateway(UserManager<IdentityUser> users, DbCo
 
         await UserSessionLock.LockAsync(context, user.Id, cancellationToken);
         await context.Entry(user).ReloadAsync(cancellationToken);
+        var emailWasUnconfirmed = !user.EmailConfirmed;
+        user.EmailConfirmed = true;
         var resetToken = await users.GeneratePasswordResetTokenAsync(user);
         var reset = await users.ResetPasswordAsync(user, resetToken, newPassword);
         if (!reset.Succeeded)
@@ -60,6 +62,17 @@ internal sealed class PasswordResetGateway(UserManager<IdentityUser> users, DbCo
             $"UPDATE public.otp_codes SET is_used = true WHERE id = {otp.Id}", cancellationToken);
         await context.Database.ExecuteSqlInterpolatedAsync(
             $"UPDATE public.refresh_tokens SET revoked_at = {now} WHERE user_id = {user.Id} AND revoked_at IS NULL", cancellationToken);
+        await context.Set<MfaLoginChallenge>().Where(challenge => challenge.UserId == user.Id && challenge.ConsumedAt == null)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(challenge => challenge.ConsumedAt, now), cancellationToken);
+        await context.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO public.user_profiles (user_id, must_change_password, updated_at)
+            VALUES ({user.Id}, false, {now})
+            ON CONFLICT (user_id) DO UPDATE SET must_change_password = false, updated_at = EXCLUDED.updated_at
+            """, cancellationToken);
+        context.Set<SecurityAuditLog>().Add(SecurityAuditLog.Create("PasswordResetCompleted", null, user.Id, "Success", null, null, null, now));
+        if (emailWasUnconfirmed)
+            context.Set<SecurityAuditLog>().Add(SecurityAuditLog.Create("EmailVerified", user.Id, user.Id, "Success", null, null, "PasswordResetOtp", now));
+        await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return IdentityOperationResult.Success();
     }

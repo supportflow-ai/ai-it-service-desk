@@ -46,6 +46,11 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<RefreshToken> RefreshTokens { get; set; }
     public DbSet<OtpCode> OtpCodes { get; set; }
     public DbSet<PasswordResetJob> PasswordResetJobs { get; set; }
+    public DbSet<EmailVerificationCode> EmailVerificationCodes { get; set; }
+    public DbSet<UserMfaSettings> UserMfaSettings { get; set; }
+    public DbSet<UserMfaRecoveryCode> UserMfaRecoveryCodes { get; set; }
+    public DbSet<MfaLoginChallenge> MfaLoginChallenges { get; set; }
+    public DbSet<SecurityAuditLog> SecurityAuditLogs { get; set; }
 
     public DbSet<AIAnalysis> AiAnalyses { get; set; }
     public DbSet<KnowledgeIndexJob> KnowledgeIndexJobs { get; set; }

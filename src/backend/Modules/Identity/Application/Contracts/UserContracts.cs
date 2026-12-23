@@ -29,6 +29,9 @@ public sealed record UserInfo
     public Guid? DepartmentId { get; init; }
     public string? DepartmentName { get; init; }
     public string? AvatarUrl { get; init; }
+    public bool? EmailConfirmed { get; init; }
+    public bool? MfaEnabled { get; init; }
+    public bool? MustChangePassword { get; init; }
 }
 
 public sealed record AdminCreateUserRequest(
@@ -62,7 +65,10 @@ public sealed record AdminUserRow(
     bool IsLockedOut = false,
     Guid? DepartmentId = null,
     string? DepartmentName = null,
-    string? AvatarUrl = null);
+    string? AvatarUrl = null,
+    bool? EmailConfirmed = null,
+    bool? MfaEnabled = null,
+    bool? MustChangePassword = null);
 public sealed record AdminUserPage(AdminUserRow[] Items, int Page, int PageSize, int TotalCount);
 
 public sealed record IdentityOperationResult(bool Succeeded, IReadOnlyList<string> Errors)

@@ -15,6 +15,7 @@ internal sealed class UserProfileConfiguration : IEntityTypeConfiguration<UserPr
         entity.Property(profile => profile.DepartmentId).HasColumnName("department_id");
         entity.Property(profile => profile.AvatarUrl).HasColumnName("avatar_url").HasColumnType("character varying(500)").HasMaxLength(500);
         entity.Property(profile => profile.AvatarStorageKey).HasColumnName("avatar_storage_key").HasColumnType("character varying(300)").HasMaxLength(300);
+        entity.Property(profile => profile.MustChangePassword).HasColumnName("must_change_password").HasDefaultValue(false).IsRequired();
         entity.Property(profile => profile.UpdatedAt).HasColumnName("updated_at").IsRequired();
         entity.HasIndex(profile => profile.DepartmentId).HasDatabaseName("ix_user_profiles_department_id");
         entity.HasOne<IdentityUser>().WithOne().HasForeignKey<UserProfile>(profile => profile.UserId).OnDelete(DeleteBehavior.Cascade);

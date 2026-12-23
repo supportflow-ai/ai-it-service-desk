@@ -35,8 +35,23 @@ public static partial class IdentityModule
     {
         services.AddScoped<IRegisterUser, RegisterUserUseCase>();
         services.AddScoped<ILoginUser, LoginUserUseCase>();
+        services.AddScoped<MfaUseCases>();
+        services.AddScoped<ISetupMfa>(sp => sp.GetRequiredService<MfaUseCases>());
+        services.AddScoped<IEnableMfa>(sp => sp.GetRequiredService<MfaUseCases>());
+        services.AddScoped<IDisableMfa>(sp => sp.GetRequiredService<MfaUseCases>());
+        services.AddScoped<IRegenerateMfaRecoveryCodes>(sp => sp.GetRequiredService<MfaUseCases>());
+        services.AddScoped<ILoginWithMfa>(sp => sp.GetRequiredService<MfaUseCases>());
+        services.AddSingleton<IAuthPolicy, ConfiguredAuthPolicy>();
+        services.AddScoped<IssueEmailVerificationUseCase>();
+        services.AddScoped<IIssueEmailVerification>(sp => sp.GetRequiredService<IssueEmailVerificationUseCase>());
+        services.AddScoped<IResendEmailVerification>(sp => sp.GetRequiredService<IssueEmailVerificationUseCase>());
+        services.AddScoped<IVerifyEmail, VerifyEmailUseCase>();
         services.AddScoped<IGetCurrentUser, GetCurrentUserUseCase>();
         services.AddScoped<IGetUsersByRole, GetUsersByRoleUseCase>();
+        services.AddScoped<IManageSessions, SessionManagementUseCase>();
+        services.AddScoped<SecurityAuditQueryUseCases>();
+        services.AddScoped<IGetSecurityAuditLogs>(sp => sp.GetRequiredService<SecurityAuditQueryUseCases>());
+        services.AddScoped<IGetOwnSecurityEvents>(sp => sp.GetRequiredService<SecurityAuditQueryUseCases>());
         services.AddScoped<IRefreshAuth, RefreshAuthUseCase>();
         services.AddScoped<IRevokeToken, RevokeTokenUseCase>();
         services.AddScoped<IGetDepartments, GetDepartmentsUseCase>();
@@ -69,6 +84,7 @@ public static partial class IdentityModule
         services.AddSingleton(provider => new Presentation.BrowserAccessLifetime(
             TimeSpan.FromMinutes(provider.GetRequiredService<IOptions<JwtOptions>>().Value.ExpiryMinutes)));
         services.AddOptions<JwtOptions>().Bind(configuration.GetSection(JwtOptions.SectionName)).ValidateOnStart();
+        services.AddOptions<AuthOptions>().Bind(configuration.GetSection(AuthOptions.SectionName)).ValidateOnStart();
         services.AddSingleton<IValidateOptions<JwtOptions>, JwtOptionsValidator>();
         services.AddOptions<RegistrationOptions>().Bind(configuration.GetSection(RegistrationOptions.SectionName));
         services.AddSingleton<IRegistrationPolicy, ConfiguredRegistrationPolicy>();
@@ -76,7 +92,7 @@ public static partial class IdentityModule
     }
 
     /// <summary>
-    /// Đăng ký tác vụ nền xử lý hàng đợi đặt lại mật khẩu cho host Worker.
+    /// Đăng ký tác vụ nền xử lý hàng đợi mã OTP cho host Worker.
     /// Không gọi từ <c>Hosts/Api</c> để tránh nhiều replica HTTP cùng poll PostgreSQL.
     /// </summary>
     public static IServiceCollection AddIdentityWorker(this IServiceCollection services, IConfiguration configuration)
@@ -85,7 +101,9 @@ public static partial class IdentityModule
         services.TryAddScoped<IAccessTokenRevocationStore, PostgresAccessTokenRevocationStore>();
         services.TryAddScoped<PasswordResetCodeIssuer>();
         services.AddHostedService<PasswordResetQueueProcessor>();
+        services.AddHostedService<EmailVerificationQueueProcessor>();
         services.AddHostedService<AccessTokenRevocationPurgeWorker>();
+        services.AddHostedService<MfaLoginChallengeCleanupWorker>();
         return services;
     }
 
@@ -96,14 +114,12 @@ public static partial class IdentityModule
         services.TryAddSingleton<IOtpCodeProtector, OtpCodeProtector>();
         // Quên mật khẩu: endpoint chỉ xếp hàng, phát và gửi mã chạy nền để phản hồi không lộ email nào tồn tại.
         services.TryAddSingleton<PasswordResetWakeup>();
+        services.TryAddSingleton<EmailVerificationWakeup>();
         services.TryAddScoped<PostgresPasswordResetJobStore>();
         services.TryAddScoped<IPasswordResetQueue>(sp => sp.GetRequiredService<PostgresPasswordResetJobStore>());
         services.TryAddScoped<IPasswordResetJobStore>(sp => sp.GetRequiredService<PostgresPasswordResetJobStore>());
         var smtpSection = configuration.GetSection(SmtpEmailOptions.SectionName);
-        services.AddOptions<SmtpEmailOptions>().Bind(smtpSection)
-            .Validate<IHostEnvironment>((options, environment) => !environment.IsProduction() || options.IsConfigured,
-                "Email:Smtp:Host là bắt buộc ở Production; thiếu thì mã đặt lại mật khẩu không được gửi.")
-            .ValidateOnStart();
+        services.AddOptions<SmtpEmailOptions>().Bind(smtpSection).ValidateOnStart();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<SmtpEmailOptions>, SmtpEmailOptionsValidator>());
         if (string.IsNullOrWhiteSpace(smtpSection[nameof(SmtpEmailOptions.Host)]))
         {

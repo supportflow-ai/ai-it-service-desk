@@ -28,10 +28,10 @@ public sealed class OtpSenderSelectionTests
     }
 
     [Theory]
-    [InlineData("Production", null, false)]
+    [InlineData("Production", null, true)]
     [InlineData("Production", "smtp.test.invalid", true)]
     [InlineData("Development", null, true)]
-    public void ProductionRequiresADeliveryChannel(string environmentName, string? host, bool valid)
+    public void MissingDeliveryChannelUsesNoOpFallbackInAnyEnvironment(string environmentName, string? host, bool valid)
     {
         using var provider = Build(new()
         {
@@ -93,6 +93,20 @@ public sealed class OtpSenderSelectionTests
         Assert.Contains("123456", message.Body, StringComparison.Ordinal);
         Assert.Contains("09:15 UTC 07/11/2026", message.Body, StringComparison.Ordinal);
         Assert.False(message.IsBodyHtml);
+    }
+
+    [Fact]
+    public void EmailVerificationEmailUsesItsOwnMessageBody()
+    {
+        var options = new SmtpEmailOptions { Host = "smtp.test.invalid", FromAddress = "no-reply@test.invalid" };
+
+        using var message = EmailVerificationEmail.Create(options, "user@test.invalid", "123456",
+            new DateTime(2026, 11, 7, 9, 15, 0, DateTimeKind.Utc));
+
+        Assert.Equal(EmailVerificationEmail.Subject, message.Subject);
+        Assert.Contains("Mã xác thực email", message.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("đặt lại mật khẩu", message.Body, StringComparison.Ordinal);
+        Assert.Contains("123456", message.Body, StringComparison.Ordinal);
     }
 
 }

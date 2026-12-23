@@ -1,7 +1,7 @@
 namespace ServiceDesk.Modules.Identity.Infrastructure.Options;
 
 /// <summary>
-/// Máy chủ SMTP dùng để gửi mã OTP đặt lại mật khẩu. Để trống <see cref="Host"/> thì không gửi
+/// Máy chủ SMTP dùng để gửi mã OTP đặt lại mật khẩu và xác thực email. Để trống <see cref="Host"/> thì không gửi
 /// (dùng <c>NoOpOtpSender</c>). Mật khẩu chỉ cấp qua biến môi trường hoặc kho bí mật, không ghi vào appsettings.
 /// </summary>
 public sealed class SmtpEmailOptions

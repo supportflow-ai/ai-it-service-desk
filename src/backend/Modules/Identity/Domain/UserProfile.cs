@@ -8,6 +8,7 @@ public sealed class UserProfile
     public Guid? DepartmentId { get; private set; }
     public string? AvatarUrl { get; private set; }
     public string? AvatarStorageKey { get; private set; }
+    public bool MustChangePassword { get; private set; }
     public DateTime UpdatedAt { get; private set; }
     public Department? Department { get; private set; }
 
@@ -27,6 +28,12 @@ public sealed class UserProfile
     {
         AvatarUrl = avatarUrl;
         AvatarStorageKey = avatarStorageKey;
+        UpdatedAt = updatedAt;
+    }
+
+    public void SetMustChangePassword(bool value, DateTime updatedAt)
+    {
+        MustChangePassword = value;
         UpdatedAt = updatedAt;
     }
 }
