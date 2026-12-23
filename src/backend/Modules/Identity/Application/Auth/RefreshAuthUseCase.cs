@@ -58,7 +58,8 @@ internal sealed class RefreshAuthUseCase(
             return AuthResult.Failed("User account no longer exists.");
         }
 
-        var (next, rawRefreshToken) = RefreshTokenIssuer.Rotate(stored, now);
+        var (next, rawRefreshToken) = RefreshTokenIssuer.Rotate(stored, now,
+            RefreshTokenIssuer.CleanDeviceInfo(request.DeviceInfo), RefreshTokenIssuer.CleanIpAddress(request.IpAddress));
         if (!await refreshTokens.TryRotateAsync(stored.Id, next, now, cancellationToken))
         {
             // Một request khác vừa dùng cùng token: coi như bị lộ, thu hồi cả chuỗi phiên (kể cả token request kia vừa nhận).

@@ -90,8 +90,8 @@ public sealed class BoundaryTests
     [Fact]
     public void OnlyApprovedBackgroundServicesExist()
     {
-        // G4-07 bổ sung worker đối soát; Pha 1 bổ sung worker chỉ mục Knowledge/RAG; Gói 4 bổ sung worker gửi email thông báo; danh sách vẫn đóng với mọi hosted service khác.
-        string[] approved = ["AccessTokenRevocationPurgeWorker", "AttachmentReconciliationWorker", "KnowledgeIndexingWorker", "NotificationEmailWorker", "PasswordResetQueueProcessor", "ReceiptCleanupWorker", "SlaEvaluationWorker"];
+        // G4-07 bổ sung worker đối soát; Pha 1 bổ sung worker chỉ mục Knowledge/RAG; auth bổ sung worker email bền vững; danh sách vẫn đóng với mọi hosted service khác.
+        string[] approved = ["AccessTokenRevocationPurgeWorker", "AttachmentReconciliationWorker", "EmailVerificationQueueProcessor", "KnowledgeIndexingWorker", "MfaLoginChallengeCleanupWorker", "NotificationEmailWorker", "PasswordResetQueueProcessor", "ReceiptCleanupWorker", "SlaEvaluationWorker"];
         var hosted = ModuleRules.Modules.Select(module => Assembly.Load($"ServiceDesk.Modules.{module}"))
             .Append(Assembly.Load("ServiceDesk.Worker"))
             .Append(typeof(ServiceDesk.Api.Program).Assembly)

@@ -45,6 +45,11 @@ public static partial class IdentityModule
         services.TryAddScoped<DbContext>(sp => sp.GetRequiredService<TContext>());
         services.AddIdentityUserDirectory();
         services.AddScoped<IAuthAccountGateway, AuthAccountGateway>();
+        services.AddScoped<IEmailVerificationGateway, PostgresEmailVerificationGateway>();
+        services.AddScoped<IIdentitySecurityGateway, PostgresIdentitySecurityGateway>();
+        services.AddScoped<ISecurityAuditLogStore, PostgresSecurityAuditLogStore>();
+        services.AddScoped<IIdentityMaintenance, PostgresIdentityMaintenance>();
+        services.AddSingleton<MfaSecretProtector>();
         services.AddScoped<IUserProfileGateway, UserProfileGateway>();
         services.AddScoped<IUserAdminGateway, UserAdminGateway>();
         services.AddScoped<IPasswordResetGateway, PasswordResetGateway>();

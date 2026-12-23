@@ -64,6 +64,9 @@ internal sealed class UserAdminGateway(UserManager<IdentityUser> users, DbContex
                 user.ConcurrencyStamp,
                 DepartmentId = profile == null ? (Guid?)null : profile.DepartmentId,
                 DepartmentName = department == null ? null : department.Name,
+                MustChangePassword = profile != null && profile.MustChangePassword,
+                user.EmailConfirmed,
+                MfaEnabled = context.Set<UserMfaSettings>().Any(settings => settings.UserId == user.Id && settings.IsEnabled),
                 AvatarUrl = profile == null ? null : profile.AvatarUrl,
                 AvatarStorageKey = profile == null ? null : profile.AvatarStorageKey,
                 Name = context.Set<IdentityUserClaim<string>>()
@@ -89,14 +92,17 @@ internal sealed class UserAdminGateway(UserManager<IdentityUser> users, DbContex
                 row.AvatarStorageKey is { } key
                     ? await storage.GetPresignedDownloadUrlAsync(storage.DefaultBucket, key,
                         storage.DownloadExpirySeconds, ct, inline: true)
-                    : row.AvatarUrl)));
+                    : row.AvatarUrl,
+                row.EmailConfirmed,
+                row.MfaEnabled,
+                row.MustChangePassword)));
         return new AdminUserPage(adminRows,
             page, pageSize, count);
     }
 
     public async Task<AccountCreation> CreateAdminUserAsync(
         string email, string password, string? fullName, string? phoneNumber, IReadOnlyList<string> roles,
-        Guid? departmentId, bool emailConfirmed, DateTime now, CancellationToken cancellationToken)
+        Guid? departmentId, bool emailConfirmed, bool mustChangePassword, string? actorUserId, DateTime now, CancellationToken cancellationToken)
     {
         if (await users.FindByEmailAsync(email) is not null)
             throw new UserEmailConflictException();
@@ -134,8 +140,14 @@ internal sealed class UserAdminGateway(UserManager<IdentityUser> users, DbContex
             var claimed = await users.AddClaimAsync(user, new Claim(ClaimTypes.Name, fullName.Trim()));
             if (!claimed.Succeeded) return new(null, claimed.Errors.Select(error => error.Description).ToArray());
         }
-        if (departmentId.HasValue)
-            context.Set<UserProfile>().Add(UserProfile.Create(user.Id, departmentId, now));
+        if (departmentId.HasValue || mustChangePassword)
+        {
+            var profile = UserProfile.Create(user.Id, departmentId, now);
+            profile.SetMustChangePassword(mustChangePassword, now);
+            context.Set<UserProfile>().Add(profile);
+        }
+
+        context.Set<SecurityAuditLog>().Add(SecurityAuditLog.Create("AdminUserCreated", actorUserId, user.Id, "Success", null, null, null, now));
 
         await context.SaveChangesAsync(cancellationToken);
         var result = await IdentityAccountHelpers.ToUserAsync(users, context, user, storage, cancellationToken);
@@ -155,7 +167,8 @@ internal sealed class UserAdminGateway(UserManager<IdentityUser> users, DbContex
         IReadOnlyList<string> roles,
         DateTime revokeSessionsAt,
         CancellationToken cancellationToken,
-        string? expectedVersion = null)
+        string? expectedVersion = null,
+        string? actorUserId = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
@@ -207,6 +220,8 @@ internal sealed class UserAdminGateway(UserManager<IdentityUser> users, DbContex
         // Đổi security stamp để mọi cookie/token dựa trên stamp cũ cũng mất hiệu lực, giống đổi mật khẩu.
         IdentityAccountHelpers.EnsureSecurityWrite(await users.UpdateSecurityStampAsync(user));
         await IdentityAccountHelpers.RevokeSessionsAsync(context, user.Id, revokeSessionsAt, cancellationToken);
+        context.Set<SecurityAuditLog>().Add(SecurityAuditLog.Create("UserRolesChanged", actorUserId, user.Id, "Success", null, null, null, revokeSessionsAt));
+        await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return IdentityOperationResult.Success();
     }
@@ -215,7 +230,8 @@ internal sealed class UserAdminGateway(UserManager<IdentityUser> users, DbContex
         string userId,
         bool isActive,
         DateTime revokeSessionsAt,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? actorUserId = null)
     {
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         if (!isActive)
@@ -244,6 +260,8 @@ internal sealed class UserAdminGateway(UserManager<IdentityUser> users, DbContex
             IdentityAccountHelpers.EnsureSecurityWrite(await users.UpdateAsync(user));
             IdentityAccountHelpers.EnsureSecurityWrite(await users.UpdateSecurityStampAsync(user));
             await IdentityAccountHelpers.RevokeSessionsAsync(context, user.Id, revokeSessionsAt, cancellationToken);
+            await context.Set<MfaLoginChallenge>().Where(challenge => challenge.UserId == user.Id && challenge.ConsumedAt == null)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(challenge => challenge.ConsumedAt, revokeSessionsAt), cancellationToken);
         }
         else
         {
@@ -252,6 +270,9 @@ internal sealed class UserAdminGateway(UserManager<IdentityUser> users, DbContex
             IdentityAccountHelpers.EnsureSecurityWrite(await users.UpdateAsync(user));
         }
 
+        context.Set<SecurityAuditLog>().Add(SecurityAuditLog.Create("UserStatusChanged", actorUserId, user.Id, "Success", null, null,
+            isActive ? "Activated" : "Disabled", revokeSessionsAt));
+        await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return IdentityOperationResult.Success();
     }

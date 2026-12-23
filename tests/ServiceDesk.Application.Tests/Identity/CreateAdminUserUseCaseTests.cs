@@ -33,7 +33,7 @@ public sealed class CreateAdminUserUseCaseTests
         _accounts.Setup(gateway => gateway.CreateAdminUserAsync(
                 "alice@example.com", It.IsAny<string>(), "Alice", "123",
                 It.Is<IReadOnlyList<string>>(roles => roles.SequenceEqual(new[] { RoleNames.Agent })), _departmentId,
-                false, It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
+                false, false, _adminId.ToString(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new AccountCreation(new UserInfo
             {
                 UserId = Guid.NewGuid().ToString(), Email = "alice@example.com", FullName = "Alice",
@@ -47,7 +47,7 @@ public sealed class CreateAdminUserUseCaseTests
         Assert.Equal(_departmentId, result.DepartmentId);
         _accounts.Verify(gateway => gateway.CreateAdminUserAsync("alice@example.com", It.Is<string>(password => password.Length >= 32),
             "Alice", "123", It.Is<IReadOnlyList<string>>(roles => roles.SequenceEqual(new[] { RoleNames.Agent })), _departmentId,
-            false, It.IsAny<DateTime>(), It.IsAny<CancellationToken>()), Times.Once);
+            false, false, _adminId.ToString(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -55,7 +55,7 @@ public sealed class CreateAdminUserUseCaseTests
     {
         _accounts.Setup(gateway => gateway.CreateAdminUserAsync(
                 "alice@example.com", It.IsAny<string>(), null, null, new[] { RoleNames.Requester }, null,
-                false, It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
+                false, false, _adminId.ToString(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new AccountCreation(new UserInfo
             {
                 UserId = Guid.NewGuid().ToString(), Email = "alice@example.com", Roles = [RoleNames.Requester]
@@ -79,7 +79,7 @@ public sealed class CreateAdminUserUseCaseTests
     {
         _accounts.Setup(gateway => gateway.CreateAdminUserAsync(
                 "alice@example.com", "MyPassword123", null, null, new[] { RoleNames.Requester }, null,
-                true, It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
+                true, true, _adminId.ToString(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new AccountCreation(new UserInfo
             {
                 UserId = Guid.NewGuid().ToString(), Email = "alice@example.com", Roles = [RoleNames.Requester]
@@ -98,8 +98,8 @@ public sealed class CreateAdminUserUseCaseTests
             new("alice@example.com", null, null, null, ["Unknown"])));
 
         _accounts.Verify(gateway => gateway.CreateAdminUserAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(),
-            It.IsAny<string>(), It.IsAny<IReadOnlyList<string>>(), It.IsAny<Guid?>(), It.IsAny<bool>(),
-            It.IsAny<DateTime>(), It.IsAny<CancellationToken>()), Times.Never);
+            It.IsAny<string>(), It.IsAny<IReadOnlyList<string>>(), It.IsAny<Guid?>(), It.IsAny<bool>(), It.IsAny<bool>(),
+            It.IsAny<string>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]

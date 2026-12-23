@@ -41,6 +41,13 @@ internal sealed class UserProfileGateway(UserManager<IdentityUser> users, DbCont
         }
 
         await IdentityAccountHelpers.RevokeSessionsAsync(context, user.Id, revokeSessionsAt, cancellationToken);
+        await context.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO public.user_profiles (user_id, must_change_password, updated_at)
+            VALUES ({user.Id}, false, {revokeSessionsAt})
+            ON CONFLICT (user_id) DO UPDATE SET must_change_password = false, updated_at = EXCLUDED.updated_at
+            """, cancellationToken);
+        context.Set<SecurityAuditLog>().Add(SecurityAuditLog.Create("PasswordChanged", user.Id, user.Id, "Success", null, null, null, revokeSessionsAt));
+        await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return IdentityOperationResult.Success();
     }

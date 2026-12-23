@@ -20,6 +20,8 @@ public static partial class AuthEndpoints
         MapSessionEndpoints(group);
         MapPasswordEndpoints(group);
         MapUserEndpoints(group, app);
+        MapSecurityEndpoints(group);
+        MapAdminSecurityAuditEndpoint(app);
 
         return app;
     }

@@ -2,6 +2,8 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using ServiceDesk.Modules.Identity.Application.Ports;
 using ServiceDesk.Modules.Identity.Domain;
+using ServiceDesk.Modules.Identity.Application.Contracts;
+using ServiceDesk.Modules.Identity.Application.Auth;
 
 namespace ServiceDesk.Modules.Identity.Infrastructure.Persistence;
 
@@ -64,6 +66,55 @@ internal sealed class PostgresRefreshTokenStore(DbContext context) : IRefreshTok
         await UserSessionLock.LockAsync(context, token.UserId, cancellationToken);
         await RevokeFamilyInTransactionAsync(token.FamilyId, revokedAt, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<SessionInfo>> GetActiveSessionsAsync(string userId, Guid? currentFamilyId, DateTime now,
+        CancellationToken cancellationToken = default)
+    {
+        var active = await context.Set<RefreshToken>().AsNoTracking()
+            .Where(token => token.UserId == userId && token.RevokedAt == null && token.ExpiresAt > now)
+            .OrderBy(token => token.CreatedAt).ToArrayAsync(cancellationToken);
+        var sessionCreatedAt = await context.Set<RefreshToken>().AsNoTracking().Where(token => token.UserId == userId)
+            .GroupBy(token => token.FamilyId)
+            .Select(group => new { FamilyId = group.Key, CreatedAt = group.Min(token => token.CreatedAt) })
+            .ToDictionaryAsync(value => value.FamilyId, value => value.CreatedAt, cancellationToken);
+        return active.GroupBy(token => token.FamilyId).Select(group =>
+        {
+            var latest = group.MaxBy(token => token.CreatedAt)!;
+            return new SessionInfo(group.Key, latest.IpAddress, latest.DeviceInfo, sessionCreatedAt[group.Key],
+                latest.CreatedAt, group.Max(token => token.ExpiresAt), group.Key == currentFamilyId);
+        }).OrderByDescending(session => session.LastUsedAt).ToArray();
+    }
+
+    public async Task<bool> RevokeFamilyForUserAsync(string userId, Guid familyId, DateTime revokedAt, string? ipAddress,
+        string? userAgent, CancellationToken cancellationToken = default)
+    {
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        await UserSessionLock.LockAsync(context, userId, cancellationToken);
+        var revoked = await context.Set<RefreshToken>()
+            .Where(token => token.UserId == userId && token.FamilyId == familyId && token.RevokedAt == null && token.ExpiresAt > revokedAt)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(token => token.RevokedAt, revokedAt), cancellationToken);
+        if (revoked == 0) return false;
+        context.Set<SecurityAuditLog>().Add(SecurityAuditLog.Create("SessionRevoked", userId, userId, "Success",
+            RefreshTokenIssuer.CleanIpAddress(ipAddress), RefreshTokenIssuer.CleanDeviceInfo(userAgent), null, revokedAt));
+        await context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return true;
+    }
+
+    public async Task<int> RevokeOtherSessionsAsync(string userId, Guid? currentFamilyId, DateTime revokedAt, string? ipAddress,
+        string? userAgent, CancellationToken cancellationToken = default)
+    {
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        await UserSessionLock.LockAsync(context, userId, cancellationToken);
+        var query = context.Set<RefreshToken>().Where(token => token.UserId == userId && token.RevokedAt == null && token.ExpiresAt > revokedAt);
+        if (currentFamilyId is { } familyId) query = query.Where(token => token.FamilyId != familyId);
+        var revoked = await query.ExecuteUpdateAsync(setters => setters.SetProperty(token => token.RevokedAt, revokedAt), cancellationToken);
+        context.Set<SecurityAuditLog>().Add(SecurityAuditLog.Create("OtherSessionsRevoked", userId, userId, "Success",
+            RefreshTokenIssuer.CleanIpAddress(ipAddress), RefreshTokenIssuer.CleanDeviceInfo(userAgent), revoked.ToString(System.Globalization.CultureInfo.InvariantCulture), revokedAt));
+        await context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return revoked;
     }
 
     private Task<int> RevokeFamilyInTransactionAsync(Guid familyId, DateTime revokedAt, CancellationToken cancellationToken) =>

@@ -50,6 +50,12 @@ public sealed class PasswordResetJobPostgresTests(TicketIdempotencyPostgresFixtu
             BeforeFailure?.Invoke();
             return Failure is null ? Task.CompletedTask : Task.FromException(Failure);
         }
+        public Task SendEmailVerificationCodeAsync(string email, string code, DateTime expiresAt, CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Codes.Enqueue(code);
+            return Failure is null ? Task.CompletedTask : Task.FromException(Failure);
+        }
     }
 
     private ServiceProvider Provider(Clock clock, IOtpSender sender, RecordingLoggerProvider? logs = null, Action? onClaim = null)
@@ -135,7 +141,7 @@ public sealed class PasswordResetJobPostgresTests(TicketIdempotencyPostgresFixtu
     {
         await using var scope = provider.CreateAsyncScope();
         var email = $"delivery-{Guid.NewGuid():N}@test.invalid";
-        var result = await scope.ServiceProvider.GetRequiredService<IAuthAccountGateway>().CreateRequesterAsync(email, "Test@1234", null, default);
+        var result = await scope.ServiceProvider.GetRequiredService<IAuthAccountGateway>().CreateRequesterAsync(email, "Test@1234", null, true, default);
         Assert.NotNull(result.User);
         return email;
     }

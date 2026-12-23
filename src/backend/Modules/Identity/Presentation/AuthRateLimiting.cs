@@ -23,7 +23,7 @@ public sealed class AuthRateLimitOptions
     public bool Enabled { get; set; } = true;
 
     /// <summary>
-    /// Số request tối đa của một địa chỉ IP trong mỗi cửa sổ, tính chung cho đăng ký, đăng nhập, quên và đặt lại mật khẩu.
+    /// Số request tối đa của một địa chỉ IP trong mỗi cửa sổ, tính chung cho đăng ký, đăng nhập, MFA, quên và đặt lại mật khẩu.
     /// Nới rộng vì nhân viên trong văn phòng thường dùng chung một IP công cộng.
     /// </summary>
     public int PermitLimit { get; set; } = 60;
@@ -47,13 +47,15 @@ public enum AuthEmailOperation
     Register,
     Login,
     ForgotPassword,
-    ResetPassword
+    ResetPassword,
+    VerifyEmail,
+    ResendVerification
 }
 
 /// <summary>
 /// Giới hạn tần suất hai lớp cho endpoint xác thực:
 /// <list type="bullet">
-/// <item>Theo IP: <see cref="IpPolicy"/> cho đăng ký, đăng nhập, quên và đặt lại mật khẩu; <see cref="RefreshPolicy"/> riêng cho làm mới phiên.</item>
+/// <item>Theo IP: <see cref="IpPolicy"/> cho đăng ký, đăng nhập, MFA, quên và đặt lại mật khẩu; <see cref="RefreshPolicy"/> riêng cho làm mới phiên.</item>
 /// <item>Theo email đã chuẩn hóa và loại thao tác (<see cref="RequireEmailRateLimit{TRequest}"/>): khóa giới hạn là chuỗi email gửi lên,
 /// không phụ thuộc email có tồn tại, nên phản hồi 429 giống nhau cho mọi email.</item>
 /// </list>

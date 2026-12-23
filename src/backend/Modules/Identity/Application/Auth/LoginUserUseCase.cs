@@ -9,6 +9,8 @@ namespace ServiceDesk.Modules.Identity.Application.Auth;
 public interface ILoginUser
 {
     Task<AuthResult> ExecuteAsync(LoginRequest request, CancellationToken cancellationToken = default);
+    Task<AuthResult> ExecuteAsync(LoginRequest request, CancellationToken cancellationToken,
+        bool requireEmailVerification, bool isBrowserSession, string? ipAddress, string? userAgent);
 }
 
 /// <summary>
@@ -21,16 +23,26 @@ internal sealed class LoginUserUseCase(
     IAccessTokenIssuer tokens,
     IClock clock) : ILoginUser
 {
-    public async Task<AuthResult> ExecuteAsync(LoginRequest request, CancellationToken cancellationToken = default)
+    public Task<AuthResult> ExecuteAsync(LoginRequest request, CancellationToken cancellationToken = default) =>
+        ExecuteAsync(request, cancellationToken, false, false, null, null);
+
+    public async Task<AuthResult> ExecuteAsync(LoginRequest request, CancellationToken cancellationToken,
+        bool requireEmailVerification, bool isBrowserSession, string? ipAddress, string? userAgent)
     {
         ArgumentNullException.ThrowIfNull(request);
         // Kiểm mật khẩu và lưu refresh token trong cùng một giao dịch (xem IAuthAccountGateway.SignInAsync).
-        var signIn = await accounts.SignInAsync(request.Email, request.Password, clock.UtcNow.UtcDateTime, cancellationToken);
+        var signIn = await accounts.SignInAsync(request.Email, request.Password, clock.UtcNow.UtcDateTime,
+            requireEmailVerification, isBrowserSession, ipAddress, userAgent, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         if (signIn is null)
         {
             return AuthResult.Failed("Invalid email or password.");
         }
+
+        if (signIn.RequiresEmailVerification)
+            return new AuthResult { Errors = ["EmailNotVerified"], RequiresEmailVerification = true };
+        if (signIn.MfaChallengeToken is not null)
+            return AuthResult.MfaChallenge(signIn.MfaChallengeToken);
 
         return AuthResult.Success(tokens.GenerateToken(signIn.User), signIn.User, signIn.RawRefreshToken);
     }

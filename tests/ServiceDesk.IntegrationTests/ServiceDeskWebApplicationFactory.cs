@@ -34,7 +34,8 @@ public class ServiceDeskWebApplicationFactory : WebApplicationFactory<ServiceDes
         {
             config.AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["Database:ConnectionString"] = _postgres.GetConnectionString()
+                ["Database:ConnectionString"] = _postgres.GetConnectionString(),
+                ["Auth:RequireEmailVerification"] = "false"
             });
         });
 
