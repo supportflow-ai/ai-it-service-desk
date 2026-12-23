@@ -23,20 +23,21 @@ internal static class BrowserSession
         Path = "/", MaxAge = lifetime, IsEssential = true
     };
 
-    internal static AuthSessionResponse Issue(HttpContext context, AuthSessionResponse response, string? session = null)
+    internal static AuthSessionResponse Issue(HttpContext context, AuthSessionResponse response, string? session = null, bool force = false)
     {
-        if (!Requested(context)) return response;
+        if (!force && !Requested(context)) return response;
         var id = session ?? Guid.NewGuid().ToString("N");
         var lifetime = context.RequestServices.GetRequiredService<BrowserAccessLifetime>().Value;
         context.Response.Headers.CacheControl = "no-store";
         if (session is null)
             RetirePreviousCookies(context, response.RefreshToken is not null);
-        context.Response.Cookies.Append("__Host-sd-a-" + id, response.Token, Options(lifetime));
+        if (response.Token is { } accessToken)
+            context.Response.Cookies.Append("__Host-sd-a-" + id, accessToken, Options(lifetime));
         if (response.RefreshToken is { } refresh)
             context.Response.Cookies.Append("__Host-sd-r-" + id, refresh, Options(Domain.RefreshToken.Lifetime));
         return response with
         {
-            Token = Marker(id, response.Token),
+            Token = response.Token is null ? null : Marker(id, response.Token),
             RefreshToken = response.RefreshToken is null ? null : Marker(id, response.RefreshToken)
         };
     }

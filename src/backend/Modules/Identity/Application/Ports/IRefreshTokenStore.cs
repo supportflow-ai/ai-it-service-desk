@@ -1,4 +1,5 @@
 using ServiceDesk.Modules.Identity.Domain;
+using ServiceDesk.Modules.Identity.Application.Contracts;
 
 namespace ServiceDesk.Modules.Identity.Application.Ports;
 
@@ -25,4 +26,10 @@ public interface IRefreshTokenStore
     /// (client giữ token cũ) hoặc token thay thế vừa được tạo bởi một lần làm mới đang chạy. Token không tồn tại thì bỏ qua.
     /// </summary>
     Task RevokeSessionByTokenAsync(string tokenHash, DateTime revokedAt, CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<SessionInfo>> GetActiveSessionsAsync(string userId, Guid? currentFamilyId, DateTime now, CancellationToken cancellationToken = default);
+    Task<bool> RevokeFamilyForUserAsync(string userId, Guid familyId, DateTime revokedAt, string? ipAddress, string? userAgent,
+        CancellationToken cancellationToken = default);
+    Task<int> RevokeOtherSessionsAsync(string userId, Guid? currentFamilyId, DateTime revokedAt, string? ipAddress,
+        string? userAgent, CancellationToken cancellationToken = default);
 }

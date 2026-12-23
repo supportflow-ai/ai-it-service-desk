@@ -30,7 +30,7 @@ public sealed record LoginRequest
     public required string Password { get; init; }
 }
 
-public sealed record RefreshAuthRequest(string RefreshToken);
+public sealed record RefreshAuthRequest(string RefreshToken, string? IpAddress = null, string? DeviceInfo = null);
 
 public sealed record RevokeTokenRequest(string RefreshToken);
 
@@ -53,6 +53,11 @@ public sealed record AuthResult
 
     /// <summary>Thông tin người dùng sau khi xác thực thành công.</summary>
     public UserInfo? User { get; init; }
+    public bool RequiresEmailVerification { get; init; }
+    public bool RequiresMfa { get; init; }
+    public string? MfaChallengeToken { get; init; }
+    public int? MfaChallengeExpiresInSeconds { get; init; }
+    public bool IsBrowserSession { get; init; }
 
     public static AuthResult Success(string token, UserInfo user, string? refreshToken = null) => new()
     {
@@ -60,6 +65,14 @@ public sealed record AuthResult
         Token = token,
         RefreshToken = refreshToken,
         User = user
+    };
+
+    public static AuthResult MfaChallenge(string challengeToken) => new()
+    {
+        Succeeded = true,
+        RequiresMfa = true,
+        MfaChallengeToken = challengeToken,
+        MfaChallengeExpiresInSeconds = 300
     };
 
     public static AuthResult Failed(params string[] errors) => new()
@@ -76,4 +89,4 @@ public sealed record AuthResult
 }
 
 /// <summary>Kết quả đăng nhập bằng mật khẩu: người dùng và refresh token gốc (chỉ trả cho client một lần).</summary>
-public sealed record PasswordSignIn(UserInfo User, string RawRefreshToken);
+public sealed record PasswordSignIn(UserInfo User, string? RawRefreshToken, string? MfaChallengeToken = null, bool RequiresEmailVerification = false);

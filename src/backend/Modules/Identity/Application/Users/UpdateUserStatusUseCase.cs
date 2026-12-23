@@ -37,6 +37,7 @@ internal sealed class UpdateUserStatusUseCase(
             targetUserId.ToString(),
             request.IsActive,
             clock.UtcNow.UtcDateTime,
-            cancellationToken);
+            cancellationToken,
+            actorId.ToString());
     }
 }

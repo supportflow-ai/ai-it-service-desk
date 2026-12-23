@@ -23,7 +23,7 @@ internal sealed class CreateAdminUserUseCase(
     public async Task<AdminCreateUserResponse> ExecuteAsync(AdminCreateUserRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        _ = AuthenticatedActor.RequireId(currentUser);
+        var actorId = AuthenticatedActor.RequireId(currentUser);
         if (!currentUser.IsInRole(RoleNames.Admin)) throw new UnauthorizedAccessException();
 
         var email = request.Email?.Trim();
@@ -57,6 +57,8 @@ internal sealed class CreateAdminUserUseCase(
             roles,
             request.DepartmentId,
             hasInitialPassword,
+            hasInitialPassword,
+            actorId.ToString(),
             clock.UtcNow.UtcDateTime,
             cancellationToken);
         if (account.User is null) throw new ArgumentException(string.Join(" ", account.Errors));

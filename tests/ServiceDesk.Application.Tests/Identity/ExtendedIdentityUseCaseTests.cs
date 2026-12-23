@@ -295,27 +295,31 @@ public sealed class ExtendedIdentityUseCaseTests
     public async Task AssignUserRoles_WhenAdminWithValidRoles_CallsGatewayWithClockTime()
     {
         _currentUser.SetupGet(u => u.IsAuthenticated).Returns(true);
-        _currentUser.SetupGet(u => u.UserId).Returns(Guid.NewGuid().ToString());
+        var actorId = Guid.NewGuid().ToString();
+        _currentUser.SetupGet(u => u.UserId).Returns(actorId);
         var targetId = Guid.NewGuid();
         _currentUser.Setup(u => u.IsInRole(RoleNames.Admin)).Returns(true);
-        _adminAccounts.Setup(a => a.AssignRolesAsync(targetId.ToString(), It.IsAny<IReadOnlyList<string>>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>(), "v1"))
+        _adminAccounts.Setup(a => a.AssignRolesAsync(targetId.ToString(), It.IsAny<IReadOnlyList<string>>(), It.IsAny<DateTime>(),
+                It.IsAny<CancellationToken>(), "v1", actorId))
             .ReturnsAsync(IdentityOperationResult.Success());
 
         var result = await AssignRoles().ExecuteAsync(targetId, new AssignRolesRequest([RoleNames.Agent, RoleNames.Requester], "v1"));
 
         Assert.True(result.Succeeded);
         _adminAccounts.Verify(a => a.AssignRolesAsync(targetId.ToString(), It.Is<IReadOnlyList<string>>(r => r.Contains(RoleNames.Agent)),
-            _now.UtcDateTime, It.IsAny<CancellationToken>(), "v1"), Times.Once);
+            _now.UtcDateTime, It.IsAny<CancellationToken>(), "v1", actorId), Times.Once);
     }
 
     [Fact]
     public async Task AssignUserRoles_WhenGatewayRejects_ReturnsItsError()
     {
         _currentUser.SetupGet(u => u.IsAuthenticated).Returns(true);
-        _currentUser.SetupGet(u => u.UserId).Returns(Guid.NewGuid().ToString());
+        var actorId = Guid.NewGuid().ToString();
+        _currentUser.SetupGet(u => u.UserId).Returns(actorId);
         var targetId = Guid.NewGuid();
         _currentUser.Setup(u => u.IsInRole(RoleNames.Admin)).Returns(true);
-        _adminAccounts.Setup(a => a.AssignRolesAsync(targetId.ToString(), It.IsAny<IReadOnlyList<string>>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>(), "v1"))
+        _adminAccounts.Setup(a => a.AssignRolesAsync(targetId.ToString(), It.IsAny<IReadOnlyList<string>>(), It.IsAny<DateTime>(),
+                It.IsAny<CancellationToken>(), "v1", actorId))
             .ReturnsAsync(IdentityOperationResult.Failed("Không thể gỡ vai trò Admin của quản trị viên cuối cùng."));
 
         var result = await AssignRoles().ExecuteAsync(targetId, new AssignRolesRequest([RoleNames.Requester], "v1"));

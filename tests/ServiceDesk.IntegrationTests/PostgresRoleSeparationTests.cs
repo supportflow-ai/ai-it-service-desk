@@ -420,6 +420,7 @@ public sealed class PostgresRoleSeparationTests
                 config.AddInMemoryCollection(new Dictionary<string, string?>
                 {
                     ["Database:ConnectionString"] = appConnectionString,
+                    ["Auth:RequireEmailVerification"] = "false",
                     ["Auth:Registration:Enabled"] = "true"
                 });
             });

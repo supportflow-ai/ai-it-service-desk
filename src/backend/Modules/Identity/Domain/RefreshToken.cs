@@ -58,7 +58,7 @@ public sealed class RefreshToken
     /// <summary>
     /// Tạo token thay thế khi xoay vòng: cùng người dùng, chuỗi phiên, thiết bị và địa chỉ; hết hạn sau <see cref="Lifetime"/>.
     /// </summary>
-    public RefreshToken Rotate(string tokenHash, DateTime now)
+    public RefreshToken Rotate(string tokenHash, DateTime now, string? deviceInfo = null, string? ipAddress = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(tokenHash);
         return new RefreshToken
@@ -69,8 +69,8 @@ public sealed class RefreshToken
             TokenHash = tokenHash,
             CreatedAt = now,
             ExpiresAt = now.Add(Lifetime),
-            DeviceInfo = DeviceInfo,
-            IpAddress = IpAddress
+            DeviceInfo = deviceInfo ?? DeviceInfo,
+            IpAddress = ipAddress ?? IpAddress
         };
     }
 

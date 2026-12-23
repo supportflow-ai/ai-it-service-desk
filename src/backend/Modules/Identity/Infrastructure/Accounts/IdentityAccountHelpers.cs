@@ -38,7 +38,7 @@ internal static class IdentityAccountHelpers
     {
         var profile = await context.Set<UserProfile>().AsNoTracking()
             .Where(value => value.UserId == user.Id)
-            .Select(value => new { value.DepartmentId, value.AvatarUrl, value.AvatarStorageKey, DepartmentName = value.Department == null ? null : value.Department.Name })
+            .Select(value => new { value.DepartmentId, value.AvatarUrl, value.AvatarStorageKey, value.MustChangePassword, DepartmentName = value.Department == null ? null : value.Department.Name })
             .SingleOrDefaultAsync(cancellationToken);
         var avatarUrl = profile?.AvatarStorageKey is { } storageKey
             ? await storage.GetPresignedDownloadUrlAsync(storage.DefaultBucket, storageKey,
@@ -54,7 +54,11 @@ internal static class IdentityAccountHelpers
             SecurityStamp = user.SecurityStamp,
             DepartmentId = profile?.DepartmentId,
             DepartmentName = profile?.DepartmentName,
-            AvatarUrl = avatarUrl
+            AvatarUrl = avatarUrl,
+            EmailConfirmed = user.EmailConfirmed,
+            MfaEnabled = await context.Set<UserMfaSettings>().AsNoTracking()
+                .AnyAsync(value => value.UserId == user.Id && value.IsEnabled, cancellationToken),
+            MustChangePassword = profile?.MustChangePassword ?? false
         };
     }
 }
