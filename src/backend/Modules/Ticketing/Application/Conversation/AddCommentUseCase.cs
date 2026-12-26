@@ -30,17 +30,60 @@ internal sealed class AddCommentUseCase(
         ArgumentNullException.ThrowIfNull(command);
 
         var scope = TicketPermissions.ReadScopeFor(currentUser, actorId, includeOwner: true);
+        Ticket? notificationTicket = null;
+        string? notificationAuthorName = null;
+        TimelineItemDto saved;
         if (command.IdempotencyKey is Guid key)
-            return await timelineStore.ExecuteOnceAsync(command.TicketId, actorId, scope, false, key, command.Content,
-                locked => WriteAsync(command, actorId, locked, cancellationToken), cancellationToken);
+            saved = await timelineStore.ExecuteOnceAsync(command.TicketId, actorId, scope, false, key, command.Content,
+                async locked =>
+                {
+                    return await WriteAsync(command, actorId, locked, cancellationToken, item =>
+                    {
+                        notificationTicket = locked;
+                        notificationAuthorName = item.AuthorName;
+                    });
+                }, cancellationToken);
+        else
+            saved = await timelineStore.ExecuteScopedAsync(writer, command.TicketId, scope,
+                ticket => WriteAsync(command, actorId, ticket, cancellationToken, item =>
+                {
+                    notificationTicket = ticket;
+                    notificationAuthorName = item.AuthorName;
+                }), cancellationToken);
 
-        var ticket = await writer.GetForUpdateAsync(command.TicketId, scope, cancellationToken);
-        if (ticket == null) throw new KeyNotFoundException("Ticket not found.");
-        return await WriteAsync(command, actorId, ticket, cancellationToken);
+        if (notificationTicket is not null && notificationAuthorName is not null && notificationPublisher is not null)
+        {
+            IReadOnlyList<Guid> recipients = [];
+            try
+            {
+                var isStaff = TicketPermissions.IsStaff(currentUser);
+                var isOwner = notificationTicket.IsOwnedBy(actorId);
+                if (isStaff && !isOwner)
+                    recipients = [notificationTicket.RequesterId];
+                else if (notificationTicket.AssignedToId is { } assigneeId && assigneeId != actorId)
+                    recipients = [assigneeId];
+                else if (notificationTicket.SupportTeamId is { } teamId && membershipReader is not null)
+                    recipients = await membershipReader.GetActiveMemberUserIdsAsync(teamId, cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch
+            {
+                recipients = [];
+            }
+
+            await TicketNotificationHelper.SafeEnqueueAsync(
+                notificationPublisher,
+                TicketNotificationHelper.BuildPublicCommentAdded(notificationTicket, saved.Id, notificationAuthorName, recipients, actorId),
+                cancellationToken);
+        }
+        return saved;
     }
 
     private async Task<TimelineItemDto> WriteAsync(AddCommentCommand command, Guid actorId, Ticket ticket,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, Action<TimelineItemDto>? onCreated = null)
     {
 
         // Kiểm quyền xem trước trạng thái: ticket của người khác luôn trả 404, không lộ là đã đóng hay hủy.
@@ -108,39 +151,7 @@ internal sealed class AddCommentUseCase(
         var saved = ticketModified
             ? await timelineStore.AddToOpenTicketAsync(comment, ticket, resumeAudit, cancellationToken)
             : await timelineStore.AddToOpenTicketAsync(comment, cancellationToken);
-
-        if (notificationPublisher is not null)
-        {
-            IReadOnlyList<Guid> recipients = [];
-            try
-            {
-                if (isStaff && !isOwner)
-                {
-                    recipients = [ticket.RequesterId];
-                }
-                else if (ticket.AssignedToId is { } assigneeId && assigneeId != actorId)
-                {
-                    recipients = [assigneeId];
-                }
-                else if (ticket.SupportTeamId is { } teamId && membershipReader is not null)
-                {
-                    recipients = await membershipReader.GetActiveMemberUserIdsAsync(teamId, cancellationToken);
-                }
-            }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-            {
-                throw;
-            }
-            catch
-            {
-                recipients = [];
-            }
-
-            await TicketNotificationHelper.SafeEnqueueAsync(
-                notificationPublisher,
-                TicketNotificationHelper.BuildPublicCommentAdded(ticket, saved.Id, authorName, recipients, actorId),
-                cancellationToken);
-        }
+        onCreated?.Invoke(saved);
 
         return saved;
     }

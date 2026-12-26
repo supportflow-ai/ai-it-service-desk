@@ -15,6 +15,18 @@ internal sealed class PostgresTicketTimelineStore(DbContext context, ITicketWrit
 {
     internal const string TerminalTicketMessage = "Không thể thêm bình luận vào vé đã kết thúc.";
 
+    public async Task<TimelineItemDto> ExecuteScopedAsync(ITicketWriter writer, Guid ticketId, TicketReadScope scope,
+        Func<Ticket, Task<TimelineItemDto>> write, CancellationToken cancellationToken = default)
+    {
+        await using var transaction = context.Database.CurrentTransaction is null
+            ? await context.Database.BeginTransactionAsync(cancellationToken) : null;
+        var ticket = await writer.GetForUpdateAsync(ticketId, scope, cancellationToken)
+            ?? throw new KeyNotFoundException("Ticket not found.");
+        var result = await write(ticket);
+        if (transaction is not null) await transaction.CommitAsync(cancellationToken);
+        return result;
+    }
+
     public async Task<TimelineItemDto> ExecuteOnceAsync(Guid ticketId, Guid actorId, TicketReadScope scope,
         bool isInternal, Guid key, string content, Func<Ticket, Task<TimelineItemDto>> write, CancellationToken ct)
     {

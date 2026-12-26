@@ -38,12 +38,21 @@ internal sealed class UserProfileGateway(UserManager<IdentityUser> users, DbCont
             return IdentityOperationResult.Failed("User not found.");
         }
 
+        if (await users.IsLockedOutAsync(user))
+        {
+            context.Set<SecurityAuditLog>().Add(SecurityAuditLog.Create("AccountLockedOut", user.Id, user.Id, "Failure", null, null, "LockedOut", revokeSessionsAt));
+            await context.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return IdentityOperationResult.Failed("User is locked out.");
+        }
+
         var result = await users.ChangePasswordAsync(user, currentPassword, newPassword);
         if (!result.Succeeded)
         {
-            var detailCode = result.Errors.Any(error => error.Code == "PasswordMismatch")
-                ? "InvalidCurrentPassword"
-                : "PasswordPolicyFailed";
+            var passwordMismatch = result.Errors.Any(error => error.Code == "PasswordMismatch");
+            var detailCode = passwordMismatch ? "InvalidCurrentPassword" : "PasswordPolicyFailed";
+            if (passwordMismatch)
+                IdentityAccountHelpers.EnsureSecurityWrite(await users.AccessFailedAsync(user));
             context.Set<SecurityAuditLog>().Add(SecurityAuditLog.Create("ChangePasswordFailed", user.Id, user.Id, "Failure", null, null, detailCode, revokeSessionsAt));
             await context.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);

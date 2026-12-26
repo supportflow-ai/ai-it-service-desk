@@ -5,6 +5,9 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -21,6 +24,108 @@ namespace ServiceDesk.IntegrationTests;
 [Trait("Category", "Integration")]
 public sealed class EnterpriseIdentityIntegrationTests(ServiceDeskWebApplicationFactory factory) : IClassFixture<ServiceDeskWebApplicationFactory>
 {
+    [Fact]
+    public async Task StaleBrowserCookieDoesNotMarkJwtSessionCurrentOrProtectItFromRevocation()
+    {
+        using var client = factory.CreateClient();
+        var email = NewEmail();
+        var (token, _) = await RegisterAndLoginAsync(client, email);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        client.DefaultRequestHeaders.Add("Cookie", "__Host-sd-r-stale=web-stale-refresh-token");
+
+        using var listed = await client.GetAsync("/api/auth/sessions");
+        Assert.Equal(HttpStatusCode.OK, listed.StatusCode);
+        var sessions = (await listed.Content.ReadFromJsonAsync<SessionInfo[]>())!;
+        Assert.NotEmpty(sessions);
+        Assert.All(sessions, value => Assert.False(value.IsCurrent));
+
+        using var revoked = await client.PostAsJsonAsync("/api/auth/sessions/revoke-others", new { });
+        Assert.Equal(HttpStatusCode.OK, revoked.StatusCode);
+        Assert.Equal(sessions.Length, (await revoked.Content.ReadFromJsonAsync<SessionRevokeResponse>())!.Revoked);
+        using var remaining = await client.GetAsync("/api/auth/sessions");
+        Assert.Empty((await remaining.Content.ReadFromJsonAsync<SessionInfo[]>())!);
+    }
+
+    [Fact]
+    public async Task RepeatedWrongCurrentPasswordsIncrementFailuresAndLockAccount()
+    {
+        using var client = factory.CreateClient();
+        var email = NewEmail();
+        var (token, _) = await RegisterAndLoginAsync(client, email);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        for (var attempt = 1; attempt <= 5; attempt++)
+        {
+            using var response = await client.PostAsJsonAsync("/api/auth/change-password", new
+            {
+                currentPassword = "Wrong@1234",
+                newPassword = "Changed@1234"
+            });
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            await using var scope = factory.Services.CreateAsyncScope();
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser>>();
+            var user = await users.FindByEmailAsync(email);
+            Assert.NotNull(user);
+            Assert.Equal(attempt == 5 ? 0 : attempt, user.AccessFailedCount);
+        }
+
+        using (var lockedAttempt = await client.PostAsJsonAsync("/api/auth/change-password", new
+        {
+            currentPassword = "Wrong@1234",
+            newPassword = "Changed@1234"
+        }))
+            Assert.Equal(HttpStatusCode.BadRequest, lockedAttempt.StatusCode);
+
+        await using var finalScope = factory.Services.CreateAsyncScope();
+        var db = finalScope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var identityUser = await db.Users.SingleAsync(value => value.Email == email);
+        Assert.True(identityUser.LockoutEnd > DateTimeOffset.UtcNow);
+        var failures = await db.Set<SecurityAuditLog>().Where(value => value.TargetUserId == identityUser.Id
+            && value.EventType == "ChangePasswordFailed").ToArrayAsync();
+        Assert.Equal(5, failures.Length);
+        Assert.All(failures, value => Assert.Equal("InvalidCurrentPassword", value.DetailCode));
+        Assert.Contains(await db.Set<SecurityAuditLog>().Where(value => value.TargetUserId == identityUser.Id
+            && value.EventType == "AccountLockedOut").ToArrayAsync(), value => value.DetailCode == "LockedOut");
+    }
+
+    [Fact]
+    public async Task FullPendingVerificationCapacityRejectsIssueAndKeepsResendAccepted()
+    {
+        var prefix = $"pending-cap-{Guid.NewGuid():N}-";
+        await using (var seedScope = factory.Services.CreateAsyncScope())
+        {
+            var db = seedScope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var now = DateTime.UtcNow;
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO public.email_verification_codes (id, target_email, created_at, expires_at, next_attempt_at)
+                SELECT gen_random_uuid(), {prefix} || sequence::text || '@test.invalid', {now}, {now.AddMinutes(15)}, {now}
+                FROM generate_series(1, {EmailVerificationCode.PendingCapacity}) AS sequence
+                """);
+        }
+
+        try
+        {
+            await using (var scope = factory.Services.CreateAsyncScope())
+            {
+                var gateway = scope.ServiceProvider.GetRequiredService<IEmailVerificationGateway>();
+                Assert.False(await gateway.IssueAsync($"{prefix}overflow@test.invalid", Guid.NewGuid(), DateTime.UtcNow, default));
+            }
+
+            using var client = factory.CreateClient();
+            using var first = await client.PostAsJsonAsync("/api/auth/resend-verification", new { email = $"{prefix}unknown@test.invalid" });
+            using var second = await client.PostAsJsonAsync("/api/auth/resend-verification", new { email = $"{prefix}other@test.invalid" });
+            Assert.Equal(HttpStatusCode.Accepted, first.StatusCode);
+            Assert.Equal(HttpStatusCode.Accepted, second.StatusCode);
+            Assert.Equal(await first.Content.ReadAsStringAsync(), await second.Content.ReadAsStringAsync());
+        }
+        finally
+        {
+            await using var cleanupScope = factory.Services.CreateAsyncScope();
+            var db = cleanupScope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM public.email_verification_codes WHERE target_email LIKE {prefix + "%"}");
+        }
+    }
+
     [Fact]
     public async Task FailedPasswordUnlockAndInvalidMfaOperationsPersistAuditRowsInPostgres()
     {
@@ -57,6 +162,24 @@ public sealed class EnterpriseIdentityIntegrationTests(ServiceDeskWebApplication
             code = TotpAuthenticator.Generate(setupResponse.Secret, CurrentStep())
         });
         Assert.Equal(HttpStatusCode.OK, enabled.StatusCode);
+        using (var wrongPasswordDisable = await client.PostAsJsonAsync("/api/auth/mfa/disable", new
+        {
+            currentPassword = "Wrong@1234",
+            code = wrongCode,
+            useRecoveryCode = false
+        }))
+            Assert.Equal(HttpStatusCode.BadRequest, wrongPasswordDisable.StatusCode);
+        await using (var failureScope = factory.Services.CreateAsyncScope())
+        {
+            var db = failureScope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var user = await db.Users.SingleAsync(value => value.Email == email);
+            Assert.Equal(2, user.AccessFailedCount);
+            var failure = await db.Set<SecurityAuditLog>().SingleAsync(value => value.TargetUserId == user.Id
+                && value.EventType == "MfaDisableFailed" && value.DetailCode == "InvalidPassword");
+            Assert.Null(failure.IpAddress);
+            Assert.Null(failure.UserAgent);
+            Assert.DoesNotContain(email, failure.DetailCode!, StringComparison.OrdinalIgnoreCase);
+        }
         using (var failedDisable = await client.PostAsJsonAsync("/api/auth/mfa/disable", new
         {
             currentPassword = "Test@1234",

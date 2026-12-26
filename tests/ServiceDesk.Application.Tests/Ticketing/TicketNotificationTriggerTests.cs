@@ -37,6 +37,10 @@ public sealed class TicketNotificationTriggerTests
     public TicketNotificationTriggerTests()
     {
         _clock.SetupGet(c => c.UtcNow).Returns(Now);
+        _timeline.Setup(s => s.ExecuteScopedAsync(_writer.Object, It.IsAny<Guid>(), It.IsAny<TicketReadScope>(),
+                It.IsAny<Func<Ticket, Task<TimelineItemDto>>>(), It.IsAny<CancellationToken>()))
+            .Returns(async (ITicketWriter writer, Guid id, TicketReadScope scope, Func<Ticket, Task<TimelineItemDto>> write, CancellationToken ct) =>
+                await write(await writer.GetForUpdateAsync(id, scope, ct) ?? throw new KeyNotFoundException("Ticket not found.")));
         _publisher.Setup(p => p.EnqueueAsync(It.IsAny<IReadOnlyCollection<NotificationDispatch>>(), It.IsAny<CancellationToken>()))
             .Callback<IReadOnlyCollection<NotificationDispatch>, CancellationToken>((items, _) => _published.AddRange(items))
             .Returns(Task.CompletedTask);
@@ -148,7 +152,7 @@ public sealed class TicketNotificationTriggerTests
         _writer.Setup(w => w.GetRevision(ticket)).Returns(1u);
         _writer.Setup(w => w.UpdateTicketWithAuditAsync(ticket, It.IsAny<TicketComment>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => ToDto(ticket, 3));
-        _teamStore.Setup(s => s.GetTeamByIdAsync(targetTeamId, It.IsAny<CancellationToken>())).ReturnsAsync(targetTeam);
+        _teamStore.Setup(s => s.GetTeamByIdAsync(targetTeamId, It.IsAny<CancellationToken>())).ReturnsAsync(new SupportTeamSnapshot(targetTeam, 1));
         _memberships.Setup(m => m.GetActiveMemberUserIdsAsync(targetTeamId, It.IsAny<CancellationToken>()))
             .ReturnsAsync([actorId, targetMember]);
 

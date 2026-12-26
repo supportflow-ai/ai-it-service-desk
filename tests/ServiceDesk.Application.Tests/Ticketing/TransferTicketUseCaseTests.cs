@@ -60,7 +60,7 @@ public class TransferTicketUseCaseTests
         _currentUser.Setup(u => u.IsInRole(RoleNames.Admin)).Returns(true);
 
         _supportTeamStore.Setup(s => s.GetTeamByIdAsync(_targetTeamId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((SupportTeam?)null);
+            .ReturnsAsync((SupportTeamSnapshot?)null);
 
         var useCase = new TransferTicketUseCase(
             _writer.Object,
@@ -90,7 +90,7 @@ public class TransferTicketUseCaseTests
 
         var targetTeam = SupportTeam.Create("NETWORK", "Network Support", id: _targetTeamId);
         _supportTeamStore.Setup(s => s.GetTeamByIdAsync(_targetTeamId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(targetTeam);
+            .ReturnsAsync(new SupportTeamSnapshot(targetTeam, 1));
 
         var useCase = new TransferTicketUseCase(
             _writer.Object,

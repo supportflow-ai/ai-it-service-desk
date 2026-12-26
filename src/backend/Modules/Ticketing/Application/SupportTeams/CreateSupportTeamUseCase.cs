@@ -33,7 +33,7 @@ internal sealed class CreateSupportTeamUseCase(
         }
 
         var team = SupportTeam.Create(request.Code, request.Name);
-        await supportTeamStore.AddTeamAsync(team, cancellationToken);
+        var revision = await supportTeamStore.AddTeamAsync(team, cancellationToken);
 
         return new SupportTeamDto(
             team.Id,
@@ -41,6 +41,7 @@ internal sealed class CreateSupportTeamUseCase(
             team.Name,
             team.IsTriageQueue,
             team.IsActive,
-            Array.Empty<SupportTeamMemberDto>());
+            Array.Empty<SupportTeamMemberDto>(),
+            revision);
     }
 }

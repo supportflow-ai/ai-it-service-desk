@@ -76,6 +76,9 @@ internal sealed class PostgresIdentitySecurityGateway(
         {
             var failedPassword = await users.AccessFailedAsync(user);
             IdentityAccountHelpers.EnsureSecurityWrite(failedPassword);
+            context.Set<SecurityAuditLog>().Add(SecurityAuditLog.Create("MfaDisableFailed", userId, userId,
+                "Failure", null, null, "InvalidPassword", now));
+            await context.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             return IdentityOperationResult.Failed("Current password or MFA code is invalid.");
         }

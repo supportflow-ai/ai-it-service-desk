@@ -38,7 +38,7 @@ internal sealed class AddTeamMemberUseCase(
         if (command.Request.IsLead && !isAdmin)
             throw new UnauthorizedAccessException("Chỉ Admin mới được chỉ định Team Lead.");
 
-        var team = await store.GetTeamByIdAsync(command.TeamId, cancellationToken);
+        var team = (await store.GetTeamByIdAsync(command.TeamId, cancellationToken))?.Team;
         if (team is null || !team.IsActive)
         {
             throw new KeyNotFoundException("Nhóm hỗ trợ không tồn tại hoặc đã ngừng hoạt động.");

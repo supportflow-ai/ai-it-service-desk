@@ -40,6 +40,7 @@ public static partial class AuthEndpoints
             return result is null ? Results.Conflict(new { error = "MfaAlreadyEnabled" }) : Results.Ok(result);
         })
             .WithName("SetupMfa")
+            .RequireRateLimiting(AuthRateLimiting.IpPolicy)
             .Produces<MfaSetupResponse>(StatusCodes.Status200OK)
             .RequireAuthorization();
 
@@ -94,6 +95,7 @@ public static partial class AuthEndpoints
             return revoked ? Results.NoContent() : Results.NotFound();
         })
         .WithName("RevokeSession")
+        .RequireRateLimiting(AuthRateLimiting.IpPolicy)
         .Produces(StatusCodes.Status204NoContent)
         .Produces(StatusCodes.Status404NotFound)
         .RequireAuthorization();
@@ -105,6 +107,7 @@ public static partial class AuthEndpoints
             return Results.Ok(new SessionRevokeResponse(count));
         })
         .WithName("RevokeOtherSessions")
+        .RequireRateLimiting(AuthRateLimiting.IpPolicy)
         .Produces<SessionRevokeResponse>(StatusCodes.Status200OK)
         .RequireAuthorization();
 
@@ -145,8 +148,6 @@ public static partial class AuthEndpoints
             _ = BrowserSession.Read(context, marker, false, out var sessionId);
             if (sessionId is not null) return context.Request.Cookies["__Host-sd-r-" + sessionId];
         }
-        foreach (var name in context.Request.Cookies.Keys)
-            if (name.StartsWith("__Host-sd-r-", StringComparison.Ordinal)) return context.Request.Cookies[name];
         return null;
     }
 }

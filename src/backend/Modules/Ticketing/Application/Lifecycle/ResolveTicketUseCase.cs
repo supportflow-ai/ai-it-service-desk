@@ -32,7 +32,8 @@ internal sealed class ResolveTicketUseCase(
     ISupportTeamMembershipReader membershipReader,
     ICurrentUser currentUser,
     IClock clock,
-    INotificationPublisher? notificationPublisher = null) : IResolveTicket
+    INotificationPublisher? notificationPublisher = null,
+    ITicketTransactionScope? transactionScope = null) : IResolveTicket
 {
     public async Task<TicketDto> ExecuteAsync(ResolveTicketCommand command, CancellationToken cancellationToken = default)
     {
@@ -44,32 +45,36 @@ internal sealed class ResolveTicketUseCase(
             throw new UnauthorizedAccessException("Only an agent or admin can resolve this ticket.");
         }
 
-        var scope = TicketPermissions.ReadScopeFor(currentUser, actorId);
-        var ticket = await writer.GetForUpdateAsync(command.Id, scope, cancellationToken);
-        if (ticket == null)
+        var saved = await TicketTransactionScope.RunAsync(transactionScope, async _ =>
         {
-            throw new KeyNotFoundException("Ticket not found.");
-        }
+            var scope = TicketPermissions.ReadScopeFor(currentUser, actorId);
+            var ticket = await writer.GetForUpdateAsync(command.Id, scope, cancellationToken);
+            if (ticket == null)
+            {
+                throw new KeyNotFoundException("Ticket not found.");
+            }
 
-        if (!await TicketPermissions.CanHandleAsync(currentUser, ticket, actorId, membershipReader, cancellationToken))
-        {
-            throw new UnauthorizedAccessException("Chỉ kỹ thuật viên được phân công, Trưởng nhóm phụ trách hoặc Quản trị viên mới có quyền đánh dấu giải quyết phiếu.");
-        }
+            if (!await TicketPermissions.CanHandleAsync(currentUser, ticket, actorId, membershipReader, cancellationToken))
+            {
+                throw new UnauthorizedAccessException("Chỉ kỹ thuật viên được phân công, Trưởng nhóm phụ trách hoặc Quản trị viên mới có quyền đánh dấu giải quyết phiếu.");
+            }
 
-        TicketCommandGuard.RequireCurrentRevision(writer, ticket, command.ExpectedRevision);
+            TicketCommandGuard.RequireCurrentRevision(writer, ticket, command.ExpectedRevision);
 
-        var now = clock.UtcNow.UtcDateTime;
-        TicketCommandGuard.ApplyRule(ticket, t => t.Resolve(now));
+            var now = clock.UtcNow.UtcDateTime;
+            TicketCommandGuard.ApplyRule(ticket, t => t.Resolve(now));
 
-        var auditMessage = string.IsNullOrWhiteSpace(command.ResolutionNote)
-            ? "Yêu cầu đã được đánh dấu giải quyết xong."
-            : $"Yêu cầu đã được đánh dấu giải quyết xong. Giải pháp: {command.ResolutionNote.Trim()}";
+            var auditMessage = string.IsNullOrWhiteSpace(command.ResolutionNote)
+                ? "Yêu cầu đã được đánh dấu giải quyết xong."
+                : $"Yêu cầu đã được đánh dấu giải quyết xong. Giải pháp: {command.ResolutionNote.Trim()}";
 
-        var saved = await TicketCommandGuard.SaveWithSystemAuditAsync(writer, ticket, actorId, auditMessage, now, cancellationToken);
+            var saved = await TicketCommandGuard.SaveWithSystemAuditAsync(writer, ticket, actorId, auditMessage, now, cancellationToken);
+            return saved;
+            }, cancellationToken);
         await TicketNotificationHelper.SafeEnqueueAsync(
             notificationPublisher,
             TicketNotificationHelper.BuildStatusChangedForRequester(saved, TicketStatus.Resolved, actorId),
             cancellationToken);
         return saved;
-    }
+}
 }

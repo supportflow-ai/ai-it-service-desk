@@ -25,8 +25,9 @@ internal sealed class GetSupportTeamsUseCase(
         var teams = await store.GetActiveTeamsAsync(cancellationToken);
         var result = new List<SupportTeamDto>(teams.Count);
 
-        foreach (var team in teams)
+        foreach (var snapshot in teams)
         {
+            var team = snapshot.Team;
             var members = await store.GetMembersAsync(team.Id, cancellationToken);
             var memberDtos = new List<SupportTeamMemberDto>(members.Count);
 
@@ -42,7 +43,8 @@ internal sealed class GetSupportTeamsUseCase(
                 team.Name,
                 team.IsTriageQueue,
                 team.IsActive,
-                memberDtos));
+                memberDtos,
+                snapshot.Revision));
         }
 
         return result;

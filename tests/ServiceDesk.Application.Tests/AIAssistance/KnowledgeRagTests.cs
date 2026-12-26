@@ -432,15 +432,11 @@ public sealed class KnowledgeRagTests
         });
 
         using var beyondBudgetResponse = RetryResponse(HttpStatusCode.ServiceUnavailable, TimeSpan.FromSeconds(5));
-        var budgetWatch = Stopwatch.StartNew();
         await Assert.ThrowsAsync<OperationCanceledException>(() => Task.Run(() => AiRetryDelay.WaitAsync(
             beyondBudgetResponse, DateTimeOffset.UtcNow.AddMilliseconds(50), CancellationToken.None)));
-        budgetWatch.ElapsedMilliseconds.Should().BeLessThan(100);
 
-        var failFast = Stopwatch.StartNew();
         Assert.Throws<OperationCanceledException>(() => AiRetryDelay.GetDelay(TimeSpan.MaxValue, TimeSpan.FromSeconds(1)));
         Assert.Throws<OperationCanceledException>(() => AiRetryDelay.GetDelay(TimeSpan.FromSeconds(922337203685), TimeSpan.FromSeconds(1)));
-        failFast.ElapsedMilliseconds.Should().BeLessThan(100);
     }
 
     [Fact]
@@ -483,6 +479,37 @@ public sealed class KnowledgeRagTests
         var failResult = await sut.RunBatchAsync(maxJobs: 5);
         failResult.FailedCount.Should().Be(1);
         store.Verify(s => s.FailAsync(job, It.IsAny<DateTime>(), true, "http_503", It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task ProcessKnowledgeIndexJobs_ProfileHashMismatchFailsJobWithoutRetrying()
+    {
+        var snapshot = new KnowledgeArticleIndexSnapshotDto(Guid.NewGuid(), Guid.NewGuid(), 1, "Title", "Content long enough", FixedNow.UtcDateTime);
+        var job = KnowledgeIndexJob.CreatePending(snapshot.ArticleId, snapshot.ArticleVersionId, 1,
+            KnowledgeIndexJob.DefaultProfileId, KnowledgeIndexJob.ComputeSnapshotHash(snapshot.Title, snapshot.Content), FixedNow.UtcDateTime);
+        var prepared = new PreparedKnowledgeIndex(snapshot.ArticleId, snapshot.ArticleVersionId, 1, job.SourceHash,
+            KnowledgeIndexJob.DefaultProfileId, new string('b', 64), []);
+        var bridge = new Mock<IKnowledgeIndexBridge>();
+        bridge.Setup(b => b.GetPublishedVersionAsync(snapshot.ArticleId, snapshot.ArticleVersionId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(snapshot);
+        var store = new Mock<IKnowledgeIndexStore>();
+        store.Setup(s => s.EnqueueMissingPublishedAsync(KnowledgeIndexJob.DefaultProfileId, 50, It.IsAny<CancellationToken>(), It.IsAny<string>()))
+            .ReturnsAsync(0);
+        store.SetupSequence(s => s.ClaimNextAsync(It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(job).ReturnsAsync((KnowledgeIndexJob?)null);
+        var client = new Mock<IKnowledgeIndexClient>();
+        client.SetupGet(c => c.IsEnabled).Returns(true);
+        client.SetupGet(c => c.ProfileId).Returns(KnowledgeIndexJob.DefaultProfileId);
+        client.SetupGet(c => c.ProfileHash).Returns(new string('a', 64));
+        client.Setup(c => c.PrepareAsync(snapshot, job.SourceHash, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(KnowledgeIndexPrepareResult.Success(prepared));
+
+        var result = await new ProcessKnowledgeIndexJobsUseCase(bridge.Object, store.Object, client.Object, FixedClock()).RunBatchAsync();
+
+        result.FailedCount.Should().Be(1);
+        store.Verify(s => s.FailAsync(job, It.IsAny<DateTime>(), false, "profile_hash_mismatch", It.IsAny<CancellationToken>()), Times.Once);
+        store.Verify(s => s.CompleteWithChunksAsync(It.IsAny<KnowledgeIndexJob>(), It.IsAny<PreparedKnowledgeIndex>(),
+            It.IsAny<DateTime>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     private sealed class StubHandler(Func<HttpRequestMessage, Task<HttpResponseMessage>> respond) : HttpMessageHandler

@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using ServiceDesk.Modules.AIAssistance.Application.Ports;
 using ServiceDesk.Modules.AIAssistance.Domain;
 using ServiceDesk.Modules.Knowledge.Application.Contracts;
@@ -20,7 +21,8 @@ internal sealed class ProcessKnowledgeIndexJobsUseCase(
     IKnowledgeIndexBridge knowledgeBridge,
     IKnowledgeIndexStore indexStore,
     IKnowledgeIndexClient indexClient,
-    IClock clock) : IProcessKnowledgeIndexJobs
+    IClock clock,
+    ILogger<ProcessKnowledgeIndexJobsUseCase>? logger = null) : IProcessKnowledgeIndexJobs
 {
     public async Task<KnowledgeIndexSweepResult> RunBatchAsync(
         int maxJobs = 10,
@@ -62,6 +64,14 @@ internal sealed class ProcessKnowledgeIndexJobsUseCase(
                     preparedResult.Retryable,
                     preparedResult.FailureCode ?? "prepare_failed",
                     cancellationToken);
+                failed++;
+                continue;
+            }
+
+            if (indexClient.ProfileHash is not null && !string.Equals(preparedResult.Index.ProfileHash, indexClient.ProfileHash, StringComparison.OrdinalIgnoreCase))
+            {
+                logger?.LogWarning("Configured knowledge index profile hash differs from the prepared result; the job was marked failed.");
+                await indexStore.FailAsync(job, clock.UtcNow.UtcDateTime, false, "profile_hash_mismatch", cancellationToken);
                 failed++;
                 continue;
             }

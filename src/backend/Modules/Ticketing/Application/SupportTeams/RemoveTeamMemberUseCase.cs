@@ -33,7 +33,7 @@ internal sealed class RemoveTeamMemberUseCase(
             throw new UnauthorizedAccessException("Chỉ Quản trị viên (Admin) hoặc Trưởng nhóm (Team Lead) mới có quyền xóa thành viên khỏi nhóm.");
         }
 
-        var team = await store.GetTeamByIdAsync(command.TeamId, cancellationToken);
+        var team = (await store.GetTeamByIdAsync(command.TeamId, cancellationToken))?.Team;
         if (team is null)
         {
             throw new KeyNotFoundException("Nhóm hỗ trợ không tồn tại.");
