@@ -26,6 +26,7 @@ public sealed class KnowledgeIndexJob
     public Guid ArticleVersionId { get; private set; }
     public int VersionNumber { get; private set; }
     public string ProfileId { get; private set; } = DefaultProfileId;
+    public string? ProfileHash { get; private set; }
     public string SourceHash { get; private set; } = string.Empty;
     public string Status { get; private set; } = StatusPending;
     public int Attempts { get; private set; }

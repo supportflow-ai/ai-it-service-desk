@@ -144,6 +144,7 @@ app.UseStatusCodePages();
 app.UseCors();
 app.UseAuthentication();
 app.UseRateLimiter();
+app.UseMustChangePasswordEnforcement();
 app.UseAuthorization();
 
 // Đăng ký các nhóm route API (mỗi module sở hữu endpoint của mình trong thư mục Presentation)

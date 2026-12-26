@@ -49,8 +49,7 @@ internal sealed class UpsertCategoryRoutingRuleUseCase(
             throw new ArgumentException("Support team must be active.", nameof(request.SupportTeamId));
 
         var now = clock.UtcNow.UtcDateTime;
-        await routingStore.UpsertAsync(categoryId, team.Id, request.IsActive, now, cancellationToken);
-        return new CategoryRoutingRuleDto(categoryId, team.Id, team.Name, team.Code, request.IsActive, now);
+        return await routingStore.UpsertAsync(categoryId, team.Id, request.IsActive, now, cancellationToken, request.ExpectedRevision);
     }
 }
 

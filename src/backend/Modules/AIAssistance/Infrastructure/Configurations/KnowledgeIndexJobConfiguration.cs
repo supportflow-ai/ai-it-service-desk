@@ -15,6 +15,7 @@ internal sealed class KnowledgeIndexJobConfiguration : IEntityTypeConfiguration<
         entity.Property(j => j.ArticleVersionId).HasColumnName("article_version_id").IsRequired();
         entity.Property(j => j.VersionNumber).HasColumnName("version_number").IsRequired();
         entity.Property(j => j.ProfileId).HasColumnName("profile_id").HasMaxLength(100).IsRequired();
+        entity.Property(j => j.ProfileHash).HasColumnName("profile_hash").HasMaxLength(64);
         entity.Property(j => j.SourceHash).HasColumnName("source_hash").HasMaxLength(64).IsRequired();
         entity.Property(j => j.Status).HasColumnName("status").HasMaxLength(24).IsRequired();
         entity.Property(j => j.Attempts).HasColumnName("attempts").IsRequired();

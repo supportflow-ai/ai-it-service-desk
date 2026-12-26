@@ -14,6 +14,7 @@ public sealed class KnowledgeIndexOptions
     public string BearerToken { get; set; } = string.Empty;
     public int TimeoutSeconds { get; set; } = 60;
     public string ProfileId { get; set; } = KnowledgeIndexJob.DefaultProfileId;
+    public string? ProfileHash { get; set; }
 
     public EffectiveRagOptions Resolve(AiOptions ai)
     {
@@ -23,7 +24,8 @@ public sealed class KnowledgeIndexOptions
         var bearerToken = string.IsNullOrWhiteSpace(BearerToken) ? ai.BearerToken : BearerToken;
         var queryTimeout = Math.Clamp(ai.TimeoutSeconds is >= 1 and <= 30 ? ai.TimeoutSeconds : 5, 1, 30);
         var profileId = string.IsNullOrWhiteSpace(ProfileId) ? KnowledgeIndexJob.DefaultProfileId : ProfileId.Trim();
-        return new EffectiveRagOptions(enabled, endpoint, bearerToken, TimeoutSeconds, queryTimeout, profileId);
+        var profileHash = string.IsNullOrWhiteSpace(ProfileHash) ? null : ProfileHash.Trim().ToLowerInvariant();
+        return new EffectiveRagOptions(enabled, endpoint, bearerToken, TimeoutSeconds, queryTimeout, profileId, profileHash);
     }
 
     public bool IsValid(AiOptions ai)
@@ -31,6 +33,11 @@ public sealed class KnowledgeIndexOptions
         ArgumentNullException.ThrowIfNull(ai);
         if (TimeoutSeconds is < 1 or > 120) return false;
         if (string.IsNullOrWhiteSpace(ProfileId) || ProfileId.Trim().Length > 100) return false;
+        if (!string.IsNullOrWhiteSpace(ProfileHash))
+        {
+            var trimmed = ProfileHash.Trim();
+            if (trimmed.Length != 64 || !trimmed.All(Uri.IsHexDigit)) return false;
+        }
 
         var effective = Resolve(ai);
         if (!effective.Enabled) return true;
@@ -52,4 +59,5 @@ public sealed record EffectiveRagOptions(
     string BearerToken,
     int PrepareTimeoutSeconds,
     int QueryTimeoutSeconds,
-    string ProfileId);
+    string ProfileId,
+    string? ProfileHash = null);

@@ -44,7 +44,11 @@ internal sealed class PostgresIdentitySecurityGateway(
         if (settings is null || settings.IsEnabled) return null;
         var secret = secretProtector.Unprotect(userId, settings.EncryptedSecret);
         var step = TotpAuthenticator.FindMatchingStep(secret, code, now);
-        if (step is null) return null;
+        if (step is null)
+        {
+            await CommitMfaFailureAsync(userId, "MfaEnableFailed", now, cancellationToken);
+            return null;
+        }
         settings.Enable(step.Value, now);
         await context.Set<UserMfaRecoveryCode>().Where(value => value.UserId == userId).ExecuteDeleteAsync(cancellationToken);
         var codes = NewRecoveryCodes();
@@ -78,7 +82,11 @@ internal sealed class PostgresIdentitySecurityGateway(
         var valid = useRecoveryCode
             ? await ConsumeRecoveryCodeAsync(userId, code, now, cancellationToken)
             : ValidTotp(settings, userId, code, now, true);
-        if (!valid) return IdentityOperationResult.Failed("Current password or MFA code is invalid.");
+        if (!valid)
+        {
+            await CommitMfaFailureAsync(userId, "MfaDisableFailed", now, cancellationToken);
+            return IdentityOperationResult.Failed("Current password or MFA code is invalid.");
+        }
         if (useRecoveryCode) await context.SaveChangesAsync(cancellationToken);
         if (useRecoveryCode)
             context.Set<SecurityAuditLog>().Add(SecurityAuditLog.Create("MfaRecoveryCodeUsed", userId, userId, "Success", null, null, null, now));
@@ -96,7 +104,16 @@ internal sealed class PostgresIdentitySecurityGateway(
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         await UserSessionLock.LockAsync(context, userId, cancellationToken);
         var settings = await LockedSettingsAsync(userId, cancellationToken);
-        if (settings is null || !settings.IsEnabled || !ValidTotp(settings, userId, code, now, true)) return null;
+        if (settings is null || !settings.IsEnabled)
+        {
+            await CommitMfaFailureAsync(userId, "MfaRecoveryCodesRegenerationFailed", now, cancellationToken, "MfaNotEnabled");
+            return null;
+        }
+        if (!ValidTotp(settings, userId, code, now, true))
+        {
+            await CommitMfaFailureAsync(userId, "MfaRecoveryCodesRegenerationFailed", now, cancellationToken, "InvalidCode");
+            return null;
+        }
         await context.Set<UserMfaRecoveryCode>().Where(value => value.UserId == userId).ExecuteDeleteAsync(cancellationToken);
         var codes = NewRecoveryCodes();
         foreach (var recoveryCode in codes)
@@ -166,6 +183,13 @@ internal sealed class PostgresIdentitySecurityGateway(
         (await context.Set<UserMfaSettings>().FromSqlInterpolated($"""
             SELECT * FROM public.user_mfa_settings WHERE user_id = {userId} FOR UPDATE
             """).ToListAsync(cancellationToken)).SingleOrDefault();
+
+    private async Task CommitMfaFailureAsync(string userId, string eventType, DateTime now, CancellationToken cancellationToken, string? detailCode = "InvalidCode")
+    {
+        context.Set<SecurityAuditLog>().Add(SecurityAuditLog.Create(eventType, userId, userId, "Failure", null, null, detailCode, now));
+        await context.SaveChangesAsync(cancellationToken);
+        await context.Database.CurrentTransaction!.CommitAsync(cancellationToken);
+    }
 
     private bool ValidTotp(UserMfaSettings settings, string userId, string code, DateTime now, bool consume)
     {

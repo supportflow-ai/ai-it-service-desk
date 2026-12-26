@@ -1,3 +1,5 @@
+using System.Text;
+using Microsoft.Extensions.Logging;
 using ServiceDesk.Modules.AIAssistance.Application.Contracts;
 using ServiceDesk.Modules.AIAssistance.Application.Ports;
 using ServiceDesk.Modules.Ticketing.Application.Contracts;
@@ -19,10 +21,12 @@ internal sealed class GetTicketRagSuggestionsUseCase(
     IRagSynthesizer ragSynthesizer,
     IKnowledgeIndexClient indexClient,
     ICurrentUser currentUser,
-    IClock clock) : IGetTicketRagSuggestions
+    IClock clock,
+    ILogger<GetTicketRagSuggestionsUseCase>? logger = null) : IGetTicketRagSuggestions
 {
     private const int TopK = 5;
     private const double MinEvidenceScore = 0.35;
+    private const int MaxQueryCharacters = 900;
 
     public async Task<RagSuggestionView> ExecuteAsync(Guid ticketId, CancellationToken cancellationToken = default)
     {
@@ -41,7 +45,10 @@ internal sealed class GetTicketRagSuggestionsUseCase(
 
         try
         {
-            var queryText = $"{snapshot.Title}\n\n{snapshot.Description}";
+            var rawQuery = $"{snapshot.Title}\n\n{snapshot.Description}".Normalize(NormalizationForm.FormKC);
+            var queryText = rawQuery.Length <= MaxQueryCharacters ? rawQuery : rawQuery[..MaxQueryCharacters];
+            if (queryText.Length != rawQuery.Length)
+                logger?.LogInformation("RAG embedding query was truncated to {QueryCharacterLimit} characters.", MaxQueryCharacters);
             var queryVector = await embeddingService.GenerateEmbeddingAsync(queryText, cancellationToken);
             if (queryVector.Length == 0)
                 return NoEvidence(generatedAt);
@@ -51,7 +58,8 @@ internal sealed class GetTicketRagSuggestionsUseCase(
                 indexClient.ProfileId,
                 TopK,
                 MinEvidenceScore,
-                cancellationToken);
+                cancellationToken,
+                indexClient.ProfileHash);
             if (retrieved.Count == 0)
                 return NoEvidence(generatedAt);
 
@@ -66,9 +74,16 @@ internal sealed class GetTicketRagSuggestionsUseCase(
         {
             throw;
         }
-        catch (Exception)
+        catch (RagUpstreamException exception)
         {
-            return NoEvidence(generatedAt);
+            logger?.LogWarning("RAG upstream request failed with {Outcome} ({FailureCode}).", exception.Outcome, exception.Message);
+            throw new RagUpstreamException(exception.Outcome == "Timeout" ? "Timeout" : "Unavailable",
+                exception.Outcome == "Timeout" ? "ai_timeout" : "ai_unavailable");
+        }
+        catch (Exception exception)
+        {
+            logger?.LogWarning("RAG request failed with {FailureType}.", exception.GetType().Name);
+            throw new RagUpstreamException("Unavailable", "ai_unavailable");
         }
     }
 
@@ -80,4 +95,5 @@ internal sealed class GetTicketRagSuggestionsUseCase(
         Confidence: null,
         Score: null,
         GeneratedAt: generatedAt);
+
 }

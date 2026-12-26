@@ -24,17 +24,19 @@ internal sealed class HttpEmbeddingService(
 
     public bool IsEnabled => Effective.Enabled;
     public string ProfileId => Effective.ProfileId;
+    public string? ProfileHash => Effective.ProfileHash;
 
     public async Task<float[]> GenerateEmbeddingAsync(string text, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var options = Effective;
-        if (!options.Enabled || string.IsNullOrWhiteSpace(text) || circuit.IsOpen)
+        if (!options.Enabled || string.IsNullOrWhiteSpace(text))
             return [];
 
-        if (!circuit.TryEnter()) return [];
+        if (circuit.IsOpen || !circuit.TryEnter()) throw new RagUpstreamException("Unavailable", "circuit_open");
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         budget.CancelAfter(TimeSpan.FromSeconds(options.QueryTimeoutSeconds));
+        var deadline = DateTimeOffset.UtcNow.AddSeconds(options.QueryTimeoutSeconds);
         try
         {
             var request = KnowledgeRagContractMapper.ToEmbeddingQueryRequest(text, options.ProfileId, Guid.NewGuid());
@@ -49,45 +51,45 @@ internal sealed class HttpEmbeddingService(
                 if (attempt == 0 && response.StatusCode is HttpStatusCode.BadGateway or
                     HttpStatusCode.ServiceUnavailable or HttpStatusCode.GatewayTimeout)
                 {
-                    await Task.Delay(TimeSpan.FromMilliseconds(100), budget.Token);
+                    await AiRetryDelay.WaitAsync(response, deadline, budget.Token);
                     continue;
                 }
 
                 if (!response.IsSuccessStatusCode)
                 {
                     circuit.Record(false);
-                    return [];
+                    throw new RagUpstreamException(response.StatusCode == HttpStatusCode.GatewayTimeout ? "Timeout" : "Unavailable", $"http_{(int)response.StatusCode}");
                 }
 
                 var json = await ReadBoundedJsonAsync(response, MaxQueryResponseBytes, budget.Token);
                 if (json is null)
                 {
                     circuit.Record(false);
-                    return [];
+                    throw new RagUpstreamException("Unavailable", "invalid_response");
                 }
 
                 var vector = KnowledgeRagContractMapper.ParseEmbeddingQueryResponse(request, json);
                 circuit.Record(vector is not null);
-                return vector ?? [];
+                return vector ?? throw new RagUpstreamException("Unavailable", "invalid_embedding");
             }
 
             circuit.Record(false);
-            return [];
+            throw new RagUpstreamException("Unavailable", "upstream_unavailable");
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             circuit.Record(false);
-            return [];
+            throw new RagUpstreamException("Timeout", "timeout");
         }
         catch (HttpRequestException)
         {
             circuit.Record(false);
-            return [];
+            throw new RagUpstreamException("Unavailable", "upstream_unavailable");
         }
         catch (IOException)
         {
             circuit.Record(false);
-            return [];
+            throw new RagUpstreamException("Unavailable", "upstream_unavailable");
         }
         finally
         {
@@ -175,6 +177,7 @@ internal sealed class NoOpKnowledgeIndexClient : IKnowledgeIndexClient
 {
     public bool IsEnabled => false;
     public string ProfileId => KnowledgeIndexJob.DefaultProfileId;
+    public string? ProfileHash => null;
 
     public Task<KnowledgeIndexPrepareResult> PrepareAsync(
         KnowledgeArticleIndexSnapshotDto snapshot,

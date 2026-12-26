@@ -14,6 +14,7 @@ using ServiceDesk.Modules.AIAssistance.Domain;
 using ServiceDesk.Modules.AIAssistance.Infrastructure;
 using ServiceDesk.Modules.AIAssistance.Infrastructure.Options;
 using ServiceDesk.Modules.Knowledge;
+using ServiceDesk.Modules.Knowledge.Application.Contracts;
 using ServiceDesk.Modules.Knowledge.Application.Authoring;
 using ServiceDesk.Modules.Ticketing.Application.Contracts;
 using ServiceDesk.Platform;
@@ -208,6 +209,44 @@ public sealed class KnowledgeRagPostgresTests : IAsyncLifetime
             var sweep = await processor.RunBatchAsync(maxJobs: 10);
             sweep.SucceededCount.Should().Be(1);
             sweep.FailedCount.Should().Be(0);
+
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var succeededJob = await db.KnowledgeIndexJobs.SingleAsync(job => job.ArticleId == publishedId);
+            var originalHash = succeededJob.ProfileHash;
+            var published = await db.Articles.SingleAsync(article => article.Id == publishedId);
+            var version = await db.ArticleVersions.SingleAsync(value => value.ArticleId == publishedId && value.VersionNumber == published.Version);
+            var nullHashStore = new PostgresKnowledgeIndexStore(
+                db,
+                Options.Create(new KnowledgeIndexOptions { Enabled = true, ProfileId = KnowledgeIndexJob.DefaultProfileId }),
+                scope.ServiceProvider.GetRequiredService<IOptions<AiOptions>>(),
+                scope.ServiceProvider.GetRequiredService<IClock>());
+            await nullHashStore.EnqueueIfMissingAsync(
+                new KnowledgeArticleIndexSnapshotDto(published.Id, version.Id, version.VersionNumber, version.Title, version.Content, version.PublishedAt),
+                KnowledgeIndexJob.DefaultProfileId, KnowledgeIndexJob.ComputeSnapshotHash(version.Title, version.Content), default, null);
+            succeededJob = await db.KnowledgeIndexJobs.SingleAsync(job => job.ArticleId == publishedId);
+            succeededJob.Status.Should().Be(KnowledgeIndexJob.StatusSucceeded);
+            succeededJob.ProfileHash.Should().Be(originalHash);
+
+            var driftHash = new string('a', 64);
+            var store = new PostgresKnowledgeIndexStore(
+                scope.ServiceProvider.GetRequiredService<ApplicationDbContext>(),
+                Options.Create(new KnowledgeIndexOptions
+                {
+                    Enabled = true,
+                    Endpoint = "http://ai-service.test",
+                    BearerToken = ServiceToken,
+                    ProfileId = KnowledgeIndexJob.DefaultProfileId,
+                    ProfileHash = driftHash
+                }),
+                scope.ServiceProvider.GetRequiredService<IOptions<AiOptions>>(),
+                scope.ServiceProvider.GetRequiredService<IClock>());
+            (await store.EnqueueMissingPublishedAsync(KnowledgeIndexJob.DefaultProfileId, 50, default, driftHash)).Should().Be(1);
+            var reindexJob = await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().KnowledgeIndexJobs.AsNoTracking()
+                .SingleAsync(job => job.ArticleId == publishedId);
+            reindexJob.Status.Should().Be(KnowledgeIndexJob.StatusPending);
+            reindexJob.ProfileHash.Should().Be(driftHash);
+            (await store.SearchPublishedAsync(UnitVector(0), KnowledgeIndexJob.DefaultProfileId, 5, 0.35,
+                profileHash: driftHash)).Should().BeEmpty();
         }
 
         // Query RAG suggestions — Draft article must NEVER leak!
@@ -260,7 +299,7 @@ public sealed class KnowledgeRagPostgresTests : IAsyncLifetime
             hits.Should().BeEmpty();
         }
 
-        // AI outage -> safe NoEvidence fallback (no 500)
+        // AI outage -> categorized upstream failure for the HTTP endpoint
         failAi = true;
         await using (var scope = provider.CreateAsyncScope())
         {
@@ -272,7 +311,9 @@ public sealed class KnowledgeRagPostgresTests : IAsyncLifetime
                 scope.ServiceProvider.GetRequiredService<IKnowledgeIndexClient>(),
                 admin,
                 scope.ServiceProvider.GetRequiredService<IClock>());
-            (await rag.ExecuteAsync(ticketId)).Outcome.Should().Be("NoEvidence");
+            var failure = await Assert.ThrowsAsync<RagUpstreamException>(() => rag.ExecuteAsync(ticketId));
+            failure.Outcome.Should().Be("Unavailable");
+            failure.Message.Should().Be("ai_unavailable");
         }
     }
 

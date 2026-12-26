@@ -6,7 +6,7 @@ using ServiceDesk.SharedKernel.Authorization;
 
 namespace ServiceDesk.Modules.Ticketing.Application.Conversation;
 
-public record GetTicketTimelineQuery(Guid TicketId);
+public record GetTicketTimelineQuery(Guid TicketId, DateTime? BeforeCreatedAt = null, Guid? BeforeId = null, int? Limit = null);
 
 public interface IGetTicketTimeline
 {
@@ -22,6 +22,8 @@ internal sealed class GetTicketTimelineUseCase(
     {
         var actorId = TicketActor.RequireId(currentUser);
         ArgumentNullException.ThrowIfNull(query);
+        if (query.BeforeCreatedAt.HasValue != query.BeforeId.HasValue)
+            throw new ArgumentException("Both timeline cursor values must be provided together.", nameof(query));
 
         var scope = TicketPermissions.ReadScopeFor(currentUser, actorId);
         var ticket = await ticketQueries.GetByIdAsync(query.TicketId, scope, cancellationToken);
@@ -38,6 +40,6 @@ internal sealed class GetTicketTimelineUseCase(
             throw new KeyNotFoundException("Ticket not found.");
         }
 
-        return await timelineStore.GetForTicketAsync(query.TicketId, includeInternal, cancellationToken);
+        return await timelineStore.GetForTicketAsync(query.TicketId, includeInternal, cancellationToken, query.BeforeCreatedAt, query.BeforeId, query.Limit);
     }
 }

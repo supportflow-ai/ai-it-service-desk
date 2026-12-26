@@ -102,6 +102,8 @@ public class TransferTicketUseCaseTests
         var result = await useCase.ExecuteAsync(new(_ticketId, new(_targetTeamId, "Chuyển sang nhóm chuyên môn", 1)));
 
         Assert.Equal(targetTeam.Id, ticket.SupportTeamId);
-        _writer.Verify(w => w.UpdateTicketWithAuditAsync(ticket, It.IsAny<TicketComment>(), It.IsAny<CancellationToken>()), Times.Once);
+        _writer.Verify(w => w.UpdateTicketWithAuditAsync(ticket,
+            It.Is<TicketComment>(comment => comment.IsInternal && comment.Content.Contains("Network Support", StringComparison.Ordinal) &&
+                comment.Content.Contains("Chuyển sang nhóm chuyên môn", StringComparison.Ordinal)), It.IsAny<CancellationToken>()), Times.Once);
     }
 }

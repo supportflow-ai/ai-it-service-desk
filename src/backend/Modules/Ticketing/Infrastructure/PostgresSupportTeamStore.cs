@@ -69,15 +69,12 @@ internal sealed class PostgresSupportTeamStore(DbContext context) : ISupportTeam
         }
     }
 
-    public async Task RemoveMemberAsync(Guid teamId, Guid userId, CancellationToken cancellationToken = default)
+    public async Task RemoveMemberAsync(Guid teamId, Guid userId, CancellationToken cancellationToken = default, bool requireNotLead = false)
     {
-        var member = await context.Set<SupportTeamMember>()
-            .FirstOrDefaultAsync(m => m.TeamId == teamId && m.UserId == userId, cancellationToken);
-
-        if (member is not null)
-        {
-            context.Set<SupportTeamMember>().Remove(member);
-            await context.SaveChangesAsync(cancellationToken);
-        }
+        var query = context.Set<SupportTeamMember>().Where(m => m.TeamId == teamId && m.UserId == userId);
+        if (requireNotLead) query = query.Where(m => !m.IsLead);
+        var deleted = await query.ExecuteDeleteAsync(cancellationToken);
+        if (requireNotLead && deleted == 0)
+            throw new UnauthorizedAccessException("Team Lead không được gỡ Admin hoặc Team Lead khác.");
     }
 }
