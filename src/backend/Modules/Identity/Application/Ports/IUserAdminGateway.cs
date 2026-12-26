@@ -47,5 +47,5 @@ public interface IUserAdminGateway
         string? actorUserId = null);
 
     /// <summary>Mở khóa tài khoản đang bị khóa tạm do nhập sai mật khẩu (không tự kích hoạt tài khoản đã bị vô hiệu hóa chủ động).</summary>
-    Task<IdentityOperationResult> UnlockUserAsync(string userId, CancellationToken cancellationToken);
+    Task<IdentityOperationResult> UnlockUserAsync(string userId, CancellationToken cancellationToken, string? actorUserId = null);
 }

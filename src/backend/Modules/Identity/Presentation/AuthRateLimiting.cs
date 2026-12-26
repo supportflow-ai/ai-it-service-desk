@@ -140,7 +140,7 @@ public sealed class AuthEmailRateLimiter : IDisposable
     private readonly AuthRateLimitOptions options;
     private readonly IClock clock;
     private readonly object sync = new();
-    private readonly Dictionary<string, WindowCounter> counters = new(StringComparer.Ordinal);
+    private readonly Dictionary<AuthEmailOperation, Dictionary<string, WindowCounter>> counters = [];
 
     public AuthEmailRateLimiter(IOptions<AuthRateLimitOptions> options, IClock clock)
     {
@@ -167,14 +167,16 @@ public sealed class AuthEmailRateLimiter : IDisposable
             return false;
         }
 
-        var key = operation + ":" + trimmed.ToString().ToLowerInvariant();
+        var key = trimmed.ToString().ToLowerInvariant();
 
         lock (sync)
         {
             var now = clock.UtcNow;
+            if (!counters.TryGetValue(operation, out var operationCounters))
+                counters[operation] = operationCounters = new Dictionary<string, WindowCounter>(StringComparer.Ordinal);
             WindowCounter counter;
 
-            if (counters.TryGetValue(key, out var existing))
+            if (operationCounters.TryGetValue(key, out var existing))
             {
                 counter = now - existing.Start >= window
                     ? new WindowCounter(now, 0)
@@ -182,24 +184,24 @@ public sealed class AuthEmailRateLimiter : IDisposable
             }
             else
             {
-                if (counters.Count >= MaxPartitions)
+                if (operationCounters.Count >= MaxPartitions)
                 {
                     var expiredKeys = new List<string>();
 
-                    foreach (var pair in counters)
+                    foreach (var pair in operationCounters)
                     {
                         if (pair.Value.Start + window <= now)
                             expiredKeys.Add(pair.Key);
                     }
 
                     foreach (var expiredKey in expiredKeys)
-                        counters.Remove(expiredKey);
+                        operationCounters.Remove(expiredKey);
 
-                    if (counters.Count >= MaxPartitions)
+                    if (operationCounters.Count >= MaxPartitions)
                     {
                         var earliestExpiry = DateTimeOffset.MaxValue;
 
-                        foreach (var pair in counters)
+                        foreach (var pair in operationCounters)
                         {
                             var expiry = pair.Value.Start + window;
 
@@ -221,7 +223,7 @@ public sealed class AuthEmailRateLimiter : IDisposable
                 return false;
             }
 
-            counters[key] = counter with { Count = counter.Count + 1 };
+            operationCounters[key] = counter with { Count = counter.Count + 1 };
             retryAfter = TimeSpan.Zero;
             return true;
         }

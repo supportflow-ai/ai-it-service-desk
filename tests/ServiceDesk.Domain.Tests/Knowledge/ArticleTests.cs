@@ -404,6 +404,13 @@ public class ArticleTests
     }
 
     [Fact]
+    public void ArticleVersion_InvalidVisibilityIsRejected()
+    {
+        var act = () => new ArticleVersion(Guid.NewGuid(), Guid.NewGuid(), 1, "Title", "Content 10 chars", (ArticleVisibility)99, Guid.NewGuid(), Now);
+        act.Should().Throw<ArgumentException>().WithParameterName("visibility");
+    }
+
+    [Fact]
     public void Republish_FromPublished_IncrementsVersionAndAppendsNewVersionSnapshot()
     {
         var article = CreateValidDraft();
@@ -512,8 +519,11 @@ public class ArticleTests
         article.Visibility.Should().Be(ArticleVisibility.Internal);
 
         article.Publish(Guid.NewGuid(), Later);
+        article.Versions.Single().Visibility.Should().Be(ArticleVisibility.Internal);
         article.Republish("Published v2", "Republished content here.", ["tag"], Guid.NewGuid(), ArchiveTime, ArticleVisibility.Public);
         article.Visibility.Should().Be(ArticleVisibility.Public);
+        article.Versions.OrderBy(v => v.VersionNumber).Select(v => v.Visibility)
+            .Should().Equal(ArticleVisibility.Internal, ArticleVisibility.Public);
     }
 
     [Fact]

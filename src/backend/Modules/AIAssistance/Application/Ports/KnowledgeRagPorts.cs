@@ -48,6 +48,7 @@ public interface IKnowledgeIndexClient
 {
     bool IsEnabled { get; }
     string ProfileId { get; }
+    string? ProfileHash { get; }
     Task<KnowledgeIndexPrepareResult> PrepareAsync(
         KnowledgeArticleIndexSnapshotDto snapshot,
         string sourceHash,
@@ -59,13 +60,15 @@ public interface IKnowledgeIndexStore
     Task<int> EnqueueMissingPublishedAsync(
         string profileId,
         int limit,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        string? profileHash = null);
 
     Task EnqueueIfMissingAsync(
         KnowledgeArticleIndexSnapshotDto snapshot,
         string profileId,
         string sourceHash,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        string? profileHash = null);
 
     Task<KnowledgeIndexJob?> ClaimNextAsync(
         DateTime now,
@@ -103,7 +106,8 @@ public interface IKnowledgeVectorSearch
         string profileId,
         int topK,
         double minScore,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        string? profileHash = null);
 }
 
 public interface IRagSynthesizer

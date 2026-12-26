@@ -27,7 +27,8 @@ internal sealed class PendingTicketUseCase(
     ISupportTeamMembershipReader membershipReader,
     ICurrentUser currentUser,
     IClock clock,
-    INotificationPublisher? notificationPublisher = null) : IPendingTicket
+    INotificationPublisher? notificationPublisher = null,
+    ITicketTransactionScope? transactionScope = null) : IPendingTicket
 {
     public async Task<TicketDto> ExecuteAsync(PendingTicketCommand command, CancellationToken cancellationToken = default)
     {
@@ -40,36 +41,37 @@ internal sealed class PendingTicketUseCase(
             throw new UnauthorizedAccessException("Chỉ kỹ thuật viên hoặc Quản trị viên mới có quyền tạm dừng xử lý phiếu.");
         }
 
-        var scope = TicketPermissions.ReadScopeFor(currentUser, actorId);
-        var ticket = await writer.GetForUpdateAsync(command.Id, scope, cancellationToken);
-        if (ticket == null)
+        var saved = await TicketTransactionScope.RunAsync(transactionScope, async _ =>
         {
-            throw new KeyNotFoundException("Ticket not found.");
-        }
+            var scope = TicketPermissions.ReadScopeFor(currentUser, actorId);
+            var ticket = await writer.GetForUpdateAsync(command.Id, scope, cancellationToken);
+            if (ticket == null)
+            {
+                throw new KeyNotFoundException("Ticket not found.");
+            }
 
-        if (!await TicketPermissions.CanHandleAsync(currentUser, ticket, actorId, membershipReader, cancellationToken))
-        {
-            throw new UnauthorizedAccessException("Chỉ kỹ thuật viên được phân công, Trưởng nhóm phụ trách hoặc Quản trị viên mới có quyền tạm dừng xử lý phiếu.");
-        }
+            if (!await TicketPermissions.CanHandleAsync(currentUser, ticket, actorId, membershipReader, cancellationToken))
+            {
+                throw new UnauthorizedAccessException("Chỉ kỹ thuật viên được phân công, Trưởng nhóm phụ trách hoặc Quản trị viên mới có quyền tạm dừng xử lý phiếu.");
+            }
 
-        TicketCommandGuard.RequireCurrentRevision(writer, ticket, command.ExpectedRevision);
+            TicketCommandGuard.RequireCurrentRevision(writer, ticket, command.ExpectedRevision);
 
-        var now = clock.UtcNow.UtcDateTime;
-        TicketCommandGuard.ApplyRule(ticket, t => t.MarkPending(command.PendingStatus, now), includeArgumentErrors: true);
+            var now = clock.UtcNow.UtcDateTime;
+            TicketCommandGuard.ApplyRule(ticket, t => t.MarkPending(command.PendingStatus, now), includeArgumentErrors: true);
 
-        var auditMessage = command.PendingStatus == TicketStatus.PendingUser
-            ? "Yêu cầu đã được chuyển sang trạng thái chờ người dùng phản hồi."
-            : "Yêu cầu đã được chuyển sang trạng thái chờ đối tác bên ngoài xử lý.";
+            var auditMessage = command.PendingStatus == TicketStatus.PendingUser
+                ? "Yêu cầu đã được chuyển sang trạng thái chờ người dùng phản hồi."
+                : "Yêu cầu đã được chuyển sang trạng thái chờ đối tác bên ngoài xử lý.";
 
-        var saved = await TicketCommandGuard.SaveWithSystemAuditAsync(writer, ticket, actorId, auditMessage, now, cancellationToken);
+            var saved = await TicketCommandGuard.SaveWithSystemAuditAsync(writer, ticket, actorId, auditMessage, now, cancellationToken);
+            return saved;
+            }, cancellationToken);
         if (command.PendingStatus == TicketStatus.PendingUser)
-        {
             await TicketNotificationHelper.SafeEnqueueAsync(
                 notificationPublisher,
                 TicketNotificationHelper.BuildStatusChangedForRequester(saved, TicketStatus.PendingUser, actorId),
                 cancellationToken);
-        }
-
         return saved;
-    }
+}
 }

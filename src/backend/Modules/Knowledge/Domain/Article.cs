@@ -109,7 +109,7 @@ public class Article
         Status = ArticleStatus.Published;
         PublishedAt = now;
         UpdatedAt = now;
-        _versions.Add(new ArticleVersion(Guid.NewGuid(), Id, Version, Title, Content, publishedById, now));
+        _versions.Add(new ArticleVersion(Guid.NewGuid(), Id, Version, Title, Content, Visibility, publishedById, now));
     }
 
     public void Republish(
@@ -150,7 +150,7 @@ public class Article
         Version++;
         PublishedAt = now;
         UpdatedAt = now;
-        _versions.Add(new ArticleVersion(Guid.NewGuid(), Id, Version, Title, Content, publishedById, now));
+        _versions.Add(new ArticleVersion(Guid.NewGuid(), Id, Version, Title, Content, Visibility, publishedById, now));
     }
 
     public void Archive(DateTime now)

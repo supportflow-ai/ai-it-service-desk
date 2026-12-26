@@ -277,7 +277,7 @@ internal sealed class UserAdminGateway(UserManager<IdentityUser> users, DbContex
         return IdentityOperationResult.Success();
     }
 
-    public async Task<IdentityOperationResult> UnlockUserAsync(string userId, CancellationToken cancellationToken)
+    public async Task<IdentityOperationResult> UnlockUserAsync(string userId, CancellationToken cancellationToken, string? actorUserId = null)
     {
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         await UserSessionLock.LockAsync(context, userId, cancellationToken);
@@ -291,6 +291,8 @@ internal sealed class UserAdminGateway(UserManager<IdentityUser> users, DbContex
         user.LockoutEnd = null;
         user.AccessFailedCount = 0;
         IdentityAccountHelpers.EnsureSecurityWrite(await users.UpdateAsync(user));
+        context.Set<SecurityAuditLog>().Add(SecurityAuditLog.Create("UserUnlocked", actorUserId, user.Id, "Success", null, null, null, DateTime.UtcNow));
+        await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return IdentityOperationResult.Success();
     }

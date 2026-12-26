@@ -9,6 +9,9 @@ namespace ServiceDesk.Modules.Ticketing.Application.Ports;
 /// </summary>
 public interface ITicketTimelineStore
 {
+    Task<TimelineItemDto> ExecuteScopedAsync(ITicketWriter writer, Guid ticketId, TicketReadScope scope,
+        Func<Ticket, Task<TimelineItemDto>> write, CancellationToken cancellationToken = default);
+
     Task<TimelineItemDto> ExecuteOnceAsync(Guid ticketId, Guid actorId, TicketReadScope scope,
         bool isInternal, Guid key, string content, Func<Ticket, Task<TimelineItemDto>> write, CancellationToken ct);
 
@@ -31,7 +34,8 @@ public interface ITicketTimelineStore
         Ticket? ticket,
         TicketComment? systemAudit,
         CancellationToken cancellationToken = default);
-    Task<IReadOnlyList<TimelineItemDto>> GetForTicketAsync(Guid ticketId, bool includeInternal, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<TimelineItemDto>> GetForTicketAsync(Guid ticketId, bool includeInternal, CancellationToken cancellationToken = default,
+        DateTime? beforeCreatedAt = null, Guid? beforeId = null, int? limit = null);
 
     /// <summary>
     /// Tìm bình luận hoặc ghi chú trùng lặp gần nhất của cùng tác giả trên cùng vé trong khoảng thời gian chỉ định (BIZ-02).

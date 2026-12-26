@@ -11,6 +11,10 @@ namespace ServiceDesk.Modules.Identity.Infrastructure.Accounts;
 
 internal sealed class UserProfileGateway(UserManager<IdentityUser> users, DbContext context, IObjectStorageService storage) : IUserProfileGateway
 {
+    public Task<bool> MustChangePasswordAsync(string userId, CancellationToken cancellationToken) =>
+        context.Set<UserProfile>().AsNoTracking().Where(profile => profile.UserId == userId)
+            .Select(profile => profile.MustChangePassword).SingleOrDefaultAsync(cancellationToken);
+
     public async Task<UserInfo?> FindByIdAsync(string userId, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -34,9 +38,24 @@ internal sealed class UserProfileGateway(UserManager<IdentityUser> users, DbCont
             return IdentityOperationResult.Failed("User not found.");
         }
 
+        if (await users.IsLockedOutAsync(user))
+        {
+            context.Set<SecurityAuditLog>().Add(SecurityAuditLog.Create("AccountLockedOut", user.Id, user.Id, "Failure", null, null, "LockedOut", revokeSessionsAt));
+            await context.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return IdentityOperationResult.Failed("User is locked out.");
+        }
+
         var result = await users.ChangePasswordAsync(user, currentPassword, newPassword);
         if (!result.Succeeded)
         {
+            var passwordMismatch = result.Errors.Any(error => error.Code == "PasswordMismatch");
+            var detailCode = passwordMismatch ? "InvalidCurrentPassword" : "PasswordPolicyFailed";
+            if (passwordMismatch)
+                IdentityAccountHelpers.EnsureSecurityWrite(await users.AccessFailedAsync(user));
+            context.Set<SecurityAuditLog>().Add(SecurityAuditLog.Create("ChangePasswordFailed", user.Id, user.Id, "Failure", null, null, detailCode, revokeSessionsAt));
+            await context.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
             return IdentityOperationResult.Failed(result.Errors.Select(e => e.Description));
         }
 

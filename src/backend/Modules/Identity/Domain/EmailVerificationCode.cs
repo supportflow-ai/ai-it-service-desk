@@ -2,6 +2,7 @@ namespace ServiceDesk.Modules.Identity.Domain;
 
 public sealed class EmailVerificationCode
 {
+    public const int PendingCapacity = 4096;
     private EmailVerificationCode() { }
 
     public Guid Id { get; private set; }

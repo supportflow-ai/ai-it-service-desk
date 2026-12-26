@@ -207,6 +207,69 @@ public class KnowledgeLifecycleEndpointTests : IClassFixture<ServiceDeskWebAppli
     }
 
     [Fact]
+    public async Task VersionsEndpointHidesInternalHistoryFromRequestersAcrossRepublishAndUnarchive()
+    {
+        var agentToken = await RegisterAndPromoteRoleAsync("Agent");
+        var requesterToken = await RegisterAndGetTokenAsync();
+        SetAuth(agentToken);
+        var key = Guid.NewGuid().ToString("N")[..8];
+        var create = await _client.PostAsJsonAsync("/api/knowledge/articles", new CreateDraftArticleRequest(
+            $"Internal title {key}", $"Internal content {key} with enough detail.", [key], ArticleVisibility.Internal));
+        Assert.Equal(HttpStatusCode.Created, create.StatusCode);
+        var draft = (await create.Content.ReadFromJsonAsync<ArticleDto>())!;
+        var publish = await _client.PostAsJsonAsync($"/api/knowledge/articles/{draft.Id}/publish",
+            new PublishArticleRequest(draft.Revision));
+        Assert.Equal(HttpStatusCode.OK, publish.StatusCode);
+        var v1 = (await publish.Content.ReadFromJsonAsync<ArticleDto>())!;
+
+        var republish = await _client.PostAsJsonAsync($"/api/knowledge/articles/{draft.Id}/republish", new RepublishArticleRequest(
+            $"Public title {key}", $"Public redacted content {key}.", [key], v1.Revision, ArticleVisibility.Public));
+        Assert.Equal(HttpStatusCode.OK, republish.StatusCode);
+        var v2 = (await republish.Content.ReadFromJsonAsync<ArticleDto>())!;
+
+        SetAuth(requesterToken);
+        var requesterVersions = await _client.GetFromJsonAsync<ArticleVersionDto[]>($"/api/knowledge/articles/{draft.Id}/versions");
+        Assert.Collection(requesterVersions!, version =>
+        {
+            Assert.Equal(2, version.VersionNumber);
+            Assert.Equal($"Public title {key}", version.Title);
+            Assert.Equal($"Public redacted content {key}.", version.Content);
+        });
+
+        SetAuth(agentToken);
+        var archive = await _client.PostAsJsonAsync($"/api/knowledge/articles/{draft.Id}/archive", new ArchiveArticleRequest(v2.Revision));
+        Assert.Equal(HttpStatusCode.OK, archive.StatusCode);
+        var archived = (await archive.Content.ReadFromJsonAsync<ArticleDto>())!;
+        var unarchive = await _client.PostAsJsonAsync($"/api/knowledge/articles/{draft.Id}/unarchive", new UnarchiveArticleRequest(archived.Revision));
+        Assert.Equal(HttpStatusCode.OK, unarchive.StatusCode);
+        var unarchived = (await unarchive.Content.ReadFromJsonAsync<ArticleDto>())!;
+        var update = await _client.PutAsJsonAsync($"/api/knowledge/articles/{draft.Id}/draft", new UpdateDraftArticleRequest(
+            $"Republished public title {key}", $"Republished public content {key}.", [key], unarchived.Revision, ArticleVisibility.Public));
+        Assert.Equal(HttpStatusCode.OK, update.StatusCode);
+        var updated = (await update.Content.ReadFromJsonAsync<ArticleDto>())!;
+        var publishAgain = await _client.PostAsJsonAsync($"/api/knowledge/articles/{draft.Id}/publish", new PublishArticleRequest(updated.Revision));
+        Assert.Equal(HttpStatusCode.OK, publishAgain.StatusCode);
+
+        SetAuth(requesterToken);
+        var afterUnarchive = await _client.GetFromJsonAsync<ArticleVersionDto[]>($"/api/knowledge/articles/{draft.Id}/versions");
+        Assert.NotNull(afterUnarchive);
+        Assert.Equal(2, afterUnarchive.Length);
+        Assert.Contains(afterUnarchive, version => version.Title == $"Public title {key}");
+        Assert.Contains(afterUnarchive, version => version.Title == $"Republished public title {key}");
+        Assert.All(afterUnarchive, version =>
+        {
+            Assert.DoesNotContain($"Internal title {key}", version.Title, StringComparison.Ordinal);
+            Assert.DoesNotContain($"Internal content {key}", version.Content, StringComparison.Ordinal);
+        });
+        SetAuth(agentToken);
+        var staffVersions = await _client.GetFromJsonAsync<ArticleVersionDto[]>($"/api/knowledge/articles/{draft.Id}/versions");
+        Assert.NotNull(staffVersions);
+        Assert.Equal(3, staffVersions.Length);
+        Assert.Contains(staffVersions, version => version.Title == $"Internal title {key}"
+            && version.Content == $"Internal content {key} with enough detail.");
+    }
+
+    [Fact]
     public async Task OptimisticConcurrency_MismatchedRevision_ReturnsConflict409()
     {
         var agentToken = await RegisterAndPromoteRoleAsync("Agent");

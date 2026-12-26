@@ -28,12 +28,13 @@ internal sealed class HttpRagSynthesizer(
         cancellationToken.ThrowIfCancellationRequested();
         var options = knowledgeOptions.Value.Resolve(aiOptions.Value);
         var generatedAt = clock.UtcNow.UtcDateTime;
-        if (!options.Enabled || retrievedChunks.Count == 0 || circuit.IsOpen)
+        if (!options.Enabled || retrievedChunks.Count == 0)
             return NoEvidence(generatedAt);
 
-        if (!circuit.TryEnter()) return NoEvidence(generatedAt);
+        if (circuit.IsOpen || !circuit.TryEnter()) throw new RagUpstreamException("Unavailable", "circuit_open");
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         budget.CancelAfter(TimeSpan.FromSeconds(options.QueryTimeoutSeconds));
+        var deadline = DateTimeOffset.UtcNow.AddSeconds(options.QueryTimeoutSeconds);
         try
         {
             var request = KnowledgeRagContractMapper.ToSynthesizeRequest(
@@ -49,45 +50,45 @@ internal sealed class HttpRagSynthesizer(
                 if (attempt == 0 && response.StatusCode is HttpStatusCode.BadGateway or
                     HttpStatusCode.ServiceUnavailable or HttpStatusCode.GatewayTimeout)
                 {
-                    await Task.Delay(TimeSpan.FromMilliseconds(100), budget.Token);
+                    await AiRetryDelay.WaitAsync(response, deadline, budget.Token);
                     continue;
                 }
 
                 if (!response.IsSuccessStatusCode)
                 {
                     circuit.Record(false);
-                    return NoEvidence(generatedAt);
+                    throw new RagUpstreamException(response.StatusCode == HttpStatusCode.GatewayTimeout ? "Timeout" : "Unavailable", $"http_{(int)response.StatusCode}");
                 }
 
                 var json = await HttpEmbeddingService.ReadBoundedJsonAsync(response, MaxResponseBytes, budget.Token);
                 if (json is null)
                 {
                     circuit.Record(false);
-                    return NoEvidence(generatedAt);
+                    throw new RagUpstreamException("Unavailable", "invalid_response");
                 }
 
                 var view = KnowledgeRagContractMapper.ParseSynthesizeResponse(request, json, generatedAt);
                 circuit.Record(view is not null);
-                return view ?? NoEvidence(generatedAt);
+                return view ?? throw new RagUpstreamException("Unavailable", "invalid_response");
             }
 
             circuit.Record(false);
-            return NoEvidence(generatedAt);
+            throw new RagUpstreamException("Unavailable", "upstream_unavailable");
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             circuit.Record(false);
-            return NoEvidence(generatedAt);
+            throw new RagUpstreamException("Timeout", "timeout");
         }
         catch (HttpRequestException)
         {
             circuit.Record(false);
-            return NoEvidence(generatedAt);
+            throw new RagUpstreamException("Unavailable", "upstream_unavailable");
         }
         catch (IOException)
         {
             circuit.Record(false);
-            return NoEvidence(generatedAt);
+            throw new RagUpstreamException("Unavailable", "upstream_unavailable");
         }
         finally
         {

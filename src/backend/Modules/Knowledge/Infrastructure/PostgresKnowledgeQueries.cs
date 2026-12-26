@@ -67,6 +67,7 @@ internal sealed class PostgresKnowledgeQueries(DbContext context) : IKnowledgeQu
             queryable
                 .OrderByDescending(a => a.PublishedAt)
                 .ThenByDescending(a => a.CreatedAt)
+                .ThenBy(a => a.Id)
                 .Skip(checked((safePage - 1) * safePageSize))
                 .Take(safePageSize), userId)
             .ToListAsync(cancellationToken);
@@ -132,6 +133,7 @@ internal sealed class PostgresKnowledgeQueries(DbContext context) : IKnowledgeQu
             queryable
                 .OrderByDescending(a => a.UpdatedAt)
                 .ThenByDescending(a => a.CreatedAt)
+                .ThenBy(a => a.Id)
                 .Skip(checked((safePage - 1) * safePageSize))
                 .Take(safePageSize), UserIdFor(scope))
             .ToListAsync(cancellationToken);
@@ -146,8 +148,12 @@ internal sealed class PostgresKnowledgeQueries(DbContext context) : IKnowledgeQu
         var exists = await articleQuery.AnyAsync(cancellationToken);
         if (!exists) return [];
 
-        return await _context.Set<ArticleVersion>().AsNoTracking()
-            .Where(v => v.ArticleId == articleId)
+        var versions = _context.Set<ArticleVersion>().AsNoTracking()
+            .Where(v => v.ArticleId == articleId);
+        if (scope is KnowledgeReadScope.Public)
+            versions = versions.Where(v => v.Visibility == ArticleVisibility.Public);
+
+        return await versions
             .OrderByDescending(v => v.VersionNumber)
             .Select(v => new ArticleVersionDto(
                 v.Id,

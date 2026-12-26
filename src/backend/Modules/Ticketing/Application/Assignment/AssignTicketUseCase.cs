@@ -24,7 +24,8 @@ internal sealed class AssignTicketUseCase(
     ISupportTeamMembershipReader membershipReader,
     ICurrentUser currentUser,
     IClock clock,
-    INotificationPublisher? notificationPublisher = null) : IAssignTicket
+    INotificationPublisher? notificationPublisher = null,
+    ITicketTransactionScope? transactionScope = null) : IAssignTicket
 {
     public async Task<TicketDto> ExecuteAsync(AssignTicketCommand command, CancellationToken cancellationToken = default)
     {
@@ -37,43 +38,47 @@ internal sealed class AssignTicketUseCase(
 
         ArgumentNullException.ThrowIfNull(command);
 
-        var scope = TicketPermissions.ReadScopeFor(currentUser, actorId);
-        var ticket = await writer.GetForUpdateAsync(command.Id, scope, cancellationToken);
-        if (ticket == null)
+        var saved = await TicketTransactionScope.RunAsync(transactionScope, async _ =>
         {
-            throw new KeyNotFoundException("Ticket not found.");
-        }
-
-        if (!await TicketPermissions.CanManageTeamAsync(currentUser, ticket.SupportTeamId, actorId, membershipReader, cancellationToken))
-        {
-            throw new UnauthorizedAccessException("Chỉ Trưởng nhóm phụ trách phiếu hoặc Quản trị viên mới có quyền phân công.");
-        }
-
-        if (!await agentDirectory.IsAgentAsync(command.AgentId, cancellationToken))
-        {
-            throw new ArgumentException("Kỹ thuật viên không tồn tại hoặc không có vai trò Agent.");
-        }
-
-        if (!TicketPermissions.IsAdmin(currentUser))
-        {
-            var isTargetMember = ticket.SupportTeamId.HasValue &&
-                await membershipReader.IsMemberAsync(ticket.SupportTeamId.Value, command.AgentId, cancellationToken);
-            if (!isTargetMember)
+            var scope = TicketPermissions.ReadScopeFor(currentUser, actorId);
+            var ticket = await writer.GetForUpdateAsync(command.Id, scope, cancellationToken);
+            if (ticket == null)
             {
-                throw new ArgumentException("Kỹ thuật viên được phân công phải thuộc nhóm hỗ trợ đang phụ trách phiếu.");
+                throw new KeyNotFoundException("Ticket not found.");
             }
-        }
 
-        TicketCommandGuard.RequireCurrentRevision(writer, ticket, command.ExpectedRevision);
+            if (!await TicketPermissions.CanManageTeamAsync(currentUser, ticket.SupportTeamId, actorId, membershipReader, cancellationToken))
+            {
+                throw new UnauthorizedAccessException("Chỉ Trưởng nhóm phụ trách phiếu hoặc Quản trị viên mới có quyền phân công.");
+            }
 
-        var now = clock.UtcNow.UtcDateTime;
-        TicketCommandGuard.ApplyRule(ticket, t => t.Assign(command.AgentId, now), includeArgumentErrors: true);
+            if (!await agentDirectory.IsAgentAsync(command.AgentId, cancellationToken))
+            {
+                throw new ArgumentException("Kỹ thuật viên không tồn tại hoặc không có vai trò Agent.");
+            }
 
-        var saved = await TicketCommandGuard.SaveWithSystemAuditAsync(writer, ticket, actorId, "Yêu cầu đã được phân công cho kỹ thuật viên.", now, cancellationToken);
+            if (!TicketPermissions.IsAdmin(currentUser))
+            {
+                var isTargetMember = ticket.SupportTeamId.HasValue &&
+                    await membershipReader.IsMemberAsync(ticket.SupportTeamId.Value, command.AgentId, cancellationToken);
+                if (!isTargetMember)
+                {
+                    throw new ArgumentException("Kỹ thuật viên được phân công phải thuộc nhóm hỗ trợ đang phụ trách phiếu.");
+                }
+            }
+
+            TicketCommandGuard.RequireCurrentRevision(writer, ticket, command.ExpectedRevision);
+
+            var now = clock.UtcNow.UtcDateTime;
+            TicketCommandGuard.ApplyRule(ticket, t => t.Assign(command.AgentId, now), includeArgumentErrors: true);
+
+            var saved = await TicketCommandGuard.SaveWithSystemAuditAsync(writer, ticket, actorId, "Yêu cầu đã được phân công cho kỹ thuật viên.", now, cancellationToken);
+            return saved;
+            }, cancellationToken);
         await TicketNotificationHelper.SafeEnqueueAsync(
             notificationPublisher,
             TicketNotificationHelper.BuildTicketAssigned(saved, command.AgentId, actorId),
             cancellationToken);
         return saved;
-    }
+}
 }

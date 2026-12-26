@@ -36,19 +36,18 @@ public sealed class CategoryRoutingUseCaseTests
     }
 
     [Fact]
-    public async Task Upsert_ValidRuleReturnsDtoWithoutReReadingStore()
+    public async Task Upsert_ValidRuleReturnsPersistedRevision()
     {
         var team = SupportTeam.Create("NET", "Network");
         var expected = new CategoryRoutingRuleDto(TicketCategories.VPN, team.Id, team.Name, team.Code, true, _clock.Object.UtcNow.UtcDateTime);
-        _teamStore.Setup(store => store.GetTeamByIdAsync(team.Id, It.IsAny<CancellationToken>())).ReturnsAsync(team);
-        _routingStore.Setup(store => store.UpsertAsync(TicketCategories.VPN, team.Id, true, expected.UpdatedAt, It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        _teamStore.Setup(store => store.GetTeamByIdAsync(team.Id, It.IsAny<CancellationToken>())).ReturnsAsync(new SupportTeamSnapshot(team, 1));
+        _routingStore.Setup(store => store.UpsertAsync(TicketCategories.VPN, team.Id, true, expected.UpdatedAt, It.IsAny<CancellationToken>(), null)).ReturnsAsync(expected with { Revision = 12u });
 
         var useCase = new UpsertCategoryRoutingRuleUseCase(_routingStore.Object, _teamStore.Object, _currentUser.Object, _clock.Object);
         var result = await useCase.ExecuteAsync(TicketCategories.VPN, new(team.Id));
 
-        Assert.Equal(expected, result);
+        Assert.Equal(expected with { Revision = 12u }, result);
         _routingStore.VerifyAll();
-        _routingStore.Verify(store => store.GetByCategoryIdAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
         _teamStore.VerifyAll();
     }
 
@@ -68,7 +67,7 @@ public sealed class CategoryRoutingUseCaseTests
     {
         var team = SupportTeam.Create("NET", "Network");
         team.Update("Network", false);
-        _teamStore.Setup(store => store.GetTeamByIdAsync(team.Id, It.IsAny<CancellationToken>())).ReturnsAsync(team);
+        _teamStore.Setup(store => store.GetTeamByIdAsync(team.Id, It.IsAny<CancellationToken>())).ReturnsAsync(new SupportTeamSnapshot(team, 1));
         var useCase = new UpsertCategoryRoutingRuleUseCase(_routingStore.Object, _teamStore.Object, _currentUser.Object, _clock.Object);
 
         await Assert.ThrowsAsync<ArgumentException>(() => useCase.ExecuteAsync(TicketCategories.VPN, new(team.Id)));

@@ -17,13 +17,14 @@ internal sealed class PostgresKnowledgeIndexStore(
     IClock clock) : IKnowledgeIndexStore, IKnowledgeVectorSearch, IKnowledgeIndexTrigger
 {
     private string EffectiveProfileId => knowledgeOptions.Value.Resolve(aiOptions.Value).ProfileId;
+    private string? EffectiveProfileHash => knowledgeOptions.Value.Resolve(aiOptions.Value).ProfileHash;
 
     public Task EnqueuePublishedVersionAsync(
         KnowledgeArticleIndexSnapshotDto snapshot,
         CancellationToken cancellationToken = default)
     {
         var sourceHash = KnowledgeIndexJob.ComputeSnapshotHash(snapshot.Title, snapshot.Content);
-        return EnqueueIfMissingAsync(snapshot, EffectiveProfileId, sourceHash, cancellationToken);
+        return EnqueueIfMissingAsync(snapshot, EffectiveProfileId, sourceHash, cancellationToken, EffectiveProfileHash);
     }
 
     public Task MarkArchivedAsync(Guid articleId, CancellationToken cancellationToken = default) =>
@@ -32,7 +33,8 @@ internal sealed class PostgresKnowledgeIndexStore(
     public async Task<int> EnqueueMissingPublishedAsync(
         string profileId,
         int limit,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? profileHash = null)
     {
         var safeLimit = Math.Clamp(limit, 1, 500);
         var missing = await context.Database.SqlQuery<MissingPublishedArticleRow>($"""
@@ -50,6 +52,7 @@ internal sealed class PostgresKnowledgeIndexStore(
                   SELECT 1 FROM public.knowledge_index_jobs j
                   WHERE j.article_version_id = v."Id"
                     AND j.profile_id = {profileId}
+                    AND (CAST({profileHash} AS text) IS NULL OR j.profile_hash = {profileHash})
               )
             ORDER BY a.published_at ASC NULLS LAST, a."Id" ASC
             LIMIT {safeLimit}
@@ -60,7 +63,7 @@ internal sealed class PostgresKnowledgeIndexStore(
             var snapshot = new KnowledgeArticleIndexSnapshotDto(
                 row.ArticleId, row.ArticleVersionId, row.VersionNumber, row.Title, row.Content, row.PublishedAt);
             var sourceHash = KnowledgeIndexJob.ComputeSnapshotHash(snapshot.Title, snapshot.Content);
-            await EnqueueIfMissingAsync(snapshot, profileId, sourceHash, cancellationToken);
+            await EnqueueIfMissingAsync(snapshot, profileId, sourceHash, cancellationToken, profileHash);
         }
 
         return missing.Count;
@@ -70,7 +73,8 @@ internal sealed class PostgresKnowledgeIndexStore(
         KnowledgeArticleIndexSnapshotDto snapshot,
         string profileId,
         string sourceHash,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? profileHash = null)
     {
         var now = clock.UtcNow.UtcDateTime;
         var jobId = Guid.NewGuid();
@@ -90,12 +94,24 @@ internal sealed class PostgresKnowledgeIndexStore(
         await context.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO public.knowledge_index_jobs (
                 id, article_id, article_version_id, version_number, profile_id,
-                source_hash, status, attempts, next_attempt_at, created_at, updated_at
+                source_hash, profile_hash, status, attempts, next_attempt_at, created_at, updated_at
             ) VALUES (
                 {jobId}, {snapshot.ArticleId}, {snapshot.ArticleVersionId}, {snapshot.VersionNumber}, {profileId},
-                {sourceHash}, {pending}, 0, {now}, {now}, {now}
+                {sourceHash}, {profileHash}, {pending}, 0, {now}, {now}, {now}
             )
-            ON CONFLICT (article_version_id, profile_id) DO NOTHING;
+            ON CONFLICT (article_version_id, profile_id) DO UPDATE SET
+                source_hash = EXCLUDED.source_hash,
+                profile_hash = EXCLUDED.profile_hash,
+                status = {pending},
+                attempts = 0,
+                failure_code = NULL,
+                next_attempt_at = {now},
+                lease_id = NULL,
+                lease_until = NULL,
+                completed_at = NULL,
+                updated_at = {now}
+            WHERE EXCLUDED.profile_hash IS NOT NULL
+              AND knowledge_index_jobs.profile_hash IS DISTINCT FROM EXCLUDED.profile_hash;
             """, cancellationToken);
     }
 
@@ -155,6 +171,7 @@ internal sealed class PostgresKnowledgeIndexStore(
         var updated = await context.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE public.knowledge_index_jobs
             SET status = {succeeded},
+                profile_hash = {prepared.ProfileHash},
                 lease_id = NULL,
                 lease_until = NULL,
                 failure_code = NULL,
@@ -286,7 +303,8 @@ internal sealed class PostgresKnowledgeIndexStore(
         string profileId,
         int topK,
         double minScore,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? profileHash = null)
     {
         var safeTopK = Math.Clamp(topK, 1, 20);
         var vectorLiteral = FormatVectorLiteral(queryVector);
@@ -304,6 +322,7 @@ internal sealed class PostgresKnowledgeIndexStore(
             INNER JOIN public.articles a ON a."Id" = c.article_id
             WHERE c.is_active = TRUE
               AND c.profile_id = {profileId}
+              AND (CAST({profileHash} AS text) IS NULL OR c.profile_hash = {profileHash})
               AND a.status = 1
               AND c.version_number = a.version
               AND (1.0 - (c.embedding <=> CAST({vectorLiteral} AS vector))) >= {minScore}

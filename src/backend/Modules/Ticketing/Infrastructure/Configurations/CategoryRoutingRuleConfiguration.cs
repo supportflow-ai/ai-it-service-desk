@@ -18,5 +18,7 @@ internal sealed class CategoryRoutingRuleConfiguration : IEntityTypeConfiguratio
 
         entity.HasIndex(rule => rule.SupportTeamId).HasDatabaseName("ix_category_routing_rules_support_team_id");
         entity.HasOne<SupportTeam>().WithMany().HasForeignKey(rule => rule.SupportTeamId).OnDelete(DeleteBehavior.Restrict);
+        entity.Property<uint>("xmin").HasColumnType("xid")
+            .ValueGeneratedOnAddOrUpdate().IsConcurrencyToken();
     }
 }

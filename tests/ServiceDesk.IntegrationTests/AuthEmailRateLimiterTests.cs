@@ -49,6 +49,19 @@ public sealed class AuthEmailRateLimiterTests
         Assert.Equal(TimeSpan.FromSeconds(8), retry);
     }
 
+    [Fact]
+    public void FullRegisterCapacityDoesNotBlockLoginOrOtherOperationPartitions()
+    {
+        var clock = new TestClock();
+        using var services = Services(clock);
+        var limiter = services.GetRequiredService<AuthEmailRateLimiter>();
+        for (var i = 0; i < AuthEmailRateLimiter.MaxPartitions; i++)
+            Assert.True(limiter.TryAcquire(AuthEmailOperation.Register, $"register-{i}@test.invalid", out _));
+
+        Assert.False(limiter.TryAcquire(AuthEmailOperation.Register, "new-register@test.invalid", out _));
+        Assert.True(limiter.TryAcquire(AuthEmailOperation.Login, "login@test.invalid", out _));
+    }
+
     private static async Task<bool[]> Race(IEnumerable<Func<bool>> actions)
     {
         var work = actions.ToArray();

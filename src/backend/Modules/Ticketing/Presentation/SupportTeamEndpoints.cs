@@ -72,6 +72,7 @@ public static class SupportTeamEndpoints
         .WithName("UpsertCategoryRoutingRule")
         .RequireAuthorization(PolicyNames.RequireAdmin)
         .Produces<CategoryRoutingRuleDto>(StatusCodes.Status200OK)
+        .Produces(StatusCodes.Status409Conflict)
         .Produces(StatusCodes.Status400BadRequest)
         .Produces(StatusCodes.Status401Unauthorized)
         .Produces(StatusCodes.Status403Forbidden)
@@ -158,7 +159,8 @@ public static class SupportTeamEndpoints
         .Produces(StatusCodes.Status400BadRequest)
         .Produces(StatusCodes.Status401Unauthorized)
         .Produces(StatusCodes.Status403Forbidden)
-        .Produces(StatusCodes.Status404NotFound);
+        .Produces(StatusCodes.Status404NotFound)
+        .Produces<ProblemDetails>(StatusCodes.Status409Conflict);
 
         return app;
     }

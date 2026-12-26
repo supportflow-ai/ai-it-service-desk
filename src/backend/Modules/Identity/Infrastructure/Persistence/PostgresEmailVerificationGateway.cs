@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using ServiceDesk.Modules.Identity.Application.Ports;
 using ServiceDesk.Modules.Identity.Domain;
 using ServiceDesk.Modules.Identity.Infrastructure.Notifications;
@@ -11,11 +12,20 @@ using ServiceDesk.Modules.Identity.Infrastructure.Accounts;
 namespace ServiceDesk.Modules.Identity.Infrastructure.Persistence;
 
 internal sealed class PostgresEmailVerificationGateway(UserManager<IdentityUser> users, DbContext context,
-    EmailVerificationWakeup wakeup) : IEmailVerificationGateway
+    EmailVerificationWakeup wakeup, ILogger<PostgresEmailVerificationGateway> logger) : IEmailVerificationGateway
 {
     public async Task<bool> IssueAsync(string normalizedEmail, Guid codeId, DateTime now, CancellationToken cancellationToken)
     {
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        await context.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT pg_advisory_xact_lock(hashtextextended({"email-verification-codes:admission"}, 0))", cancellationToken);
+        var pendingCount = await context.Set<EmailVerificationCode>().CountAsync(code =>
+            code.UsedAt == null && code.ExpiresAt > now, cancellationToken);
+        if (pendingCount >= EmailVerificationCode.PendingCapacity)
+        {
+            logger.LogWarning("Email verification pending capacity reached; request was not queued.");
+            return false;
+        }
         context.Set<EmailVerificationCode>().Add(EmailVerificationCode.Request(normalizedEmail, codeId, now));
         await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);

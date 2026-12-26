@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Logging;
 using Moq;
 using ServiceDesk.Modules.AIAssistance;
 using ServiceDesk.Modules.AIAssistance.Application.Ports;
@@ -14,6 +15,7 @@ using ServiceDesk.Modules.AIAssistance.Domain;
 using ServiceDesk.Modules.AIAssistance.Infrastructure;
 using ServiceDesk.Modules.AIAssistance.Infrastructure.Options;
 using ServiceDesk.Modules.Knowledge;
+using ServiceDesk.Modules.Knowledge.Application.Contracts;
 using ServiceDesk.Modules.Knowledge.Application.Authoring;
 using ServiceDesk.Modules.Ticketing.Application.Contracts;
 using ServiceDesk.Platform;
@@ -45,7 +47,9 @@ public sealed class KnowledgeRagPostgresTests : IAsyncLifetime
 
     private ServiceProvider BuildProvider(
         ICurrentUser currentUser,
-        Func<HttpRequestMessage, Task<HttpResponseMessage>> aiHandler)
+        Func<HttpRequestMessage, Task<HttpResponseMessage>> aiHandler,
+        string? profileHash = null,
+        ILoggerProvider? loggerProvider = null)
     {
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
@@ -57,11 +61,12 @@ public sealed class KnowledgeRagPostgresTests : IAsyncLifetime
             ["KnowledgeIndex:Enabled"] = "true",
             ["KnowledgeIndex:Endpoint"] = "http://ai-service.test",
             ["KnowledgeIndex:BearerToken"] = ServiceToken,
-            ["KnowledgeIndex:TimeoutSeconds"] = "15"
+            ["KnowledgeIndex:TimeoutSeconds"] = "15",
+            ["KnowledgeIndex:ProfileHash"] = profileHash
         }).Build();
 
         var services = new ServiceCollection();
-        services.AddLogging();
+        services.AddLogging(builder => { if (loggerProvider is not null) builder.AddProvider(loggerProvider); });
         services.AddPersistence(config);
         services.AddClock();
         services.AddScoped(_ => currentUser);
@@ -81,6 +86,73 @@ public sealed class KnowledgeRagPostgresTests : IAsyncLifetime
             sp.GetRequiredService<RagCircuit>(),
             sp.GetRequiredService<IClock>()));
         return services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
+    }
+
+    [Fact]
+    public async Task ProfileHashMismatchRemainsFailedAcrossTwoPollsAndLogsNoSecrets()
+    {
+        var configuredHash = new string('a', 64);
+        var preparedHash = new string('b', 64);
+        var admin = Mock.Of<ICurrentUser>(user => user.IsAuthenticated && user.UserId == Guid.NewGuid().ToString() && user.IsInRole(RoleNames.Admin));
+        var logs = new CapturingLoggerProvider();
+        await using var provider = BuildProvider(admin, async request =>
+        {
+            var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync()).RootElement;
+            var response = new
+            {
+                requestId = body.GetProperty("requestId").GetGuid(),
+                articleId = body.GetProperty("articleId").GetGuid(),
+                articleVersionId = body.GetProperty("articleVersionId").GetGuid(),
+                versionNumber = body.GetProperty("versionNumber").GetInt32(),
+                sourceHash = body.GetProperty("sourceHash").GetString(),
+                profileId = KnowledgeIndexJob.DefaultProfileId,
+                profileHash = preparedHash,
+                chunks = new[]
+                {
+                    new
+                    {
+                        chunkId = new string('c', 64),
+                        index = 0,
+                        text = body.GetProperty("content").GetString(),
+                        textHash = new string('d', 64),
+                        headingPath = new[] { body.GetProperty("title").GetString() },
+                        tokenCount = 8,
+                        embedding = UnitVector(0)
+                    }
+                }
+            };
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(JsonSerializer.Serialize(response), Encoding.UTF8, "application/json")
+            };
+        }, configuredHash, logs);
+
+        Guid articleId;
+        await using (var scope = provider.CreateAsyncScope())
+        {
+            var draft = await scope.ServiceProvider.GetRequiredService<ICreateDraftArticle>()
+                .ExecuteAsync(new CreateDraftArticleCommand("Hash mismatch", "A sufficiently long knowledge article body.", ["hash"]));
+            articleId = draft.Id;
+            await scope.ServiceProvider.GetRequiredService<IPublishArticle>()
+                .ExecuteAsync(new PublishArticleCommand(draft.Id, draft.Revision));
+        }
+
+        for (var poll = 0; poll < 2; poll++)
+        {
+            await using var scope = provider.CreateAsyncScope();
+            var processor = scope.ServiceProvider.GetRequiredService<IProcessKnowledgeIndexJobs>();
+            await processor.RunBatchAsync(maxJobs: 10);
+            var job = await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().KnowledgeIndexJobs.AsNoTracking()
+                .SingleAsync(value => value.ArticleId == articleId);
+            job.Status.Should().Be(KnowledgeIndexJob.StatusFailed);
+            job.Attempts.Should().Be(1);
+            job.FailureCode.Should().Be("profile_hash_mismatch");
+        }
+
+        var warning = Assert.Single(logs.Messages, message => message.Contains("profile hash differs", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(configuredHash, warning, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(preparedHash, warning, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(articleId.ToString(), warning, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -208,6 +280,44 @@ public sealed class KnowledgeRagPostgresTests : IAsyncLifetime
             var sweep = await processor.RunBatchAsync(maxJobs: 10);
             sweep.SucceededCount.Should().Be(1);
             sweep.FailedCount.Should().Be(0);
+
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var succeededJob = await db.KnowledgeIndexJobs.SingleAsync(job => job.ArticleId == publishedId);
+            var originalHash = succeededJob.ProfileHash;
+            var published = await db.Articles.SingleAsync(article => article.Id == publishedId);
+            var version = await db.ArticleVersions.SingleAsync(value => value.ArticleId == publishedId && value.VersionNumber == published.Version);
+            var nullHashStore = new PostgresKnowledgeIndexStore(
+                db,
+                Options.Create(new KnowledgeIndexOptions { Enabled = true, ProfileId = KnowledgeIndexJob.DefaultProfileId }),
+                scope.ServiceProvider.GetRequiredService<IOptions<AiOptions>>(),
+                scope.ServiceProvider.GetRequiredService<IClock>());
+            await nullHashStore.EnqueueIfMissingAsync(
+                new KnowledgeArticleIndexSnapshotDto(published.Id, version.Id, version.VersionNumber, version.Title, version.Content, version.PublishedAt),
+                KnowledgeIndexJob.DefaultProfileId, KnowledgeIndexJob.ComputeSnapshotHash(version.Title, version.Content), default, null);
+            succeededJob = await db.KnowledgeIndexJobs.SingleAsync(job => job.ArticleId == publishedId);
+            succeededJob.Status.Should().Be(KnowledgeIndexJob.StatusSucceeded);
+            succeededJob.ProfileHash.Should().Be(originalHash);
+
+            var driftHash = new string('a', 64);
+            var store = new PostgresKnowledgeIndexStore(
+                scope.ServiceProvider.GetRequiredService<ApplicationDbContext>(),
+                Options.Create(new KnowledgeIndexOptions
+                {
+                    Enabled = true,
+                    Endpoint = "http://ai-service.test",
+                    BearerToken = ServiceToken,
+                    ProfileId = KnowledgeIndexJob.DefaultProfileId,
+                    ProfileHash = driftHash
+                }),
+                scope.ServiceProvider.GetRequiredService<IOptions<AiOptions>>(),
+                scope.ServiceProvider.GetRequiredService<IClock>());
+            (await store.EnqueueMissingPublishedAsync(KnowledgeIndexJob.DefaultProfileId, 50, default, driftHash)).Should().Be(1);
+            var reindexJob = await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().KnowledgeIndexJobs.AsNoTracking()
+                .SingleAsync(job => job.ArticleId == publishedId);
+            reindexJob.Status.Should().Be(KnowledgeIndexJob.StatusPending);
+            reindexJob.ProfileHash.Should().Be(driftHash);
+            (await store.SearchPublishedAsync(UnitVector(0), KnowledgeIndexJob.DefaultProfileId, 5, 0.35,
+                profileHash: driftHash)).Should().BeEmpty();
         }
 
         // Query RAG suggestions — Draft article must NEVER leak!
@@ -260,7 +370,7 @@ public sealed class KnowledgeRagPostgresTests : IAsyncLifetime
             hits.Should().BeEmpty();
         }
 
-        // AI outage -> safe NoEvidence fallback (no 500)
+        // AI outage -> categorized upstream failure for the HTTP endpoint
         failAi = true;
         await using (var scope = provider.CreateAsyncScope())
         {
@@ -272,7 +382,9 @@ public sealed class KnowledgeRagPostgresTests : IAsyncLifetime
                 scope.ServiceProvider.GetRequiredService<IKnowledgeIndexClient>(),
                 admin,
                 scope.ServiceProvider.GetRequiredService<IClock>());
-            (await rag.ExecuteAsync(ticketId)).Outcome.Should().Be("NoEvidence");
+            var failure = await Assert.ThrowsAsync<RagUpstreamException>(() => rag.ExecuteAsync(ticketId));
+            failure.Outcome.Should().Be("Unavailable");
+            failure.Message.Should().Be("ai_unavailable");
         }
     }
 
@@ -287,5 +399,23 @@ public sealed class KnowledgeRagPostgresTests : IAsyncLifetime
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
             respond(request);
+    }
+
+    private sealed class CapturingLoggerProvider : ILoggerProvider
+    {
+        private readonly List<string> _messages = [];
+        public IReadOnlyList<string> Messages => _messages;
+        public ILogger CreateLogger(string categoryName) => new CapturingLogger(_messages);
+        public void Dispose() { }
+
+        private sealed class CapturingLogger(List<string> messages) : ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+            public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Warning;
+            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+            {
+                if (IsEnabled(logLevel)) lock (messages) messages.Add(formatter(state, exception));
+            }
+        }
     }
 }

@@ -73,22 +73,43 @@ internal sealed class PostgresNotificationPublisher(
 
                 context.Set<Notification>().Add(notification);
                 if (outbox is not null) context.Set<NotificationEmailOutbox>().Add(outbox);
+                var transaction = context.Database.CurrentTransaction;
+                var savepointName = $"notification_{Guid.NewGuid():N}";
+                if (transaction is not null)
+                    await transaction.CreateSavepointAsync(savepointName, cancellationToken);
                 try
                 {
                     await context.SaveChangesAsync(cancellationToken);
+                    if (transaction is not null)
+                        await transaction.ReleaseSavepointAsync(savepointName, cancellationToken);
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
+                    if (transaction is not null)
+                    {
+                        await transaction.RollbackToSavepointAsync(savepointName, CancellationToken.None);
+                        await transaction.ReleaseSavepointAsync(savepointName, CancellationToken.None);
+                    }
                     DetachEntries([notification], outbox is null ? [] : [outbox]);
                     throw;
                 }
                 catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
                 {
+                    if (transaction is not null)
+                    {
+                        await transaction.RollbackToSavepointAsync(savepointName, CancellationToken.None);
+                        await transaction.ReleaseSavepointAsync(savepointName, CancellationToken.None);
+                    }
                     DetachEntries([notification], outbox is null ? [] : [outbox]);
                     logger.LogWarning("Bỏ qua thông báo trùng lặp khi ghi đồng thời ({Count} mục).", 1);
                 }
                 catch (Exception ex)
                 {
+                    if (transaction is not null)
+                    {
+                        await transaction.RollbackToSavepointAsync(savepointName, CancellationToken.None);
+                        await transaction.ReleaseSavepointAsync(savepointName, CancellationToken.None);
+                    }
                     DetachEntries([notification], outbox is null ? [] : [outbox]);
                     logger.LogWarning("Không thể ghi thông báo ({ErrorType}, {Count} mục).", ex.GetType().Name, 1);
                 }

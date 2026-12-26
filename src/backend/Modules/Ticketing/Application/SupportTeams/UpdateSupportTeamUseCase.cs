@@ -24,14 +24,15 @@ internal sealed class UpdateSupportTeamUseCase(
             throw new UnauthorizedAccessException("Chỉ quản trị viên mới có quyền cập nhật nhóm hỗ trợ.");
         }
 
-        var team = await supportTeamStore.GetTeamByIdAsync(teamId, cancellationToken);
-        if (team == null)
+        var snapshot = await supportTeamStore.GetTeamByIdAsync(teamId, cancellationToken);
+        if (snapshot == null)
         {
             throw new KeyNotFoundException("Không tìm thấy nhóm hỗ trợ.");
         }
+        var team = snapshot.Team;
 
         team.Update(request.Name, request.IsActive);
-        await supportTeamStore.UpdateTeamAsync(team, cancellationToken);
+        var revision = await supportTeamStore.UpdateTeamAsync(team, request.ExpectedRevision, cancellationToken);
 
         var members = await supportTeamStore.GetMembersAsync(teamId, cancellationToken);
         var memberDtos = new List<SupportTeamMemberDto>(members.Count);
@@ -47,6 +48,7 @@ internal sealed class UpdateSupportTeamUseCase(
             team.Name,
             team.IsTriageQueue,
             team.IsActive,
-            memberDtos);
+            memberDtos,
+            revision);
     }
 }

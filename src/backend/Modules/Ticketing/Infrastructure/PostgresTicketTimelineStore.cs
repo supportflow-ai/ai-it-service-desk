@@ -15,6 +15,18 @@ internal sealed class PostgresTicketTimelineStore(DbContext context, ITicketWrit
 {
     internal const string TerminalTicketMessage = "Không thể thêm bình luận vào vé đã kết thúc.";
 
+    public async Task<TimelineItemDto> ExecuteScopedAsync(ITicketWriter writer, Guid ticketId, TicketReadScope scope,
+        Func<Ticket, Task<TimelineItemDto>> write, CancellationToken cancellationToken = default)
+    {
+        await using var transaction = context.Database.CurrentTransaction is null
+            ? await context.Database.BeginTransactionAsync(cancellationToken) : null;
+        var ticket = await writer.GetForUpdateAsync(ticketId, scope, cancellationToken)
+            ?? throw new KeyNotFoundException("Ticket not found.");
+        var result = await write(ticket);
+        if (transaction is not null) await transaction.CommitAsync(cancellationToken);
+        return result;
+    }
+
     public async Task<TimelineItemDto> ExecuteOnceAsync(Guid ticketId, Guid actorId, TicketReadScope scope,
         bool isInternal, Guid key, string content, Func<Ticket, Task<TimelineItemDto>> write, CancellationToken ct)
     {
@@ -110,16 +122,26 @@ internal sealed class PostgresTicketTimelineStore(DbContext context, ITicketWrit
             comment.IsInternal,
             comment.CreatedAt);
 
-    public async Task<IReadOnlyList<TimelineItemDto>> GetForTicketAsync(Guid ticketId, bool includeInternal, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<TimelineItemDto>> GetForTicketAsync(Guid ticketId, bool includeInternal, CancellationToken cancellationToken = default,
+        DateTime? beforeCreatedAt = null, Guid? beforeId = null, int? limit = null)
     {
+        if (beforeCreatedAt.HasValue != beforeId.HasValue)
+            throw new ArgumentException("Both timeline cursor values must be provided together.");
         var query = context.Set<TicketComment>().AsNoTracking().Where(c => c.TicketId == ticketId);
         if (!includeInternal)
         {
             query = query.Where(c => !c.IsInternal);
         }
 
-        return await query
-            .OrderBy(c => c.CreatedAt)
+        if (beforeCreatedAt.HasValue && beforeId.HasValue)
+            query = query.Where(c => c.CreatedAt < beforeCreatedAt.Value || (c.CreatedAt == beforeCreatedAt.Value && c.Id.CompareTo(beforeId.Value) < 0));
+
+        var safeLimit = limit.HasValue ? Math.Clamp(limit.Value, 1, 200) : int.MaxValue;
+        var ordered = beforeCreatedAt.HasValue
+            ? query.OrderByDescending(c => c.CreatedAt).ThenByDescending(c => c.Id).Take(safeLimit)
+            : query.OrderBy(c => c.CreatedAt).ThenBy(c => c.Id).Take(safeLimit);
+
+        var items = await ordered
             .Select(c => new TimelineItemDto(
                 c.Id,
                 c.TicketId,
@@ -130,6 +152,8 @@ internal sealed class PostgresTicketTimelineStore(DbContext context, ITicketWrit
                 c.IsInternal,
                 c.CreatedAt))
             .ToListAsync(cancellationToken);
+        if (beforeCreatedAt.HasValue) items.Reverse();
+        return items;
     }
 
     public async Task<TimelineItemDto?> FindRecentDuplicateAsync(

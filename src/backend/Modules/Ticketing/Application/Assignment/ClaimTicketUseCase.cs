@@ -27,7 +27,8 @@ public interface IClaimTicket
 internal sealed class ClaimTicketUseCase(
     ITicketWriter writer,
     ICurrentUser currentUser,
-    IClock clock) : IClaimTicket
+    IClock clock,
+    ITicketTransactionScope? transactionScope = null) : IClaimTicket
 {
     public async Task<TicketDto> ExecuteAsync(ClaimTicketCommand command, CancellationToken cancellationToken = default)
     {
@@ -40,23 +41,26 @@ internal sealed class ClaimTicketUseCase(
 
         ArgumentNullException.ThrowIfNull(command);
 
-        var scope = TicketPermissions.ReadScopeFor(currentUser, actorId);
-        var ticket = await writer.GetForUpdateAsync(command.Id, scope, cancellationToken);
-        if (ticket == null)
+        return await TicketTransactionScope.RunAsync(transactionScope, async _ =>
         {
-            throw new KeyNotFoundException("Ticket not found.");
-        }
+            var scope = TicketPermissions.ReadScopeFor(currentUser, actorId);
+            var ticket = await writer.GetForUpdateAsync(command.Id, scope, cancellationToken);
+            if (ticket == null)
+            {
+                throw new KeyNotFoundException("Ticket not found.");
+            }
 
-        if (ticket.Status == TicketStatus.Assigned && ticket.AssignedToId != actorId && !TicketPermissions.IsAdmin(currentUser))
-        {
-            throw new UnauthorizedAccessException("Vé đã được phân công cho kỹ thuật viên khác.");
-        }
+            if (ticket.Status == TicketStatus.Assigned && ticket.AssignedToId != actorId && !TicketPermissions.IsAdmin(currentUser))
+            {
+                throw new UnauthorizedAccessException("Vé đã được phân công cho kỹ thuật viên khác.");
+            }
 
-        TicketCommandGuard.RequireCurrentRevision(writer, ticket, command.ExpectedRevision);
+            TicketCommandGuard.RequireCurrentRevision(writer, ticket, command.ExpectedRevision);
 
-        var now = clock.UtcNow.UtcDateTime;
-        TicketCommandGuard.ApplyRule(ticket, t => t.Claim(actorId, now));
+            var now = clock.UtcNow.UtcDateTime;
+            TicketCommandGuard.ApplyRule(ticket, t => t.Claim(actorId, now));
 
-        return await TicketCommandGuard.SaveWithSystemAuditAsync(writer, ticket, actorId, "Kỹ thuật viên đã tiếp nhận xử lý yêu cầu.", now, cancellationToken);
-    }
+            return await TicketCommandGuard.SaveWithSystemAuditAsync(writer, ticket, actorId, "Kỹ thuật viên đã tiếp nhận xử lý yêu cầu.", now, cancellationToken);
+            }, cancellationToken);
+}
 }

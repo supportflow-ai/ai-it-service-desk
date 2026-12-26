@@ -100,13 +100,28 @@ public static class AiTriageEndpoints
             [FromServices] Application.Rag.IGetTicketRagSuggestions getRag,
             CancellationToken ct) =>
         {
-            var result = await getRag.ExecuteAsync(id, ct);
-            return Results.Ok(result);
+            try
+            {
+                var result = await getRag.ExecuteAsync(id, ct);
+                return Results.Ok(result);
+            }
+            catch (Application.Ports.RagUpstreamException exception)
+            {
+                var status = exception.Outcome == "Timeout"
+                    ? StatusCodes.Status504GatewayTimeout
+                    : StatusCodes.Status503ServiceUnavailable;
+                return Results.Problem(statusCode: status, extensions: new Dictionary<string, object?>
+                {
+                    ["code"] = exception.Message
+                });
+            }
         })
         .WithName("GetTicketRagSuggestions")
         .WithDescription("Runtime dùng pgvector RAG khi KnowledgeIndex/Ai được bật và có đủ bằng chứng; nếu tắt hoặc thiếu bằng chứng, trả NoEvidence với answer null và citations rỗng.")
         .RequireAuthorization("RequireAgent")
         .Produces<RagSuggestionView>(StatusCodes.Status200OK)
+        .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
+        .ProducesProblem(StatusCodes.Status504GatewayTimeout)
         .Produces(StatusCodes.Status401Unauthorized)
         .Produces(StatusCodes.Status403Forbidden)
         .Produces(StatusCodes.Status404NotFound);

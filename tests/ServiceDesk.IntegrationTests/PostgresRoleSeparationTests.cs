@@ -130,6 +130,7 @@ public sealed class PostgresRoleSeparationTests
             "verify_postgres_roles.sql");
         AssertPsqlSuccess(postMigrateVerify, "verify_postgres_roles.sql (post-migrate)");
         (postMigrateVerify.Stdout + postMigrateVerify.Stderr).Should().Contain("post_migrate=t");
+        await AssertExtensionFunctionPrivilegesAsync(adminConnectionString);
 
         var boundaryVerify = await ExecPsqlFileAsync(
             postgres,
@@ -237,6 +238,31 @@ public sealed class PostgresRoleSeparationTests
 
         // 11. Negative checks trực tiếp qua Npgsql dưới servicedesk_app: chặn DDL, TEMP TABLE, TRUNCATE và __EFMigrationsHistory
         await AssertAppRoleCannotRunDdlOrTouchEfHistoryAsync(appConnectionString);
+    }
+
+    private static async Task AssertExtensionFunctionPrivilegesAsync(string connectionString)
+    {
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand("""
+            SELECT
+                has_function_privilege('servicedesk_migrator', 'public.unaccent(text)', 'EXECUTE'),
+                has_function_privilege('servicedesk_app', 'public.unaccent(text)', 'EXECUTE'),
+                NOT EXISTS (
+                    SELECT 1
+                    FROM pg_proc AS p
+                    JOIN pg_namespace AS n ON n.oid = p.pronamespace
+                    CROSS JOIN LATERAL aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) AS acl
+                    WHERE n.nspname = 'public'
+                    AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = p.oid AND d.classid = 'pg_proc'::regclass AND d.deptype = 'e')
+                      AND acl.grantee = 0
+                      AND acl.privilege_type = 'EXECUTE')
+            """, connection);
+        await using var reader = await command.ExecuteReaderAsync();
+        Assert.True(await reader.ReadAsync());
+        Assert.True(reader.GetBoolean(0), "servicedesk_migrator must retain EXECUTE on the extension-owned unaccent function");
+        Assert.True(reader.GetBoolean(1), "servicedesk_app must retain EXECUTE required by verify_postgres_roles.sql");
+        Assert.True(reader.GetBoolean(2), "PUBLIC must not retain EXECUTE on non-extension functions in public");
     }
 
     private static async Task AssertPg17AndVectorAvailableAsync(string adminConnectionString)

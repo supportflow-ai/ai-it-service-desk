@@ -20,7 +20,8 @@ internal sealed class TransferTicketUseCase(
     ISupportTeamMembershipReader membershipReader,
     ICurrentUser currentUser,
     IClock clock,
-    INotificationPublisher? notificationPublisher = null) : ITransferTicket
+    INotificationPublisher? notificationPublisher = null,
+    ITicketTransactionScope? transactionScope = null) : ITransferTicket
 {
     public async Task<TicketDto> ExecuteAsync(TransferTicketCommand command, CancellationToken cancellationToken = default)
     {
@@ -34,37 +35,42 @@ internal sealed class TransferTicketUseCase(
             throw new UnauthorizedAccessException("Chỉ kỹ thuật viên hoặc quản trị viên mới có thể điều phối chuyển nhóm.");
         }
 
-        var scope = TicketPermissions.ReadScopeFor(currentUser, actorId);
-        var ticket = await writer.GetForUpdateAsync(command.Id, scope, cancellationToken);
-        if (ticket == null)
+        var result = await TicketTransactionScope.RunAsync(transactionScope, async _ =>
         {
-            throw new KeyNotFoundException("Ticket not found.");
-        }
+            var scope = TicketPermissions.ReadScopeFor(currentUser, actorId);
+            var ticket = await writer.GetForUpdateAsync(command.Id, scope, cancellationToken);
+            if (ticket == null)
+            {
+                throw new KeyNotFoundException("Ticket not found.");
+            }
 
-        if (!await TicketPermissions.CanManageTeamAsync(currentUser, ticket.SupportTeamId, actorId, membershipReader, cancellationToken))
-        {
-            throw new UnauthorizedAccessException("Chỉ Team Lead của nhóm phụ trách phiếu hoặc Admin mới có quyền điều phối chuyển đội.");
-        }
+            if (!await TicketPermissions.CanManageTeamAsync(currentUser, ticket.SupportTeamId, actorId, membershipReader, cancellationToken))
+            {
+                throw new UnauthorizedAccessException("Chỉ Team Lead của nhóm phụ trách phiếu hoặc Admin mới có quyền điều phối chuyển đội.");
+            }
 
-        var targetTeam = await supportTeamStore.GetTeamByIdAsync(command.Request.TargetTeamId, cancellationToken);
-        if (targetTeam == null || !targetTeam.IsActive)
-        {
-            throw new ArgumentException("Nhóm hỗ trợ đích không tồn tại hoặc đã ngừng hoạt động.");
-        }
+            var targetTeamSnapshot = await supportTeamStore.GetTeamByIdAsync(command.Request.TargetTeamId, cancellationToken);
+            var targetTeam = targetTeamSnapshot?.Team;
+            if (targetTeam == null || !targetTeam.IsActive)
+            {
+                throw new ArgumentException("Nhóm hỗ trợ đích không tồn tại hoặc đã ngừng hoạt động.");
+            }
 
-        var targetTeamHasCurrentAssignee = false;
-        if (ticket.AssignedToId.HasValue)
-        {
-            targetTeamHasCurrentAssignee = await membershipReader.IsMemberAsync(command.Request.TargetTeamId, ticket.AssignedToId.Value, cancellationToken);
-        }
+            var targetTeamHasCurrentAssignee = false;
+            if (ticket.AssignedToId.HasValue)
+            {
+                targetTeamHasCurrentAssignee = await membershipReader.IsMemberAsync(command.Request.TargetTeamId, ticket.AssignedToId.Value, cancellationToken);
+            }
 
-        TicketCommandGuard.RequireCurrentRevision(writer, ticket, command.Request.ExpectedRevision);
+            TicketCommandGuard.RequireCurrentRevision(writer, ticket, command.Request.ExpectedRevision);
 
-        var now = clock.UtcNow.UtcDateTime;
-        TicketCommandGuard.ApplyRule(ticket, t => t.TransferToTeam(command.Request.TargetTeamId, command.Request.Reason, targetTeamHasCurrentAssignee, now));
+            var now = clock.UtcNow.UtcDateTime;
+            TicketCommandGuard.ApplyRule(ticket, t => t.TransferToTeam(command.Request.TargetTeamId, command.Request.Reason, targetTeamHasCurrentAssignee, now));
 
-        var auditText = $"Điều phối chuyển sang nhóm hỗ trợ [{targetTeam.Name}]. Lý do: {command.Request.Reason.Trim()}";
-        var saved = await TicketCommandGuard.SaveWithSystemAuditAsync(writer, ticket, actorId, auditText, now, cancellationToken);
+            var auditText = $"Điều phối chuyển sang nhóm hỗ trợ [{targetTeam.Name}]. Lý do: {command.Request.Reason.Trim()}";
+            var saved = await TicketCommandGuard.SaveWithSystemAuditAsync(writer, ticket, actorId, auditText, now, cancellationToken, isInternal: true);
+            return (saved, targetTeam.Name);
+            }, cancellationToken);
         if (notificationPublisher is not null)
         {
             IReadOnlyList<Guid> targetMembers = [];
@@ -83,10 +89,9 @@ internal sealed class TransferTicketUseCase(
 
             await TicketNotificationHelper.SafeEnqueueAsync(
                 notificationPublisher,
-                TicketNotificationHelper.BuildTicketTransferred(saved, targetTeam.Name, targetMembers, actorId),
+                TicketNotificationHelper.BuildTicketTransferred(result.saved, result.Name, targetMembers, actorId),
                 cancellationToken);
         }
-
-        return saved;
-    }
+        return result.saved;
+}
 }
