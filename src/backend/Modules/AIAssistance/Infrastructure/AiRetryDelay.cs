@@ -15,9 +15,14 @@ internal static class AiRetryDelay
 
     internal static TimeSpan GetDelay(TimeSpan requested, TimeSpan remaining)
     {
+        return GetDelay(requested, remaining, Random.Shared.Next(10, 51));
+    }
+
+    internal static TimeSpan GetDelay(TimeSpan requested, TimeSpan remaining, int jitterMilliseconds)
+    {
         requested = requested > TimeSpan.Zero ? requested : TimeSpan.Zero;
         if (requested >= remaining) throw new OperationCanceledException("Retry delay exceeds timeout budget.");
-        var jitter = TimeSpan.FromMilliseconds(Random.Shared.Next(10, 51));
+        var jitter = TimeSpan.FromMilliseconds(jitterMilliseconds);
         var delay = jitter >= remaining - requested ? remaining : requested + jitter;
         return delay;
     }
