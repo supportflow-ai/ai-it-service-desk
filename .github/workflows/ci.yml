@@ -107,8 +107,10 @@ jobs:
         run: python scripts/check_trx.py
       - name: Ghi chú trạng thái chưa chạy R2Live
         if: "!(github.event_name == 'workflow_dispatch' && inputs.run_r2_live)"
+        env:
+          PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
         run: |
-          if [ "${{ github.event_name }}" = "pull_request" ] && [ "${{ github.event.pull_request.head.repo.full_name }}" != "${{ github.repository }}" ]; then
+          if [ "${{ github.event_name }}" = "pull_request" ] && [ "$PR_HEAD_REPO" != "${{ github.repository }}" ]; then
             MSG="Category=R2Live không chạy cho fork PR vì không cấp secrets R2; tương thích R2 thật chưa được kiểm chứng cho ${{ github.sha }}."
           else
             MSG="Category=R2Live chưa được chọn chạy ở lượt này (chủ động bật qua workflow_dispatch với run_r2_live=true khi đã cấu hình đủ 4 secrets R2_TEST_*); tương thích R2 thật chưa được kiểm chứng cho ${{ github.sha }}."

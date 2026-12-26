@@ -10,7 +10,7 @@ public interface ICategoryRoutingStore
 
     Task<CategoryRoutingRuleDto?> GetByCategoryIdAsync(string categoryId, CancellationToken cancellationToken = default);
 
-    Task UpsertAsync(string categoryId, Guid supportTeamId, bool isActive, DateTime updatedAt, CancellationToken cancellationToken = default);
+    Task<CategoryRoutingRuleDto> UpsertAsync(string categoryId, Guid supportTeamId, bool isActive, DateTime updatedAt, CancellationToken cancellationToken = default, uint? expectedRevision = null);
 
     Task DeleteAsync(string categoryId, CancellationToken cancellationToken = default);
 }

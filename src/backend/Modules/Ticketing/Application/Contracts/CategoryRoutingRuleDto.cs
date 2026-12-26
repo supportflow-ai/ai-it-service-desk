@@ -6,6 +6,7 @@ public sealed record CategoryRoutingRuleDto(
     string SupportTeamName,
     string SupportTeamCode,
     bool IsActive,
-    DateTime UpdatedAt);
+    DateTime UpdatedAt,
+    uint Revision = 0);
 
-public sealed record UpsertCategoryRoutingRuleRequest(Guid SupportTeamId, bool IsActive = true);
+public sealed record UpsertCategoryRoutingRuleRequest(Guid SupportTeamId, bool IsActive = true, uint? ExpectedRevision = null);

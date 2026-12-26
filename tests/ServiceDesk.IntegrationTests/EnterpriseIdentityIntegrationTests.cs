@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
+using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
@@ -12,6 +13,7 @@ using ServiceDesk.Modules.Identity.Application.Ports;
 using ServiceDesk.Modules.Identity.Domain;
 using ServiceDesk.Modules.Identity.Infrastructure.Security;
 using ServiceDesk.Platform.Persistence;
+using ServiceDesk.SharedKernel.Authorization;
 using Xunit;
 
 namespace ServiceDesk.IntegrationTests;
@@ -19,6 +21,90 @@ namespace ServiceDesk.IntegrationTests;
 [Trait("Category", "Integration")]
 public sealed class EnterpriseIdentityIntegrationTests(ServiceDeskWebApplicationFactory factory) : IClassFixture<ServiceDeskWebApplicationFactory>
 {
+    [Fact]
+    public async Task FailedPasswordUnlockAndInvalidMfaOperationsPersistAuditRowsInPostgres()
+    {
+        using var client = factory.CreateClient();
+        var email = NewEmail();
+        var (token, _) = await RegisterAndLoginAsync(client, email);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        string userId;
+        await using (var setupScope = factory.Services.CreateAsyncScope())
+        {
+            var db = setupScope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            userId = (await db.Users.SingleAsync(value => value.Email == email)).Id;
+        }
+
+        using (var badPassword = await client.PostAsJsonAsync("/api/auth/change-password", new
+        {
+            currentPassword = "Wrong@1234",
+            newPassword = "Changed@1234"
+        }))
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, badPassword.StatusCode);
+        }
+        await AssertAuditExistsAsync(userId, "ChangePasswordFailed");
+
+        using var setup = await client.PostAsJsonAsync("/api/auth/mfa/setup", new { });
+        var setupResponse = (await setup.Content.ReadFromJsonAsync<MfaSetupResponse>())!;
+        var wrongCode = TotpAuthenticator.Generate(setupResponse.Secret, CurrentStep() + 4);
+        using (var failedEnable = await client.PostAsJsonAsync("/api/auth/mfa/enable", new { code = wrongCode }))
+            Assert.Equal(HttpStatusCode.BadRequest, failedEnable.StatusCode);
+        await AssertAuditExistsAsync(userId, "MfaEnableFailed");
+
+        using var enabled = await client.PostAsJsonAsync("/api/auth/mfa/enable", new
+        {
+            code = TotpAuthenticator.Generate(setupResponse.Secret, CurrentStep())
+        });
+        Assert.Equal(HttpStatusCode.OK, enabled.StatusCode);
+        using (var failedDisable = await client.PostAsJsonAsync("/api/auth/mfa/disable", new
+        {
+            currentPassword = "Test@1234",
+            code = wrongCode,
+            useRecoveryCode = false
+        }))
+            Assert.Equal(HttpStatusCode.BadRequest, failedDisable.StatusCode);
+        await AssertAuditExistsAsync(userId, "MfaDisableFailed");
+        using (var failedRecoveryDisable = await client.PostAsJsonAsync("/api/auth/mfa/disable", new
+        {
+            currentPassword = "Test@1234",
+            code = "AAAA-BBBB",
+            useRecoveryCode = true
+        }))
+            Assert.Equal(HttpStatusCode.BadRequest, failedRecoveryDisable.StatusCode);
+        await AssertAuditExistsAsync(userId, "MfaDisableFailed");
+
+        using (var failedRegenerate = await client.PostAsJsonAsync("/api/auth/mfa/recovery-codes/regenerate", new { code = wrongCode }))
+            Assert.Equal(HttpStatusCode.BadRequest, failedRegenerate.StatusCode);
+        await AssertAuditExistsAsync(userId, "MfaRecoveryCodesRegenerationFailed");
+
+        var adminEmail = NewEmail();
+        _ = await RegisterAndLoginAsync(client, adminEmail);
+        string adminToken;
+        string adminId;
+        await using (var promoteScope = factory.Services.CreateAsyncScope())
+        {
+            var db = promoteScope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            adminId = (await db.Users.SingleAsync(value => value.Email == adminEmail)).Id;
+            var adminGateway = promoteScope.ServiceProvider.GetRequiredService<IUserAdminGateway>();
+            Assert.True((await adminGateway.AssignRolesAsync(adminId, [RoleNames.Admin], DateTime.UtcNow, default)).Succeeded);
+            var admin = (await promoteScope.ServiceProvider.GetRequiredService<IUserProfileGateway>().FindByIdAsync(adminId, default))!;
+            adminToken = promoteScope.ServiceProvider.GetRequiredService<IAccessTokenIssuer>().GenerateToken(admin);
+        }
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        using var unlocked = await client.PostAsync($"/api/users/{userId}/unlock", null);
+        Assert.Equal(HttpStatusCode.OK, unlocked.StatusCode);
+        await AssertAuditExistsAsync(userId, "UserUnlocked", "Success");
+    }
+
+    private async Task AssertAuditExistsAsync(string userId, string eventType, string outcome = "Failure")
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        Assert.True(await db.Set<SecurityAuditLog>().AsNoTracking().AnyAsync(value =>
+            value.TargetUserId == userId && value.EventType == eventType && value.Outcome == outcome));
+    }
+
     [Fact]
     public async Task EmailVerificationBlocksLoginAndResendDoesNotRevealAccounts()
     {
@@ -407,6 +493,58 @@ public sealed class EnterpriseIdentityIntegrationTests(ServiceDeskWebApplication
         var events = await db.Set<SecurityAuditLog>().Where(value => value.TargetUserId == user.Id).ToArrayAsync();
         Assert.Contains(events, value => value.EventType == "SessionRevoked");
         Assert.Contains(events, value => value.EventType == "OtherSessionsRevoked");
+    }
+
+    [Fact]
+    public async Task MustChangePasswordBlocksBusinessRoutesButAllowsMeAndPasswordChange()
+    {
+        using var client = factory.CreateClient();
+        using var adminLogin = await LoginAsync(client, "admin@test.com", "Test@1234");
+        var admin = (await adminLogin.Content.ReadFromJsonAsync<AuthResponse>())!;
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", admin.Token);
+        var email = NewEmail();
+        using var created = await client.PostAsJsonAsync("/api/admin/users", new
+        {
+            email,
+            roles = new[] { "requester" },
+            initialPassword = "Temporary123!",
+            sendInvite = false
+        });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+
+        client.DefaultRequestHeaders.Authorization = null;
+        using var login = await LoginAsync(client, email, "Temporary123!");
+        var auth = (await login.Content.ReadFromJsonAsync<AuthResponse>())!;
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", auth.Token);
+
+        using var blockedTickets = await client.GetAsync("/api/tickets/me");
+        Assert.Equal(HttpStatusCode.Forbidden, blockedTickets.StatusCode);
+        using var problem = JsonDocument.Parse(await blockedTickets.Content.ReadAsStringAsync());
+        Assert.Equal("must_change_password", problem.RootElement.GetProperty("code").GetString());
+        Assert.Equal("application/problem+json", blockedTickets.Content.Headers.ContentType?.MediaType);
+        Assert.False(string.IsNullOrWhiteSpace(problem.RootElement.GetProperty("traceId").GetString()));
+        using var blockedMfa = await client.PostAsJsonAsync("/api/auth/mfa/setup", new { });
+        Assert.Equal(HttpStatusCode.Forbidden, blockedMfa.StatusCode);
+        using var blockedKnowledge = await client.GetAsync("/api/knowledge/articles");
+        Assert.Equal(HttpStatusCode.Forbidden, blockedKnowledge.StatusCode);
+        using var knowledgeProblem = JsonDocument.Parse(await blockedKnowledge.Content.ReadAsStringAsync());
+        Assert.Equal("must_change_password", knowledgeProblem.RootElement.GetProperty("code").GetString());
+        using var me = await client.GetAsync("/api/auth/me");
+        Assert.Equal(HttpStatusCode.OK, me.StatusCode);
+
+        using var changed = await client.PostAsJsonAsync("/api/auth/change-password", new
+        {
+            currentPassword = "Temporary123!",
+            newPassword = "Changed123!"
+        });
+        Assert.Equal(HttpStatusCode.OK, changed.StatusCode);
+
+        client.DefaultRequestHeaders.Authorization = null;
+        using var renewedLogin = await LoginAsync(client, email, "Changed123!");
+        var renewed = (await renewedLogin.Content.ReadFromJsonAsync<AuthResponse>())!;
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", renewed.Token);
+        using var reopenedTickets = await client.GetAsync("/api/tickets/me");
+        Assert.Equal(HttpStatusCode.OK, reopenedTickets.StatusCode);
     }
 
     [Fact]

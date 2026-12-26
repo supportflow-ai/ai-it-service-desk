@@ -67,6 +67,7 @@ internal sealed class PostgresKnowledgeQueries(DbContext context) : IKnowledgeQu
             queryable
                 .OrderByDescending(a => a.PublishedAt)
                 .ThenByDescending(a => a.CreatedAt)
+                .ThenBy(a => a.Id)
                 .Skip(checked((safePage - 1) * safePageSize))
                 .Take(safePageSize), userId)
             .ToListAsync(cancellationToken);
@@ -132,6 +133,7 @@ internal sealed class PostgresKnowledgeQueries(DbContext context) : IKnowledgeQu
             queryable
                 .OrderByDescending(a => a.UpdatedAt)
                 .ThenByDescending(a => a.CreatedAt)
+                .ThenBy(a => a.Id)
                 .Skip(checked((safePage - 1) * safePageSize))
                 .Take(safePageSize), UserIdFor(scope))
             .ToListAsync(cancellationToken);

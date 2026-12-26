@@ -12,6 +12,7 @@ using ServiceDesk.Modules.Ticketing.Application.Ports;
 using ServiceDesk.Modules.Ticketing.Domain;
 using ServiceDesk.Platform.Persistence;
 using ServiceDesk.SharedKernel.Authorization;
+using ServiceDesk.SharedKernel.Application;
 using Xunit;
 
 namespace ServiceDesk.IntegrationTests;
@@ -52,6 +53,112 @@ public sealed class TicketP0PostgresTests(ServiceDeskWebApplicationFactory facto
     }
 
     [Fact]
+    public async Task CategoryRoutingEndpoint_AcceptsOptionalAndCurrentRevision_AndRejectsStaleRevision()
+    {
+        var admin = await CreateActorAsync(RoleNames.Admin);
+        using var client = admin.Client;
+        var team = SupportTeam.Create($"routing-{Guid.NewGuid():N}", "Routing regression team");
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().SupportTeams.Add(team);
+            await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().SaveChangesAsync();
+        }
+
+        using var noRevision = await client.PutAsJsonAsync($"/api/support-teams/routing-rules/{TicketCategories.VPN}", new
+        {
+            supportTeamId = team.Id,
+            isActive = true
+        });
+        Assert.Equal(HttpStatusCode.OK, noRevision.StatusCode);
+        var first = await noRevision.Content.ReadFromJsonAsync<CategoryRoutingRuleDto>();
+        Assert.NotNull(first);
+
+        using var currentRevision = await client.PutAsJsonAsync($"/api/support-teams/routing-rules/{TicketCategories.VPN}", new
+        {
+            supportTeamId = team.Id,
+            isActive = false,
+            expectedRevision = first.Revision
+        });
+        Assert.Equal(HttpStatusCode.OK, currentRevision.StatusCode);
+
+        using var staleRevision = await client.PutAsJsonAsync($"/api/support-teams/routing-rules/{TicketCategories.VPN}", new
+        {
+            supportTeamId = team.Id,
+            isActive = true,
+            expectedRevision = first.Revision
+        });
+        Assert.Equal(HttpStatusCode.Conflict, staleRevision.StatusCode);
+
+        using var deleted = await client.DeleteAsync($"/api/support-teams/routing-rules/{TicketCategories.VPN}");
+        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+        using var staleAfterDelete = await client.PutAsJsonAsync($"/api/support-teams/routing-rules/{TicketCategories.VPN}", new
+        {
+            supportTeamId = team.Id,
+            isActive = true,
+            expectedRevision = first.Revision
+        });
+        Assert.Equal(HttpStatusCode.Conflict, staleAfterDelete.StatusCode);
+        var rules = await client.GetFromJsonAsync<CategoryRoutingRuleDto[]>("/api/support-teams/routing-rules");
+        Assert.DoesNotContain(rules!, rule => rule.CategoryId == TicketCategories.VPN);
+    }
+
+    [Fact]
+    public async Task TicketTimeline_TieBreaksByIdSupportsCursorAndClampsLimitTo200()
+    {
+        var actor = await CreateActorAsync();
+        using var client = actor.Client;
+        var ticket = await CreateTicketAsync(client, "Timeline tie paging", TicketCategories.HW);
+        var timestamp = new DateTime(2026, 12, 20, 12, 0, 0, DateTimeKind.Utc);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            db.Set<TicketComment>().AddRange(Enumerable.Range(0, 205).Select(index =>
+                TicketComment.CreatePublic(ticket.Id, Guid.Parse(actor.User.UserId), "Timeline test", RoleNames.Requester,
+                    $"timeline marker {index}", timestamp)));
+            await db.SaveChangesAsync();
+        }
+
+        var timeline = await client.GetFromJsonAsync<TimelineItemDto[]>($"/api/tickets/{ticket.Id}/timeline?limit=500");
+        Assert.NotNull(timeline);
+        Assert.Equal(200, timeline.Length);
+        var ordered = timeline.OrderBy(item => item.CreatedAt).ThenBy(item => item.Id).ToArray();
+        Assert.Equal(ordered.Select(item => item.Id), timeline.Select(item => item.Id));
+
+        var cursor = timeline[10];
+        var nextPage = await client.GetFromJsonAsync<TimelineItemDto[]>(
+            $"/api/tickets/{ticket.Id}/timeline?beforeCreatedAt={Uri.EscapeDataString(cursor.CreatedAt.ToString("O"))}&beforeId={cursor.Id:D}&limit=2");
+        Assert.NotNull(nextPage);
+        Assert.Equal(2, nextPage.Length);
+        Assert.All(nextPage, item => Assert.True(item.CreatedAt < cursor.CreatedAt ||
+            item.CreatedAt == cursor.CreatedAt && item.Id.CompareTo(cursor.Id) < 0));
+        using var incompleteCursor = await client.GetAsync($"/api/tickets/{ticket.Id}/timeline?beforeId={cursor.Id:D}");
+        Assert.Equal(HttpStatusCode.BadRequest, incompleteCursor.StatusCode);
+    }
+
+    [Fact]
+    public async Task TicketTimeline_CursorReturnsNearestPreviousItems()
+    {
+        var actor = await CreateActorAsync();
+        using var client = actor.Client;
+        var ticket = await CreateTicketAsync(client, "Timeline nearest cursor", TicketCategories.HW);
+        var timestamps = Enumerable.Range(1, 5).Select(index => new DateTime(2026, 12, 20, 12, 0, index, DateTimeKind.Utc)).ToArray();
+        TicketComment[] comments;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            comments = timestamps.Select((timestamp, index) => TicketComment.CreatePublic(
+                ticket.Id, Guid.Parse(actor.User.UserId), "Timeline test", RoleNames.Requester, $"cursor-{index + 1}", timestamp)).ToArray();
+            db.Set<TicketComment>().AddRange(comments);
+            await db.SaveChangesAsync();
+        }
+
+        var page = await client.GetFromJsonAsync<TimelineItemDto[]>(
+            $"/api/tickets/{ticket.Id}/timeline?beforeCreatedAt={Uri.EscapeDataString(timestamps[4].ToString("O"))}&beforeId={comments[4].Id:D}&limit=2");
+        Assert.NotNull(page);
+        Assert.Equal(["cursor-3", "cursor-4"], page.Select(item => item.Content).ToArray());
+    }
+
+    [Fact]
     public async Task TicketQueriesEscapeSearchAndKeepScopeAndDepartmentRoutingBoundaries()
     {
         var requester = await CreateActorAsync();
@@ -85,6 +192,13 @@ public sealed class TicketP0PostgresTests(ServiceDeskWebApplicationFactory facto
             var routing = scope.ServiceProvider.GetRequiredService<ICategoryRoutingStore>();
             var now = DateTime.UtcNow;
             await routing.UpsertAsync(TicketCategories.VPN, ownTeam.Id, true, now, default);
+            var rule = await routing.GetByCategoryIdAsync(TicketCategories.VPN);
+            Assert.NotNull(rule);
+            Assert.True(rule.Revision > 0);
+            var expectedRevision = rule.Revision;
+            await routing.UpsertAsync(TicketCategories.VPN, ownTeam.Id, true, now.AddSeconds(1), default, expectedRevision);
+            await Assert.ThrowsAsync<ConcurrencyConflictException>(() =>
+                routing.UpsertAsync(TicketCategories.VPN, ownTeam.Id, false, now.AddSeconds(2), default, expectedRevision));
             await routing.UpsertAsync(TicketCategories.ACC, foreignTeam.Id, false, now, default);
             await routing.UpsertAsync(TicketCategories.NET, inactiveTeam.Id, true, now, default);
         }

@@ -31,7 +31,8 @@ public interface ITicketTimelineStore
         Ticket? ticket,
         TicketComment? systemAudit,
         CancellationToken cancellationToken = default);
-    Task<IReadOnlyList<TimelineItemDto>> GetForTicketAsync(Guid ticketId, bool includeInternal, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<TimelineItemDto>> GetForTicketAsync(Guid ticketId, bool includeInternal, CancellationToken cancellationToken = default,
+        DateTime? beforeCreatedAt = null, Guid? beforeId = null, int? limit = null);
 
     /// <summary>
     /// Tìm bình luận hoặc ghi chú trùng lặp gần nhất của cùng tác giả trên cùng vé trong khoảng thời gian chỉ định (BIZ-02).

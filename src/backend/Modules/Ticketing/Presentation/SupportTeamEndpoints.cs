@@ -72,6 +72,7 @@ public static class SupportTeamEndpoints
         .WithName("UpsertCategoryRoutingRule")
         .RequireAuthorization(PolicyNames.RequireAdmin)
         .Produces<CategoryRoutingRuleDto>(StatusCodes.Status200OK)
+        .Produces(StatusCodes.Status409Conflict)
         .Produces(StatusCodes.Status400BadRequest)
         .Produces(StatusCodes.Status401Unauthorized)
         .Produces(StatusCodes.Status403Forbidden)

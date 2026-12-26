@@ -23,5 +23,5 @@ public interface ISupportTeamStore
 
     Task AddMemberAsync(SupportTeamMember member, CancellationToken cancellationToken = default);
 
-    Task RemoveMemberAsync(Guid teamId, Guid userId, CancellationToken cancellationToken = default);
+    Task RemoveMemberAsync(Guid teamId, Guid userId, CancellationToken cancellationToken = default, bool requireNotLead = false);
 }

@@ -24,6 +24,7 @@ internal sealed class HttpTicketClassificationService(
         var options = configured.Value;
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         budget.CancelAfter(TimeSpan.FromSeconds(options.TimeoutSeconds));
+        var deadline = DateTimeOffset.UtcNow.AddSeconds(options.TimeoutSeconds);
         if (!circuit.TryEnter()) return TriageResult.Unavailable("ai_capacity_reached");
         try
         {
@@ -38,7 +39,7 @@ internal sealed class HttpTicketClassificationService(
                 if (attempt == 0 && response.StatusCode is HttpStatusCode.BadGateway or
                     HttpStatusCode.ServiceUnavailable or HttpStatusCode.GatewayTimeout)
                 {
-                    await Task.Delay(TimeSpan.FromMilliseconds(100), budget.Token);
+                    await AiRetryDelay.WaitAsync(response, deadline, budget.Token);
                     continue;
                 }
                 if (!response.IsSuccessStatusCode) return Failed(TriageResult.Unavailable("ai_http_unavailable"));

@@ -11,6 +11,10 @@ namespace ServiceDesk.Modules.Identity.Infrastructure.Accounts;
 
 internal sealed class UserProfileGateway(UserManager<IdentityUser> users, DbContext context, IObjectStorageService storage) : IUserProfileGateway
 {
+    public Task<bool> MustChangePasswordAsync(string userId, CancellationToken cancellationToken) =>
+        context.Set<UserProfile>().AsNoTracking().Where(profile => profile.UserId == userId)
+            .Select(profile => profile.MustChangePassword).SingleOrDefaultAsync(cancellationToken);
+
     public async Task<UserInfo?> FindByIdAsync(string userId, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -37,6 +41,12 @@ internal sealed class UserProfileGateway(UserManager<IdentityUser> users, DbCont
         var result = await users.ChangePasswordAsync(user, currentPassword, newPassword);
         if (!result.Succeeded)
         {
+            var detailCode = result.Errors.Any(error => error.Code == "PasswordMismatch")
+                ? "InvalidCurrentPassword"
+                : "PasswordPolicyFailed";
+            context.Set<SecurityAuditLog>().Add(SecurityAuditLog.Create("ChangePasswordFailed", user.Id, user.Id, "Failure", null, null, detailCode, revokeSessionsAt));
+            await context.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
             return IdentityOperationResult.Failed(result.Errors.Select(e => e.Description));
         }
 

@@ -1,4 +1,5 @@
 using System.Net;
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -103,7 +104,7 @@ public sealed class KnowledgeRagTests
             };
         });
         var badSut = new HttpEmbeddingService(new HttpClient(badHandler), ki, ai, new RagCircuit(FixedClock()));
-        (await badSut.GenerateEmbeddingAsync("Lỗi VPN")).Should().BeEmpty();
+        await Assert.ThrowsAsync<RagUpstreamException>(() => badSut.GenerateEmbeddingAsync("Lỗi VPN"));
     }
 
     [Fact]
@@ -208,9 +209,8 @@ public sealed class KnowledgeRagTests
         var failSut = new HttpRagSynthesizer(
             new HttpClient(new StubHandler(_ => throw new HttpRequestException("down"))),
             ki, ai, new RagCircuit(FixedClock()), FixedClock());
-        var fallback = await failSut.SynthesizeAsync("VPN down", "Cannot connect", chunks);
-        fallback.Outcome.Should().Be("NoEvidence");
-        fallback.Citations.Should().BeEmpty();
+        var failure = await Assert.ThrowsAsync<RagUpstreamException>(() => failSut.SynthesizeAsync("VPN down", "Cannot connect", chunks));
+        failure.Outcome.Should().Be("Unavailable");
 
         // Forged articleId outside retrieved chunks must be rejected (TRACE-B boundary).
         var forgedHandler = new StubHandler(async req =>
@@ -244,9 +244,8 @@ public sealed class KnowledgeRagTests
             };
         });
         var forgedSut = new HttpRagSynthesizer(new HttpClient(forgedHandler), ki, ai, new RagCircuit(FixedClock()), FixedClock());
-        var forgedResult = await forgedSut.SynthesizeAsync("VPN down", "Cannot connect", chunks);
-        forgedResult.Outcome.Should().Be("NoEvidence");
-        forgedResult.Citations.Should().BeEmpty();
+        var forgedResult = await Assert.ThrowsAsync<RagUpstreamException>(() => forgedSut.SynthesizeAsync("VPN down", "Cannot connect", chunks));
+        forgedResult.Outcome.Should().Be("Unavailable");
 
         // Out-of-range score (> 1.0) must be rejected.
         var badScoreHandler = new StubHandler(async req =>
@@ -280,7 +279,8 @@ public sealed class KnowledgeRagTests
             };
         });
         var badScoreSut = new HttpRagSynthesizer(new HttpClient(badScoreHandler), ki, ai, new RagCircuit(FixedClock()), FixedClock());
-        (await badScoreSut.SynthesizeAsync("VPN down", "Cannot connect", chunks)).Outcome.Should().Be("NoEvidence");
+        var badScore = await Assert.ThrowsAsync<RagUpstreamException>(() => badScoreSut.SynthesizeAsync("VPN down", "Cannot connect", chunks));
+        badScore.Outcome.Should().Be("Unavailable");
     }
 
     [Fact]
@@ -326,6 +326,116 @@ public sealed class KnowledgeRagTests
             .ReturnsAsync(new TicketTriageSnapshotDto(ticketId, 1, "VPN", "Cannot connect", "VPN", Guid.NewGuid(), CanTriage: true));
         embedding.Setup(e => e.GenerateEmbeddingAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync([]);
         (await sut.ExecuteAsync(ticketId)).Outcome.Should().Be("NoEvidence");
+    }
+
+    [Fact]
+    public async Task GetTicketRagSuggestions_NormalizesAndTruncatesLongEmbeddingQueryAndMapsFallbackOutcomes()
+    {
+        var ticketId = Guid.NewGuid();
+        var title = "Ｔｉｔｌｅ " + "A".PadRight(70, 'A');
+        var description = "Description begins here. " + "B".PadRight(1100, 'B');
+        var bridge = new Mock<ITicketTriageBridge>();
+        bridge.Setup(value => value.GetSnapshotAsync(ticketId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new TicketTriageSnapshotDto(ticketId, 1, title, description, "HW", Guid.NewGuid(), true));
+        var embedding = new Mock<IEmbeddingService>();
+        embedding.Setup(value => value.GenerateEmbeddingAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(UnitVector());
+        var search = new Mock<IKnowledgeVectorSearch>();
+        search.Setup(value => value.SearchPublishedAsync(It.IsAny<float[]>(), It.IsAny<string>(), It.IsAny<int>(), It.IsAny<double>(),
+                It.IsAny<CancellationToken>(), It.IsAny<string?>()))
+            .ReturnsAsync(Array.Empty<RetrievedKnowledgeChunk>());
+        var synth = new Mock<IRagSynthesizer>();
+        var indexClient = Mock.Of<IKnowledgeIndexClient>(value => value.IsEnabled && value.ProfileId == KnowledgeIndexJob.DefaultProfileId);
+        var actorId = Guid.NewGuid().ToString();
+        var actor = Mock.Of<ICurrentUser>(value => value.IsAuthenticated && value.UserId == actorId && value.IsInRole(RoleNames.Agent));
+        var normalized = $"{title}\n\n{description}".Normalize(NormalizationForm.FormKC);
+        var sut = new GetTicketRagSuggestionsUseCase(bridge.Object, embedding.Object, search.Object, synth.Object, indexClient, actor, FixedClock());
+
+        (await sut.ExecuteAsync(ticketId)).Outcome.Should().Be("NoEvidence");
+        embedding.Verify(value => value.GenerateEmbeddingAsync(
+            It.Is<string>(query => query.Length == 900 && query == normalized.Substring(0, 900) && query.StartsWith("Title ", StringComparison.Ordinal)),
+            It.IsAny<CancellationToken>()), Times.Once);
+
+        embedding.Setup(value => value.GenerateEmbeddingAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new RagUpstreamException("Timeout", "timeout"));
+        var timeout = await Assert.ThrowsAsync<RagUpstreamException>(() => sut.ExecuteAsync(ticketId));
+        timeout.Outcome.Should().Be("Timeout");
+        timeout.Message.Should().Be("ai_timeout");
+
+        embedding.Setup(value => value.GenerateEmbeddingAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new RagUpstreamException("Unavailable", "upstream_unavailable"));
+        var unavailable = await Assert.ThrowsAsync<RagUpstreamException>(() => sut.ExecuteAsync(ticketId));
+        unavailable.Outcome.Should().Be("Unavailable");
+        unavailable.Message.Should().Be("ai_unavailable");
+
+        embedding.Setup(value => value.GenerateEmbeddingAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync([]);
+        (await sut.ExecuteAsync(ticketId)).Outcome.Should().Be("NoEvidence");
+    }
+
+    [Fact]
+    public async Task AiHttpClients_ReadRetryAfter_AddJitter_AndRetryOnlyOnce()
+    {
+        static HttpResponseMessage RetryResponse(HttpStatusCode status, TimeSpan? retryAfter = null)
+        {
+            var response = new HttpResponseMessage(status);
+            if (retryAfter.HasValue) response.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(retryAfter.Value);
+            return response;
+        }
+
+        var (ki, ai) = EnabledOptions();
+        async Task<long> CheckTwoAttemptsAsync(Func<HttpClient, int[], Task> invoke)
+        {
+            var calls = new[] { 0 };
+            var handler = new StubHandler(_ =>
+            {
+                calls[0]++;
+                return Task.FromResult(calls[0] == 1
+                    ? RetryResponse(HttpStatusCode.ServiceUnavailable, TimeSpan.FromSeconds(1))
+                    : RetryResponse(HttpStatusCode.BadRequest));
+            });
+            var watch = Stopwatch.StartNew();
+            await invoke(new HttpClient(handler), calls);
+            watch.Stop();
+            calls[0].Should().Be(2);
+            watch.ElapsedMilliseconds.Should().BeInRange(1_010, 1_300);
+            return watch.ElapsedMilliseconds;
+        }
+
+        await CheckTwoAttemptsAsync(async (http, _) =>
+        {
+            var service = new HttpEmbeddingService(http, ki, ai, new RagCircuit(FixedClock()));
+            var failure = await Assert.ThrowsAsync<RagUpstreamException>(() => service.GenerateEmbeddingAsync("query"));
+            failure.Outcome.Should().Be("Unavailable");
+        });
+
+        await CheckTwoAttemptsAsync(async (http, _) =>
+        {
+            var service = new HttpTicketClassificationService(http, ai, new ClassificationCircuit(FixedClock()));
+            var result = await service.ClassifyAsync(new TriageRequest
+            {
+                TicketId = Guid.NewGuid(), TicketRevision = 1, Title = "Title", Description = "Description"
+            });
+            result.Outcome.Should().Be(TriageOutcome.Unavailable);
+        });
+
+        await CheckTwoAttemptsAsync(async (http, _) =>
+        {
+            var chunks = new[] { new RetrievedKnowledgeChunk(Guid.NewGuid(), "Title", null, "Text", 0.8, 1, FixedNow.UtcDateTime) };
+            var service = new HttpRagSynthesizer(http, ki, ai, new RagCircuit(FixedClock()), FixedClock());
+            var failure = await Assert.ThrowsAsync<RagUpstreamException>(() => service.SynthesizeAsync("Title", "Description", chunks));
+            failure.Outcome.Should().Be("Unavailable");
+        });
+
+        using var beyondBudgetResponse = RetryResponse(HttpStatusCode.ServiceUnavailable, TimeSpan.FromSeconds(5));
+        var budgetWatch = Stopwatch.StartNew();
+        await Assert.ThrowsAsync<OperationCanceledException>(() => Task.Run(() => AiRetryDelay.WaitAsync(
+            beyondBudgetResponse, DateTimeOffset.UtcNow.AddMilliseconds(50), CancellationToken.None)));
+        budgetWatch.ElapsedMilliseconds.Should().BeLessThan(100);
+
+        var failFast = Stopwatch.StartNew();
+        Assert.Throws<OperationCanceledException>(() => AiRetryDelay.GetDelay(TimeSpan.MaxValue, TimeSpan.FromSeconds(1)));
+        Assert.Throws<OperationCanceledException>(() => AiRetryDelay.GetDelay(TimeSpan.FromSeconds(922337203685), TimeSpan.FromSeconds(1)));
+        failFast.ElapsedMilliseconds.Should().BeLessThan(100);
     }
 
     [Fact]

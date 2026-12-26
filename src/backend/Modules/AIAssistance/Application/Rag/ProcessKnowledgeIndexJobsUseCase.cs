@@ -34,7 +34,7 @@ internal sealed class ProcessKnowledgeIndexJobsUseCase(
         var failed = 0;
 
         var enqueued = await indexStore.EnqueueMissingPublishedAsync(
-            indexClient.ProfileId, 50, cancellationToken);
+            indexClient.ProfileId, 50, cancellationToken, indexClient.ProfileHash);
 
         var safeMax = Math.Clamp(maxJobs, 1, 50);
         for (var i = 0; i < safeMax; i++)

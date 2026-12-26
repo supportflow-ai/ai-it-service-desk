@@ -99,4 +99,40 @@ public sealed class KnowledgePersistenceBoundaryTests(TicketIdempotencyPostgresF
         Assert.Single(own.Items);
         Assert.DoesNotContain(await query.GetTagsAsync(new KnowledgeReadScope.Public()), t => t.Name == keyword);
     }
+
+    [Fact]
+    public async Task KnowledgeSearch_LinqFallbackPagesEqualTimestampsByIdWithoutGapsOrDuplicates()
+    {
+        var author = Guid.NewGuid();
+        var tag = $"tie-{Guid.NewGuid():N}";
+        var timestamp = new DateTime(2026, 12, 20, 12, 0, 0, DateTimeKind.Utc);
+        var articles = Enumerable.Range(0, 4).Select(index =>
+        {
+            var article = Article.CreateDraft(author, $"Tie page {index}", "Equal timestamp content", [tag], timestamp);
+            article.Publish(author, timestamp);
+            return article;
+        }).ToArray();
+        await using (var setup = fixture.CreateContext())
+        {
+            setup.Set<Article>().AddRange(articles);
+            await setup.SaveChangesAsync();
+        }
+
+        await using var db = fixture.CreateContext();
+        var queries = new PostgresKnowledgeQueries(db);
+        var publicPage1 = await queries.SearchPublishedAsync(null, tag, 1, 2);
+        var publicPage2 = await queries.SearchPublishedAsync(null, tag, 2, 2);
+        var staffPage1 = await queries.SearchStaffAsync(null, tag, null, null, new KnowledgeReadScope.Staff(), 1, 2);
+        var staffPage2 = await queries.SearchStaffAsync(null, tag, null, null, new KnowledgeReadScope.Staff(), 2, 2);
+
+        foreach (var (page1, page2) in new[] { (publicPage1, publicPage2), (staffPage1, staffPage2) })
+        {
+            var ids = page1.Items.Concat(page2.Items).Select(item => item.Id).ToArray();
+            Assert.Equal(4, ids.Length);
+            Assert.Equal(4, ids.Distinct().Count());
+            Assert.Equal(ids.Order().ToArray(), ids);
+            Assert.Equal(4, page1.TotalCount);
+            Assert.Equal(articles.Select(article => article.Id).Order().ToArray(), ids);
+        }
+    }
 }

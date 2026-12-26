@@ -64,7 +64,7 @@ internal sealed class TransferTicketUseCase(
         TicketCommandGuard.ApplyRule(ticket, t => t.TransferToTeam(command.Request.TargetTeamId, command.Request.Reason, targetTeamHasCurrentAssignee, now));
 
         var auditText = $"Điều phối chuyển sang nhóm hỗ trợ [{targetTeam.Name}]. Lý do: {command.Request.Reason.Trim()}";
-        var saved = await TicketCommandGuard.SaveWithSystemAuditAsync(writer, ticket, actorId, auditText, now, cancellationToken);
+        var saved = await TicketCommandGuard.SaveWithSystemAuditAsync(writer, ticket, actorId, auditText, now, cancellationToken, isInternal: true);
         if (notificationPublisher is not null)
         {
             IReadOnlyList<Guid> targetMembers = [];
