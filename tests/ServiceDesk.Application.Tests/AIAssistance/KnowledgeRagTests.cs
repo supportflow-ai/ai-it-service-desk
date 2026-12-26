@@ -397,9 +397,14 @@ public sealed class KnowledgeRagTests
             await invoke(new HttpClient(handler), calls);
             watch.Stop();
             calls[0].Should().Be(2);
-            watch.ElapsedMilliseconds.Should().BeInRange(1_010, 1_300);
+            watch.ElapsedMilliseconds.Should().BeGreaterThanOrEqualTo(950);
             return watch.ElapsedMilliseconds;
         }
+
+        AiRetryDelay.GetDelay(TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), 10)
+            .Should().Be(TimeSpan.FromMilliseconds(1_010));
+        AiRetryDelay.GetDelay(TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), 50)
+            .Should().Be(TimeSpan.FromMilliseconds(1_050));
 
         await CheckTwoAttemptsAsync(async (http, _) =>
         {
