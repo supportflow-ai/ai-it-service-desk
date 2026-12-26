@@ -34,7 +34,7 @@ public class SupportTeamUseCaseTests
     {
         var team = SupportTeam.ManualTriageId;
         _store.Setup(s => s.GetActiveTeamsAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync([ServiceDesk.Modules.Ticketing.Domain.SupportTeam.Create("IT_SUPPORT", "IT Support")]);
+            .ReturnsAsync([new SupportTeamSnapshot(ServiceDesk.Modules.Ticketing.Domain.SupportTeam.Create("IT_SUPPORT", "IT Support"), 1)]);
         _store.Setup(s => s.GetMembersAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync([SupportTeamMember.Create(_teamId, _agentId, isLead: true)]);
         _userDirectory.Setup(d => d.FindDisplayNameAsync(_agentId, It.IsAny<CancellationToken>()))
@@ -65,7 +65,7 @@ public class SupportTeamUseCaseTests
     public async Task AddTeamMember_AsAdmin_AddsSuccessfully()
     {
         _store.Setup(s => s.GetTeamByIdAsync(_teamId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(ServiceDesk.Modules.Ticketing.Domain.SupportTeam.Create("IT_SUPPORT", "IT Support"));
+            .ReturnsAsync(new SupportTeamSnapshot(ServiceDesk.Modules.Ticketing.Domain.SupportTeam.Create("IT_SUPPORT", "IT Support"), 1));
         _userDirectory.Setup(d => d.IsInAnyRoleAsync(_agentId, It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
         _store.Setup(s => s.ExistsMemberAsync(_teamId, _agentId, It.IsAny<CancellationToken>()))
@@ -85,7 +85,7 @@ public class SupportTeamUseCaseTests
     public async Task AddTeamMember_WhenAlreadyMember_ThrowsConflict()
     {
         _store.Setup(s => s.GetTeamByIdAsync(_teamId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(ServiceDesk.Modules.Ticketing.Domain.SupportTeam.Create("IT_SUPPORT", "IT Support"));
+            .ReturnsAsync(new SupportTeamSnapshot(ServiceDesk.Modules.Ticketing.Domain.SupportTeam.Create("IT_SUPPORT", "IT Support"), 1));
         _userDirectory.Setup(d => d.IsInAnyRoleAsync(_agentId, It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
         _store.Setup(s => s.ExistsMemberAsync(_teamId, _agentId, It.IsAny<CancellationToken>()))
@@ -99,7 +99,7 @@ public class SupportTeamUseCaseTests
     public async Task AddTeamMember_WhenNotStaff_ThrowsArgumentException()
     {
         _store.Setup(s => s.GetTeamByIdAsync(_teamId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(ServiceDesk.Modules.Ticketing.Domain.SupportTeam.Create("IT_SUPPORT", "IT Support"));
+            .ReturnsAsync(new SupportTeamSnapshot(ServiceDesk.Modules.Ticketing.Domain.SupportTeam.Create("IT_SUPPORT", "IT Support"), 1));
         _userDirectory.Setup(d => d.IsInAnyRoleAsync(_agentId, It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(false);
 
@@ -124,7 +124,7 @@ public class SupportTeamUseCaseTests
     public async Task RemoveTeamMember_AsAdmin_RemovesSuccessfully()
     {
         _store.Setup(s => s.GetTeamByIdAsync(_teamId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(ServiceDesk.Modules.Ticketing.Domain.SupportTeam.Create("IT_SUPPORT", "IT Support"));
+            .ReturnsAsync(new SupportTeamSnapshot(ServiceDesk.Modules.Ticketing.Domain.SupportTeam.Create("IT_SUPPORT", "IT Support"), 1));
         _store.Setup(s => s.ExistsMemberAsync(_teamId, _agentId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
 
@@ -143,7 +143,7 @@ public class SupportTeamUseCaseTests
         _membershipReader.Setup(reader => reader.IsLeadAsync(_teamId, _adminId, It.IsAny<CancellationToken>())).ReturnsAsync(true);
         _membershipReader.Setup(reader => reader.GetActiveLeadUserIdsAsync(_teamId, It.IsAny<CancellationToken>())).ReturnsAsync([_adminId]);
         _userDirectory.Setup(directory => directory.IsInAnyRoleAsync(_agentId, It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<CancellationToken>())).ReturnsAsync(false);
-        _store.Setup(store => store.GetTeamByIdAsync(_teamId, It.IsAny<CancellationToken>())).ReturnsAsync(SupportTeam.Create("IT_SUPPORT", "IT Support"));
+        _store.Setup(store => store.GetTeamByIdAsync(_teamId, It.IsAny<CancellationToken>())).ReturnsAsync(new SupportTeamSnapshot(SupportTeam.Create("IT_SUPPORT", "IT Support"), 1));
         _store.Setup(store => store.ExistsMemberAsync(_teamId, _agentId, It.IsAny<CancellationToken>())).ReturnsAsync(true);
         _store.Setup(store => store.RemoveMemberAsync(_teamId, _agentId, It.IsAny<CancellationToken>(), true)).Returns(Task.CompletedTask);
 
@@ -166,7 +166,7 @@ public class SupportTeamUseCaseTests
             .ReturnsAsync(targetIsAdmin ? [_adminId] : [_adminId, _agentId]);
         _userDirectory.Setup(directory => directory.IsInAnyRoleAsync(_agentId, It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(targetIsAdmin);
-        _store.Setup(store => store.GetTeamByIdAsync(_teamId, It.IsAny<CancellationToken>())).ReturnsAsync(SupportTeam.Create("IT_SUPPORT", "IT Support"));
+        _store.Setup(store => store.GetTeamByIdAsync(_teamId, It.IsAny<CancellationToken>())).ReturnsAsync(new SupportTeamSnapshot(SupportTeam.Create("IT_SUPPORT", "IT Support"), 1));
         _store.Setup(store => store.ExistsMemberAsync(_teamId, _agentId, It.IsAny<CancellationToken>())).ReturnsAsync(true);
 
         var useCase = new RemoveTeamMemberUseCase(_store.Object, _membershipReader.Object, _userDirectory.Object, _currentUser.Object);
@@ -179,7 +179,7 @@ public class SupportTeamUseCaseTests
     public async Task RemoveTeamMember_WhenMemberNotFound_ThrowsNotFound()
     {
         _store.Setup(s => s.GetTeamByIdAsync(_teamId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(ServiceDesk.Modules.Ticketing.Domain.SupportTeam.Create("IT_SUPPORT", "IT Support"));
+            .ReturnsAsync(new SupportTeamSnapshot(ServiceDesk.Modules.Ticketing.Domain.SupportTeam.Create("IT_SUPPORT", "IT Support"), 1));
         _store.Setup(s => s.ExistsMemberAsync(_teamId, _agentId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(false);
 
@@ -228,7 +228,7 @@ public class SupportTeamUseCaseTests
     {
         var team = SupportTeam.Create("NET_DEV", "Old Name");
         _store.Setup(s => s.GetTeamByIdAsync(team.Id, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(team);
+            .ReturnsAsync(new SupportTeamSnapshot(team, 1));
         _store.Setup(s => s.GetMembersAsync(team.Id, It.IsAny<CancellationToken>()))
             .ReturnsAsync([]);
 
@@ -239,6 +239,6 @@ public class SupportTeamUseCaseTests
 
         Assert.Equal("New Name", result.Name);
         Assert.False(result.IsActive);
-        _store.Verify(s => s.UpdateTeamAsync(It.Is<SupportTeam>(t => t.Name == "New Name" && !t.IsActive), It.IsAny<CancellationToken>()), Times.Once);
+        _store.Verify(s => s.UpdateTeamAsync(It.Is<SupportTeam>(t => t.Name == "New Name" && !t.IsActive), null, It.IsAny<CancellationToken>()), Times.Once);
     }
 }

@@ -43,7 +43,7 @@ internal sealed class UpsertCategoryRoutingRuleUseCase(
         if (!TicketCategories.All.Contains(categoryId, StringComparer.Ordinal))
             throw new ArgumentException("Invalid ticket category.", nameof(categoryId));
 
-        var team = await supportTeamStore.GetTeamByIdAsync(request.SupportTeamId, cancellationToken)
+        var team = (await supportTeamStore.GetTeamByIdAsync(request.SupportTeamId, cancellationToken))?.Team
             ?? throw new KeyNotFoundException("Support team was not found.");
         if (!team.IsActive)
             throw new ArgumentException("Support team must be active.", nameof(request.SupportTeamId));

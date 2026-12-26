@@ -148,8 +148,12 @@ internal sealed class PostgresKnowledgeQueries(DbContext context) : IKnowledgeQu
         var exists = await articleQuery.AnyAsync(cancellationToken);
         if (!exists) return [];
 
-        return await _context.Set<ArticleVersion>().AsNoTracking()
-            .Where(v => v.ArticleId == articleId)
+        var versions = _context.Set<ArticleVersion>().AsNoTracking()
+            .Where(v => v.ArticleId == articleId);
+        if (scope is KnowledgeReadScope.Public)
+            versions = versions.Where(v => v.Visibility == ArticleVisibility.Public);
+
+        return await versions
             .OrderByDescending(v => v.VersionNumber)
             .Select(v => new ArticleVersionDto(
                 v.Id,

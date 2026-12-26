@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using System.Security.Cryptography;
 using Microsoft.AspNetCore.WebUtilities;
 using ServiceDesk.Modules.Identity.Application.Auth;
@@ -27,7 +28,15 @@ internal sealed class AuthAccountGateway(UserManager<IdentityUser> users, DbCont
             return new(null, ["Email is already registered."]);
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         var user = new IdentityUser { UserName = email, Email = email, EmailConfirmed = emailConfirmed };
-        var created = await users.CreateAsync(user, password);
+        IdentityResult created;
+        try
+        {
+            created = await users.CreateAsync(user, password);
+        }
+        catch (DbUpdateException ex) when (ex.GetBaseException() is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "UserNameIndex" })
+        {
+            return new(null, ["Email is already registered."]);
+        }
         if (!created.Succeeded) return new(null, created.Errors.Select(e => e.Description).ToArray());
         var assigned = await users.AddToRoleAsync(user, RoleNames.Requester);
         if (!assigned.Succeeded) return new(null, assigned.Errors.Select(e => e.Description).ToArray());

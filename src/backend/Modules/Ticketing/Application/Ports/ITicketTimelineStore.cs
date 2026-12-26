@@ -9,6 +9,9 @@ namespace ServiceDesk.Modules.Ticketing.Application.Ports;
 /// </summary>
 public interface ITicketTimelineStore
 {
+    Task<TimelineItemDto> ExecuteScopedAsync(ITicketWriter writer, Guid ticketId, TicketReadScope scope,
+        Func<Ticket, Task<TimelineItemDto>> write, CancellationToken cancellationToken = default);
+
     Task<TimelineItemDto> ExecuteOnceAsync(Guid ticketId, Guid actorId, TicketReadScope scope,
         bool isInternal, Guid key, string content, Func<Ticket, Task<TimelineItemDto>> write, CancellationToken ct);
 

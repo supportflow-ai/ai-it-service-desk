@@ -25,6 +25,10 @@ public sealed class AddCommentOwnershipTests
         _user.SetupGet(user => user.IsAuthenticated).Returns(true);
         _user.SetupGet(user => user.UserId).Returns(_actorId.ToString());
         _clock.SetupGet(clock => clock.UtcNow).Returns(_now);
+        _timelineStore.Setup(store => store.ExecuteScopedAsync(_writer.Object, It.IsAny<Guid>(), It.IsAny<TicketReadScope>(),
+                It.IsAny<Func<Ticket, Task<TimelineItemDto>>>(), It.IsAny<CancellationToken>()))
+            .Returns(async (ITicketWriter writer, Guid id, TicketReadScope scope, Func<Ticket, Task<TimelineItemDto>> write, CancellationToken ct) =>
+                await write(await writer.GetForUpdateAsync(id, scope, ct) ?? throw new KeyNotFoundException("Ticket not found.")));
     }
 
     [Fact]
@@ -66,7 +70,7 @@ public sealed class AddCommentOwnershipTests
         await Assert.ThrowsAsync<ArgumentException>(() => CreateUseCase().ExecuteAsync(new(ticket.Id, "Blocked comment")));
 
         _agentDirectory.VerifyNoOtherCalls();
-        _timelineStore.VerifyNoOtherCalls();
+        _timelineStore.Verify(store => store.AddToOpenTicketAsync(It.IsAny<TicketComment>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Theory]
@@ -91,7 +95,7 @@ public sealed class AddCommentOwnershipTests
 
         // Không lộ ticket tồn tại hay đã kết thúc: giống hệt ID không tồn tại.
         await Assert.ThrowsAsync<KeyNotFoundException>(() => CreateUseCase().ExecuteAsync(new(ticket.Id, "Probe")));
-        _timelineStore.VerifyNoOtherCalls();
+        _timelineStore.Verify(store => store.AddToOpenTicketAsync(It.IsAny<TicketComment>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]

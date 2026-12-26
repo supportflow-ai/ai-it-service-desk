@@ -5,6 +5,8 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -25,6 +27,27 @@ namespace ServiceDesk.IntegrationTests;
 public sealed class AuthRateLimitingTests
 {
     private static readonly ForgotPasswordRequest Request = new("rate-limit@test.invalid");
+
+    [Fact]
+    public void PasswordMfaAndSessionMutationRoutesCarryTheIpPolicy()
+    {
+        using var factory = new RateLimitFactory(remoteIp: null);
+        _ = factory.CreateClient();
+        var routes = factory.Services.GetRequiredService<EndpointDataSource>().Endpoints
+            .OfType<RouteEndpoint>()
+            .Where(endpoint => endpoint.RoutePattern.RawText is not null
+                && (endpoint.RoutePattern.RawText == "/api/auth/change-password"
+                    || endpoint.RoutePattern.RawText == "/api/auth/mfa/setup"
+                    || endpoint.RoutePattern.RawText == "/api/auth/sessions/{sessionId:guid}"
+                    || endpoint.RoutePattern.RawText == "/api/auth/sessions/revoke-others"))
+            .GroupBy(endpoint => endpoint.RoutePattern.RawText!)
+            .ToDictionary(group => group.Key, group => group.First().Metadata.GetMetadata<EnableRateLimitingAttribute>()?.PolicyName);
+
+        Assert.Equal("auth-ip", routes["/api/auth/change-password"]);
+        Assert.Equal("auth-ip", routes["/api/auth/mfa/setup"]);
+        Assert.Equal("auth-ip", routes["/api/auth/sessions/{sessionId:guid}"]);
+        Assert.Equal("auth-ip", routes["/api/auth/sessions/revoke-others"]);
+    }
 
     [Fact]
     public async Task RequestsBeyondTheLimitFromOneIpAreRejectedWith429()

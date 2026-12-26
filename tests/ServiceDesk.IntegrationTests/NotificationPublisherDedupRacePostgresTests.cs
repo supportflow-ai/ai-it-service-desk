@@ -14,6 +14,34 @@ namespace ServiceDesk.IntegrationTests;
 public sealed class NotificationPublisherDedupRacePostgresTests(ServiceDeskWebApplicationFactory factory) : IClassFixture<ServiceDeskWebApplicationFactory>
 {
     [Fact]
+    public async Task DuplicateDedupConflictInsideOuterTransactionIsAbsorbedBySavepoint()
+    {
+        var deduplicationKey = $"savepoint-{Guid.NewGuid():N}";
+        var competingRecipient = Guid.NewGuid();
+        await using var scope = factory.Services.CreateAsyncScope();
+        var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var connectionString = context.Database.GetConnectionString()!;
+        var interceptor = new InsertCompetingNotificationInterceptor(connectionString, deduplicationKey, competingRecipient);
+        var options = new DbContextOptionsBuilder<ApplicationDbContext>()
+            .UseNpgsql(connectionString)
+            .AddInterceptors(interceptor)
+            .Options;
+        await using var publisherContext = new ApplicationDbContext(options);
+        await using var transaction = await publisherContext.Database.BeginTransactionAsync();
+        var publisher = new PostgresNotificationPublisher(publisherContext, new FixedClock(DateTimeOffset.UtcNow),
+            NullLogger<PostgresNotificationPublisher>.Instance);
+
+        await publisher.EnqueueAsync([new NotificationDispatch("RaceTest", Guid.NewGuid(), "Contested", "Duplicate within outer transaction.",
+            DeduplicationKey: deduplicationKey)]);
+        await publisherContext.Database.ExecuteSqlRawAsync("SELECT 1");
+        await transaction.CommitAsync();
+
+        await using var verify = factory.Services.CreateAsyncScope();
+        var verificationContext = verify.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        Assert.Equal(1, await verificationContext.Notifications.CountAsync(n => n.DeduplicationKey == deduplicationKey));
+    }
+
+    [Fact]
     public async Task ConcurrentDedupConflictDoesNotDiscardOtherNotificationOrEmail()
     {
         var deduplicationKey = $"race-{Guid.NewGuid():N}";

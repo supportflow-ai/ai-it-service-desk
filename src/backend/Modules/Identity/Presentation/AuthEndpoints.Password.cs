@@ -60,6 +60,7 @@ public static partial class AuthEndpoints
         })
         .AddEndpointFilter<ApiErrorFilter>()
         .WithName("ChangePassword")
+        .RequireRateLimiting(AuthRateLimiting.IpPolicy)
         .Produces<IdentityMessageResponse>(StatusCodes.Status200OK)
         .Produces(StatusCodes.Status400BadRequest)
         .Produces(StatusCodes.Status401Unauthorized)

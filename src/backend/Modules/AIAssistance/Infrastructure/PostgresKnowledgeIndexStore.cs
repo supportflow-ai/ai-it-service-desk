@@ -104,6 +104,7 @@ internal sealed class PostgresKnowledgeIndexStore(
                 profile_hash = EXCLUDED.profile_hash,
                 status = {pending},
                 attempts = 0,
+                failure_code = NULL,
                 next_attempt_at = {now},
                 lease_id = NULL,
                 lease_until = NULL,

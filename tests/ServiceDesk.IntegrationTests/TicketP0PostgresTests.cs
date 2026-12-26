@@ -103,6 +103,130 @@ public sealed class TicketP0PostgresTests(ServiceDeskWebApplicationFactory facto
     }
 
     [Fact]
+    public async Task SupportTeamUpdateAllowsOptionalRevisionAndRejectsStaleRevisionWithoutReactivation()
+    {
+        var admin = await CreateActorAsync(RoleNames.Admin);
+        using var client = admin.Client;
+        var team = SupportTeam.Create($"team-lww-{Guid.NewGuid():N}", "Revision regression team");
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            db.SupportTeams.Add(team);
+            await db.SaveChangesAsync();
+        }
+
+        using var withoutRevision = await client.PutAsJsonAsync($"/api/support-teams/{team.Id}", new
+        {
+            name = "Backward compatible update",
+            isActive = true
+        });
+        Assert.Equal(HttpStatusCode.OK, withoutRevision.StatusCode);
+        var first = (await withoutRevision.Content.ReadFromJsonAsync<SupportTeamDto>())!;
+
+        using var currentRevision = await client.PutAsJsonAsync($"/api/support-teams/{team.Id}", new
+        {
+            name = "Current revision update",
+            isActive = true,
+            expectedRevision = first.Revision
+        });
+        Assert.Equal(HttpStatusCode.OK, currentRevision.StatusCode);
+        var second = (await currentRevision.Content.ReadFromJsonAsync<SupportTeamDto>())!;
+        Assert.True(second.Revision > first.Revision);
+
+        using var deactivate = await client.PutAsJsonAsync($"/api/support-teams/{team.Id}", new
+        {
+            name = "Concurrent deactivation",
+            isActive = false,
+            expectedRevision = second.Revision
+        });
+        Assert.Equal(HttpStatusCode.OK, deactivate.StatusCode);
+
+        using var staleReactivation = await client.PutAsJsonAsync($"/api/support-teams/{team.Id}", new
+        {
+            name = "Stale reactivation",
+            isActive = true,
+            expectedRevision = second.Revision
+        });
+        Assert.Equal(HttpStatusCode.Conflict, staleReactivation.StatusCode);
+        await using (var verify = factory.Services.CreateAsyncScope())
+        {
+            var db = verify.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            Assert.False(await db.SupportTeams.Where(value => value.Id == team.Id).Select(value => value.IsActive).SingleAsync());
+        }
+
+        using var missing = await client.PutAsJsonAsync($"/api/support-teams/{Guid.NewGuid()}", new
+        {
+            name = "Missing team",
+            isActive = true,
+            expectedRevision = second.Revision
+        });
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+    }
+
+    [Fact]
+    public async Task SupportTeamCreateAndReadsReturnXminRevisionAndGuardNoOpUpdate()
+    {
+        var admin = await CreateActorAsync(RoleNames.Admin);
+        using var client = admin.Client;
+        using var created = await client.PostAsJsonAsync("/api/support-teams", new
+        {
+            code = $"team-rev-{Guid.NewGuid():N}",
+            name = "Initial revision name"
+        });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var posted = (await created.Content.ReadFromJsonAsync<SupportTeamDto>())!;
+        Assert.True(posted.Revision > 0);
+
+        var listed = await client.GetFromJsonAsync<SupportTeamDto[]>("/api/support-teams");
+        var listRevision = Assert.Single(listed!, value => value.Id == posted.Id).Revision;
+        Assert.True(listRevision > 0);
+        var detail = (await client.GetFromJsonAsync<SupportTeamDto>($"/api/support-teams/{posted.Id}"))!;
+        Assert.True(detail.Revision > 0);
+
+        using var secondCreated = await client.PostAsJsonAsync("/api/support-teams", new
+        {
+            code = $"team-get-rev-{Guid.NewGuid():N}",
+            name = "GET revision team"
+        });
+        Assert.Equal(HttpStatusCode.Created, secondCreated.StatusCode);
+        var secondPosted = (await secondCreated.Content.ReadFromJsonAsync<SupportTeamDto>())!;
+        var secondDetail = (await client.GetFromJsonAsync<SupportTeamDto>($"/api/support-teams/{secondPosted.Id}"))!;
+        using var firstPutFromGet = await client.PutAsJsonAsync($"/api/support-teams/{secondPosted.Id}", new
+        {
+            name = "GET revision accepted",
+            isActive = true,
+            expectedRevision = secondDetail.Revision
+        });
+        Assert.Equal(HttpStatusCode.OK, firstPutFromGet.StatusCode);
+        Assert.True((await firstPutFromGet.Content.ReadFromJsonAsync<SupportTeamDto>())!.Revision > secondDetail.Revision);
+
+        using var firstUpdate = await client.PutAsJsonAsync($"/api/support-teams/{posted.Id}", new
+        {
+            name = "Changed once",
+            isActive = true,
+            expectedRevision = posted.Revision
+        });
+        Assert.Equal(HttpStatusCode.OK, firstUpdate.StatusCode);
+        var changed = (await firstUpdate.Content.ReadFromJsonAsync<SupportTeamDto>())!;
+        Assert.True(changed.Revision > posted.Revision);
+
+        using var restored = await client.PutAsJsonAsync($"/api/support-teams/{posted.Id}", new
+        {
+            name = posted.Name,
+            isActive = posted.IsActive,
+            expectedRevision = changed.Revision
+        });
+        Assert.Equal(HttpStatusCode.OK, restored.StatusCode);
+        using var staleNoOp = await client.PutAsJsonAsync($"/api/support-teams/{posted.Id}", new
+        {
+            name = posted.Name,
+            isActive = posted.IsActive,
+            expectedRevision = posted.Revision
+        });
+        Assert.Equal(HttpStatusCode.Conflict, staleNoOp.StatusCode);
+    }
+
+    [Fact]
     public async Task TicketTimeline_TieBreaksByIdSupportsCursorAndClampsLimitTo200()
     {
         var actor = await CreateActorAsync();

@@ -13,6 +13,51 @@ namespace ServiceDesk.IntegrationTests;
 public sealed class IdentityPersistenceTests(ServiceDeskWebApplicationFactory factory) : IClassFixture<ServiceDeskWebApplicationFactory>
 {
     [Fact]
+    public async Task RegistrationUniqueViolationRaceReturnsDuplicateEmailFailure()
+    {
+        var email = $"regdup-{Guid.NewGuid():N}@test.invalid";
+        var suffix = Guid.NewGuid().ToString("N");
+        var functionName = $"test_regdup_{suffix}";
+        var triggerName = $"test_regdup_trigger_{suffix}";
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ServiceDesk.Platform.Persistence.ApplicationDbContext>();
+            // Identifiers are generated from Guid hex only; PostgreSQL does not permit parameters for DDL identifiers.
+#pragma warning disable EF1002
+            await db.Database.ExecuteSqlRawAsync($"""
+                CREATE FUNCTION public.{functionName}() RETURNS trigger LANGUAGE plpgsql AS $fn$
+                BEGIN
+                    IF NEW."NormalizedEmail" = '{email.ToUpperInvariant()}' THEN
+                    RAISE EXCEPTION USING ERRCODE = '23505', CONSTRAINT = 'UserNameIndex', MESSAGE = 'simulated concurrent duplicate registration';
+                    END IF;
+                    RETURN NEW;
+                END
+                $fn$;
+                """);
+            await db.Database.ExecuteSqlRawAsync($"CREATE TRIGGER {triggerName} BEFORE INSERT ON public.\"AspNetUsers\" FOR EACH ROW EXECUTE FUNCTION public.{functionName}();");
+#pragma warning restore EF1002
+        }
+
+        try
+        {
+            await using var scope = factory.Services.CreateAsyncScope();
+            var result = await scope.ServiceProvider.GetRequiredService<IAuthAccountGateway>()
+                .CreateRequesterAsync(email, "Test@1234", null, default);
+            Assert.Null(result.User);
+            Assert.Contains(result.Errors, error => error.Contains("already registered", StringComparison.OrdinalIgnoreCase));
+        }
+        finally
+        {
+            await using var cleanup = factory.Services.CreateAsyncScope();
+            var db = cleanup.ServiceProvider.GetRequiredService<ServiceDesk.Platform.Persistence.ApplicationDbContext>();
+            // Same generated identifiers as above.
+#pragma warning disable EF1002
+            await db.Database.ExecuteSqlRawAsync($"DROP TRIGGER IF EXISTS {triggerName} ON public.\"AspNetUsers\"; DROP FUNCTION IF EXISTS public.{functionName}();");
+#pragma warning restore EF1002
+        }
+    }
+
+    [Fact]
     public async Task LockoutIsPersistedAcrossScopes_ExpiresAndSuccessfulLoginResetsFailures()
     {
         var email = $"lockout-{Guid.NewGuid()}@test.invalid";

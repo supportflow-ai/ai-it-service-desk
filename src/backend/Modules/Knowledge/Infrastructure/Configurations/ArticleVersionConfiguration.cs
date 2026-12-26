@@ -33,6 +33,12 @@ internal sealed class ArticleVersionConfiguration : IEntityTypeConfiguration<Art
             .HasColumnName("content")
             .IsRequired();
 
+        entity.Property(v => v.Visibility)
+            .HasColumnName("visibility")
+            .HasConversion<int>()
+            .HasDefaultValue(ArticleVisibility.Public)
+            .IsRequired();
+
         entity.Property(v => v.PublishedById)
             .HasColumnName("published_by_id")
             .IsRequired();

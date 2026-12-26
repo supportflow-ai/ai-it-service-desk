@@ -240,7 +240,7 @@ BEGIN
         JOIN pg_namespace n ON n.oid = p.pronamespace
         WHERE n.nspname = 'public'
           AND NOT EXISTS (
-              SELECT 1 FROM pg_depend d WHERE d.objid = p.oid AND d.deptype = 'e'
+        SELECT 1 FROM pg_depend d WHERE d.objid = p.oid AND d.classid = 'pg_proc'::regclass AND d.deptype = 'e'
           );
         IF v_count < 2 THEN
             RAISE EXCEPTION 'Expected at least 2 application functions in public after migrate, found %.', v_count;
@@ -267,7 +267,7 @@ BEGIN
         JOIN pg_namespace n ON n.oid = p.pronamespace
         WHERE n.nspname = 'public'
           AND NOT EXISTS (
-              SELECT 1 FROM pg_depend d WHERE d.objid = p.oid AND d.deptype = 'e'
+              SELECT 1 FROM pg_depend d WHERE d.objid = p.oid AND d.classid = 'pg_proc'::regclass AND d.deptype = 'e'
           )
           AND pg_get_userbyid(p.proowner) <> 'servicedesk_migrator';
         IF v_count <> 0 THEN

@@ -8,10 +8,11 @@ public record SupportTeamDto(
     string Name,
     bool IsTriageQueue,
     bool IsActive,
-    IReadOnlyList<SupportTeamMemberDto> Members);
+    IReadOnlyList<SupportTeamMemberDto> Members,
+    uint Revision = 0);
 
 public record AddTeamMemberRequest(Guid UserId, bool IsLead = false);
 
 public record CreateSupportTeamRequest(string Code, string Name);
 
-public record UpdateSupportTeamRequest(string Name, bool IsActive);
+public record UpdateSupportTeamRequest(string Name, bool IsActive, uint? ExpectedRevision = null);

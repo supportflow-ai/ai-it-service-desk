@@ -19,6 +19,7 @@ internal sealed class SupportTeamConfiguration : IEntityTypeConfiguration<Suppor
         entity.Property(t => t.Name).HasColumnName("name").HasMaxLength(200).IsRequired();
         entity.Property(t => t.IsTriageQueue).HasColumnName("is_triage_queue").IsRequired();
         entity.Property(t => t.IsActive).HasColumnName("is_active").IsRequired();
+        entity.Property<uint>("xmin").IsRowVersion().HasColumnName("xmin");
 
         entity.HasIndex(t => t.Code).IsUnique();
         entity.HasIndex(t => t.IsTriageQueue).IsUnique()

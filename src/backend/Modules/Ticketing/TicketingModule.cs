@@ -87,6 +87,7 @@ public static class TicketingModule
             .ValidateOnStart();
         services.AddSingleton<IAttachmentScanner, ClamAvAttachmentScanner>();
         services.AddScoped<ITicketWriter, PostgresTicketWriter>();
+        services.AddScoped<ITicketTransactionScope, PostgresTicketTransactionScope>();
         services.AddScoped<ITicketQueries, PostgresTicketQueries>();
         services.AddScoped<IPurgeConversationReceipts, PostgresReceiptPurge>();
         services.AddScoped<ITicketTimelineStore, PostgresTicketTimelineStore>();
