@@ -315,11 +315,12 @@ jobs:
             -H "X-GitHub-Api-Version: 2022-11-28" \
             "https://api.github.com/repos/supportflow-ai/supportflow-ai-infra/actions/workflows/staging-release.yml/dispatches" \
             -d '{"ref":"staging","inputs":{"skip_ec2_deploy":"false"}}'
+          PAYLOAD="$(jq -n --arg sha "$GITHUB_SHA" '{ref:"staging",inputs:{source_sha:$sha}}')"
           curl -fsS -X POST \
             -H "Accept: application/vnd.github+json" \
             -H "Content-Type: application/json" \
             -H "Authorization: Bearer ${INFRA_DISPATCH_TOKEN}" \
             -H "X-GitHub-Api-Version: 2022-11-28" \
             "https://api.github.com/repos/supportflow-ai/supportflow-ai-infra/actions/workflows/staging-backend-deploy.yml/dispatches" \
-            -d '{"ref":"staging","inputs":{"source_sha":"${GITHUB_SHA}"}}'
+            -d "$PAYLOAD"
           echo "Đã yêu cầu deploy Backend Staging cho đúng SHA ${GITHUB_SHA}; AI Runtime không bị thay đổi." >> "$GITHUB_STEP_SUMMARY"
