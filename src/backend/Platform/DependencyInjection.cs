@@ -46,6 +46,9 @@ public static class DependencyInjection
     public static IServiceCollection AddIdentityStores(this IServiceCollection services) =>
         services.AddIdentityPersistence<ApplicationDbContext>();
 
+    public static IServiceCollection AddMigratorIdentityStores(this IServiceCollection services) =>
+        services.AddIdentityCoreStores<ApplicationDbContext>();
+
     /// <summary>Đăng ký dịch vụ thời gian hệ thống.</summary>
     public static IServiceCollection AddClock(this IServiceCollection services)
     {

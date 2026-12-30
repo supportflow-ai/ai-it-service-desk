@@ -11,4 +11,6 @@ public interface IAccessTokenIssuer
     /// Sinh mã JWT Bearer token chứa các claims tương ứng với thông tin tài khoản và roles.
     /// </summary>
     string GenerateToken(UserInfo user);
+
+    string GenerateToken(UserInfo user, Guid? sessionFamilyId) => GenerateToken(user);
 }

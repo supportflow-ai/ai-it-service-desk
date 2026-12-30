@@ -44,6 +44,9 @@ internal sealed class LoginUserUseCase(
         if (signIn.MfaChallengeToken is not null)
             return AuthResult.MfaChallenge(signIn.MfaChallengeToken);
 
-        return AuthResult.Success(tokens.GenerateToken(signIn.User), signIn.User, signIn.RawRefreshToken);
+        var accessToken = signIn.SessionFamilyId is { } sid
+            ? tokens.GenerateToken(signIn.User, sid)
+            : tokens.GenerateToken(signIn.User);
+        return AuthResult.Success(accessToken, signIn.User, signIn.RawRefreshToken);
     }
 }

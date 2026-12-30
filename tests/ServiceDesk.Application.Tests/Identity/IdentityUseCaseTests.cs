@@ -57,12 +57,14 @@ public sealed class IdentityUseCaseTests
     public async Task ValidLogin_IssuesTokenAndRefreshTokenForGatewayIdentity()
     {
         var user = User;
+        var familyId = Guid.NewGuid();
         _accounts.Setup(a => a.SignInAsync(user.Email, "password", It.IsAny<DateTime>(), false, false, null, null, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new PasswordSignIn(user, "raw-refresh"));
-        _tokens.Setup(t => t.GenerateToken(user)).Returns("token");
+            .ReturnsAsync(new PasswordSignIn(user, "raw-refresh", SessionFamilyId: familyId));
+        _tokens.Setup(t => t.GenerateToken(user, familyId)).Returns("token");
         var result = await new LoginUserUseCase(_accounts.Object, _tokens.Object, _clock.Object).ExecuteAsync(new() { Email = user.Email, Password = "password" });
         Assert.True(result.Succeeded); Assert.Same(user, result.User); Assert.Equal("token", result.Token);
         Assert.Equal("raw-refresh", result.RefreshToken);
+        _tokens.Verify(t => t.GenerateToken(user, familyId), Times.Once);
         _refreshTokens.VerifyNoOtherCalls();
     }
 }

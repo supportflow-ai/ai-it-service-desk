@@ -54,6 +54,7 @@ internal sealed class AuthAccountGateway(UserManager<IdentityUser> users, DbCont
         bool isBrowserSession, string? ipAddress, string? userAgent, CancellationToken cancellationToken)
     {
         string? rawRefreshToken = null;
+        Guid? sessionFamilyId = null;
         string? mfaChallengeToken = null;
         var emailNotVerified = false;
         // Lưu refresh token trong cùng giao dịch đang giữ khóa dòng người dùng: đổi/đặt lại mật khẩu hoặc đổi vai trò
@@ -80,11 +81,12 @@ internal sealed class AuthAccountGateway(UserManager<IdentityUser> users, DbCont
             var (token, raw) = RefreshTokenIssuer.Issue(verified.Id, now, RefreshTokenIssuer.CleanDeviceInfo(userAgent),
                 RefreshTokenIssuer.CleanIpAddress(ipAddress));
             context.Set<RefreshToken>().Add(token);
+            sessionFamilyId = token.FamilyId;
             context.Set<SecurityAuditLog>().Add(SecurityAuditLog.Create("LoginSucceeded", verified.Id, verified.Id, "Success",
                 RefreshTokenIssuer.CleanIpAddress(ipAddress), RefreshTokenIssuer.CleanDeviceInfo(userAgent), null, now));
             rawRefreshToken = raw;
         }, now, ipAddress, userAgent, cancellationToken);
-        return user is null ? null : new PasswordSignIn(user, rawRefreshToken, mfaChallengeToken, emailNotVerified);
+        return user is null ? null : new PasswordSignIn(user, rawRefreshToken, mfaChallengeToken, emailNotVerified, sessionFamilyId);
     }
 
     public async Task<bool> EmailExistsAsync(string email, CancellationToken cancellationToken)

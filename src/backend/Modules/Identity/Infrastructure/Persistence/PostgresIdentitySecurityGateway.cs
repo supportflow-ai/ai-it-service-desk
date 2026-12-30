@@ -179,7 +179,7 @@ internal sealed class PostgresIdentitySecurityGateway(
         var userInfo = await IdentityAccountHelpers.ToUserAsync(users, context, user, storage, cancellationToken);
         await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return new(true, userInfo, rawRefreshToken, challenge.IsBrowserSession, useRecoveryCode);
+        return new(true, userInfo, rawRefreshToken, challenge.IsBrowserSession, useRecoveryCode, refreshToken.FamilyId);
     }
 
     private async Task<UserMfaSettings?> LockedSettingsAsync(string userId, CancellationToken cancellationToken) =>

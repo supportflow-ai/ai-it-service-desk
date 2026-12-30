@@ -57,6 +57,22 @@ public sealed class JwtValidationPostgresTests(TicketIdempotencyPostgresFixture 
         return new JwtSecurityTokenHandler().WriteToken(token);
     }
 
+    private static string TokenWithSessionClaims(UserInfo user, params string[] sessionClaims)
+    {
+        var claims = new List<Claim>
+        {
+            new(ClaimTypes.NameIdentifier, user.UserId),
+            new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString("N")),
+            new(JwtTokenGenerator.SecurityStampClaimType, user.SecurityStamp!)
+        };
+        claims.AddRange(sessionClaims.Select(value => new Claim(JwtTokenGenerator.SessionIdClaimType, value)));
+        var token = new JwtSecurityToken("ServiceDesk", "ServiceDeskClient", claims,
+            expires: DateTime.UtcNow.AddHours(1),
+            signingCredentials: new SigningCredentials(new SymmetricSecurityKey(Encoding.UTF8.GetBytes(
+                TicketIdempotencyPostgresFixture.Secret)), SecurityAlgorithms.HmacSha256));
+        return new JwtSecurityTokenHandler().WriteToken(token);
+    }
+
     private async Task AssertBothHostsAsync(string token, HttpStatusCode expected)
     {
         foreach (var host in new[] { fixture.First!, fixture.Second! })
@@ -109,6 +125,58 @@ public sealed class JwtValidationPostgresTests(TicketIdempotencyPostgresFixture 
         await using (var context = fixture.CreateContext())
             await context.Users.Where(u => u.Id == user.UserId).ExecuteUpdateAsync(s => s.SetProperty(u => u.SecurityStamp, stamp));
         await AssertBothHostsAsync(Token(user), HttpStatusCode.Unauthorized);
+    }
+
+    [Theory]
+    [InlineData("malformed")]
+    [InlineData("padded")]
+    [InlineData("non-d")]
+    [InlineData("empty")]
+    [InlineData("duplicate")]
+    [InlineData("cross-user")]
+    [InlineData("expired-family")]
+    public async Task InvalidSessionIdClaimsAreRejected(string mode)
+    {
+        var user = await CreateUserAsync();
+        var familyId = Guid.NewGuid();
+        string[] sidClaims = mode switch
+        {
+            "malformed" => ["not-a-guid"],
+            "padded" => [$" {familyId:D}"],
+            "non-d" => [familyId.ToString("N")],
+            "empty" => [Guid.Empty.ToString("D")],
+            "duplicate" => [familyId.ToString("D"), Guid.NewGuid().ToString("D")],
+            "cross-user" => [await CreateOtherUserFamilyAsync()],
+            "expired-family" => [await CreateExpiredFamilyAsync(user.UserId)],
+            _ => throw new ArgumentOutOfRangeException(nameof(mode))
+        };
+
+        await AssertBothHostsAsync(TokenWithSessionClaims(user, sidClaims), HttpStatusCode.Unauthorized);
+    }
+
+    private async Task<string> CreateOtherUserFamilyAsync()
+    {
+        var user = await CreateUserAsync();
+        var family = await CreateFamilyAsync(user.UserId, expired: false);
+        return family.ToString("D");
+    }
+
+    private async Task<string> CreateExpiredFamilyAsync(string userId)
+    {
+        var family = await CreateFamilyAsync(userId, expired: true);
+        return family.ToString("D");
+    }
+
+    private async Task<Guid> CreateFamilyAsync(string userId, bool expired)
+    {
+        await using var context = fixture.CreateContext();
+        var createdAt = expired
+            ? DateTime.UtcNow.Subtract(RefreshToken.Lifetime).AddMinutes(-1)
+            : DateTime.UtcNow;
+        var token = RefreshToken.Issue(userId, $"sid-test-{Guid.NewGuid():N}", createdAt);
+        context.RefreshTokens.Add(token);
+        await context.SaveChangesAsync();
+        return token.FamilyId;
     }
 
     [Theory]
@@ -211,5 +279,14 @@ public sealed class JwtValidationPostgresTests(TicketIdempotencyPostgresFixture 
                 c => c.Type == JwtTokenGenerator.SecurityStampClaimType && !string.IsNullOrWhiteSpace(c.Value));
             await AssertBothHostsAsync(token, HttpStatusCode.OK);
         }
+
+        Assert.DoesNotContain(new JwtSecurityTokenHandler().ReadJwtToken(registered.Token!).Claims,
+            claim => claim.Type == JwtTokenGenerator.SessionIdClaimType);
+        Assert.Contains(new JwtSecurityTokenHandler().ReadJwtToken(loggedIn.Token!).Claims,
+            claim => claim.Type == JwtTokenGenerator.SessionIdClaimType);
+        using var reuse = await client.PostAsJsonAsync("/api/auth/refresh", new { refreshToken = loggedIn.RefreshToken });
+        Assert.Equal(HttpStatusCode.Unauthorized, reuse.StatusCode);
+        await AssertBothHostsAsync(loggedIn.Token!, HttpStatusCode.Unauthorized);
+        await AssertBothHostsAsync(refreshed.Token!, HttpStatusCode.Unauthorized);
     }
 }

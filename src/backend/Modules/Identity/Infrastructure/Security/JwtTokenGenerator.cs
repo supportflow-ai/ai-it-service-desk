@@ -16,6 +16,7 @@ namespace ServiceDesk.Modules.Identity.Infrastructure.Security;
 internal sealed class JwtTokenGenerator : IAccessTokenIssuer
 {
     internal const string SecurityStampClaimType = "security_stamp";
+    internal const string SessionIdClaimType = "sid";
 
     private readonly JwtOptions _options;
     private readonly IClock _clock;
@@ -29,8 +30,13 @@ internal sealed class JwtTokenGenerator : IAccessTokenIssuer
     /// <summary>
     /// Tạo JWT token chứa User ID, Email và danh sách vai trò (Role claims).
     /// </summary>
-    public string GenerateToken(UserInfo user)
+    public string GenerateToken(UserInfo user) => GenerateToken(user, null);
+
+    public string GenerateToken(UserInfo user, Guid? sessionFamilyId)
     {
+        if (sessionFamilyId == Guid.Empty)
+            throw new ArgumentException("Session family id must not be empty.", nameof(sessionFamilyId));
+
         var claims = new List<Claim>
         {
             new(ClaimTypes.NameIdentifier, user.UserId),
@@ -42,6 +48,11 @@ internal sealed class JwtTokenGenerator : IAccessTokenIssuer
         if (!string.IsNullOrWhiteSpace(user.SecurityStamp))
         {
             claims.Add(new Claim(SecurityStampClaimType, user.SecurityStamp));
+        }
+
+        if (sessionFamilyId is { } familyId)
+        {
+            claims.Add(new Claim(SessionIdClaimType, familyId.ToString("D")));
         }
 
         if (!string.IsNullOrWhiteSpace(user.FullName))

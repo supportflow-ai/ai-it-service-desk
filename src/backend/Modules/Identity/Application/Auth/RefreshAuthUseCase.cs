@@ -67,6 +67,6 @@ internal sealed class RefreshAuthUseCase(
             return AuthResult.Failed(InvalidToken);
         }
 
-        return AuthResult.Success(tokens.GenerateToken(user), user, rawRefreshToken);
+        return AuthResult.Success(tokens.GenerateToken(user, next.FamilyId), user, rawRefreshToken);
     }
 }
