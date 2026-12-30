@@ -30,19 +30,7 @@ public static partial class IdentityModule
     public static IServiceCollection AddIdentityPersistence<TContext>(this IServiceCollection services)
         where TContext : DbContext
     {
-        services.AddDataProtection();
-        services.AddIdentityCore<IdentityUser>(options =>
-        {
-            options.Password.RequireDigit = true;
-            options.Password.RequireLowercase = true;
-            options.Password.RequireUppercase = true;
-            options.Password.RequireNonAlphanumeric = false;
-            options.Password.RequiredLength = 8;
-            options.Lockout.AllowedForNewUsers = true;
-            options.Lockout.MaxFailedAccessAttempts = 5;
-            options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
-        }).AddRoles<IdentityRole>().AddEntityFrameworkStores<TContext>().AddDefaultTokenProviders();
-        services.TryAddScoped<DbContext>(sp => sp.GetRequiredService<TContext>());
+        services.AddIdentityCoreStores<TContext>();
         services.AddIdentityUserDirectory();
         services.AddScoped<IAuthAccountGateway, AuthAccountGateway>();
         services.AddScoped<IEmailVerificationGateway, PostgresEmailVerificationGateway>();
@@ -58,6 +46,25 @@ public static partial class IdentityModule
         services.AddScoped<IOtpCodeStore>(sp => sp.GetRequiredService<PostgresOtpCodeStore>());
         services.AddScoped<IDepartmentQueries, PostgresDepartmentQueries>();
         services.AddScoped<IDepartmentStore, PostgresDepartmentStore>();
+        return services;
+    }
+
+    public static IServiceCollection AddIdentityCoreStores<TContext>(this IServiceCollection services)
+        where TContext : DbContext
+    {
+        services.AddDataProtection();
+        services.AddIdentityCore<IdentityUser>(options =>
+        {
+            options.Password.RequireDigit = true;
+            options.Password.RequireLowercase = true;
+            options.Password.RequireUppercase = true;
+            options.Password.RequireNonAlphanumeric = false;
+            options.Password.RequiredLength = 8;
+            options.Lockout.AllowedForNewUsers = true;
+            options.Lockout.MaxFailedAccessAttempts = 5;
+            options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
+        }).AddRoles<IdentityRole>().AddEntityFrameworkStores<TContext>().AddDefaultTokenProviders();
+        services.TryAddScoped<DbContext>(sp => sp.GetRequiredService<TContext>());
         return services;
     }
 }

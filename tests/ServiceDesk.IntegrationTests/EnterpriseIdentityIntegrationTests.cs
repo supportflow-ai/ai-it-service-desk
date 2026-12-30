@@ -12,6 +12,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using ServiceDesk.Modules.Identity.Application.Contracts;
+using ServiceDesk.Modules.Identity.Application.Auth;
 using ServiceDesk.Modules.Identity.Application.Ports;
 using ServiceDesk.Modules.Identity.Domain;
 using ServiceDesk.Modules.Identity.Infrastructure.Security;
@@ -25,7 +26,7 @@ namespace ServiceDesk.IntegrationTests;
 public sealed class EnterpriseIdentityIntegrationTests(ServiceDeskWebApplicationFactory factory) : IClassFixture<ServiceDeskWebApplicationFactory>
 {
     [Fact]
-    public async Task StaleBrowserCookieDoesNotMarkJwtSessionCurrentOrProtectItFromRevocation()
+    public async Task StaleBrowserCookieDoesNotOverrideBearerSidForCurrentSession()
     {
         using var client = factory.CreateClient();
         var email = NewEmail();
@@ -37,13 +38,13 @@ public sealed class EnterpriseIdentityIntegrationTests(ServiceDeskWebApplication
         Assert.Equal(HttpStatusCode.OK, listed.StatusCode);
         var sessions = (await listed.Content.ReadFromJsonAsync<SessionInfo[]>())!;
         Assert.NotEmpty(sessions);
-        Assert.All(sessions, value => Assert.False(value.IsCurrent));
+        Assert.Single(sessions, value => value.IsCurrent);
 
         using var revoked = await client.PostAsJsonAsync("/api/auth/sessions/revoke-others", new { });
         Assert.Equal(HttpStatusCode.OK, revoked.StatusCode);
-        Assert.Equal(sessions.Length, (await revoked.Content.ReadFromJsonAsync<SessionRevokeResponse>())!.Revoked);
+        Assert.Equal(sessions.Length - 1, (await revoked.Content.ReadFromJsonAsync<SessionRevokeResponse>())!.Revoked);
         using var remaining = await client.GetAsync("/api/auth/sessions");
-        Assert.Empty((await remaining.Content.ReadFromJsonAsync<SessionInfo[]>())!);
+        Assert.Single((await remaining.Content.ReadFromJsonAsync<SessionInfo[]>())!);
     }
 
     [Fact]
@@ -595,11 +596,17 @@ public sealed class EnterpriseIdentityIntegrationTests(ServiceDeskWebApplication
         using var idor = await client.DeleteAsync($"/api/auth/sessions/{await OtherUserSessionIdAsync(client, otherSessionAuth.Token!, otherSessionAuth.RefreshToken!)}");
         Assert.Equal(HttpStatusCode.NotFound, idor.StatusCode);
 
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", currentSessionAuth.Token);
         client.DefaultRequestHeaders.Add("X-Refresh-Token", currentSessionAuth.RefreshToken!);
         using var revokeOthers = await client.PostAsJsonAsync("/api/auth/sessions/revoke-others", new { });
         Assert.Equal(HttpStatusCode.OK, revokeOthers.StatusCode);
         Assert.Equal(1, (await revokeOthers.Content.ReadFromJsonAsync<SessionRevokeResponse>())!.Revoked);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", firstSessionAuth.Token);
+        using var revokedBearer = await client.GetAsync("/api/auth/sessions");
+        Assert.Equal(HttpStatusCode.Unauthorized, revokedBearer.StatusCode);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", currentSessionAuth.Token);
         using var afterRevokeOthers = await client.GetAsync("/api/auth/sessions");
+        Assert.Equal(HttpStatusCode.OK, afterRevokeOthers.StatusCode);
         var remaining = (await afterRevokeOthers.Content.ReadFromJsonAsync<SessionInfo[]>())!;
         var current = Assert.Single(remaining);
         Assert.True(current.IsCurrent);
@@ -608,7 +615,7 @@ public sealed class EnterpriseIdentityIntegrationTests(ServiceDeskWebApplication
         using var revoked = await client.DeleteAsync($"/api/auth/sessions/{current.SessionId}");
         Assert.Equal(HttpStatusCode.NoContent, revoked.StatusCode);
         using var empty = await client.GetAsync("/api/auth/sessions");
-        Assert.Empty((await empty.Content.ReadFromJsonAsync<SessionInfo[]>())!);
+        Assert.Equal(HttpStatusCode.Unauthorized, empty.StatusCode);
 
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
@@ -616,6 +623,111 @@ public sealed class EnterpriseIdentityIntegrationTests(ServiceDeskWebApplication
         var events = await db.Set<SecurityAuditLog>().Where(value => value.TargetUserId == user.Id).ToArrayAsync();
         Assert.Contains(events, value => value.EventType == "SessionRevoked");
         Assert.Contains(events, value => value.EventType == "OtherSessionsRevoked");
+    }
+
+    [Fact]
+    public async Task RevokeOthersWithBearerOnlyKeepsSidSessionAndImmediatelyRejectsOtherJwt()
+    {
+        using var client = factory.CreateClient();
+        var email = NewEmail();
+        await CreateVerifiedUserAsync(email);
+        using var firstLogin = await LoginAsync(client, email, "Test@1234", "bearer-first");
+        var first = Assert.IsType<AuthResponse>(await firstLogin.Content.ReadFromJsonAsync<AuthResponse>());
+        using var currentLogin = await LoginAsync(client, email, "Test@1234", "bearer-current");
+        var current = Assert.IsType<AuthResponse>(await currentLogin.Content.ReadFromJsonAsync<AuthResponse>());
+
+        client.DefaultRequestHeaders.Remove("X-Refresh-Token");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", current.Token);
+        using var revoke = await client.PostAsJsonAsync("/api/auth/sessions/revoke-others", new { });
+        Assert.Equal(HttpStatusCode.OK, revoke.StatusCode);
+        Assert.Equal(1, (await revoke.Content.ReadFromJsonAsync<SessionRevokeResponse>())!.Revoked);
+
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", first.Token);
+        using var oldJwt = await client.GetAsync("/api/auth/sessions");
+        Assert.Equal(HttpStatusCode.Unauthorized, oldJwt.StatusCode);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", current.Token);
+        using var currentJwt = await client.GetAsync("/api/auth/sessions");
+        Assert.Equal(HttpStatusCode.OK, currentJwt.StatusCode);
+        Assert.True(Assert.Single((await currentJwt.Content.ReadFromJsonAsync<SessionInfo[]>())!).IsCurrent);
+    }
+
+    [Fact]
+    public async Task DeleteSessionImmediatelyRejectsItsJwtAndLeavesOtherSessionActive()
+    {
+        using var client = factory.CreateClient();
+        var email = NewEmail();
+        await CreateVerifiedUserAsync(email);
+        using var firstLogin = await LoginAsync(client, email, "Test@1234", "delete-first");
+        var first = Assert.IsType<AuthResponse>(await firstLogin.Content.ReadFromJsonAsync<AuthResponse>());
+        using var secondLogin = await LoginAsync(client, email, "Test@1234", "delete-current");
+        var current = Assert.IsType<AuthResponse>(await secondLogin.Content.ReadFromJsonAsync<AuthResponse>());
+
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", current.Token);
+        client.DefaultRequestHeaders.Remove("X-Refresh-Token");
+        client.DefaultRequestHeaders.Add("X-Refresh-Token", current.RefreshToken!);
+        using var listed = await client.GetAsync("/api/auth/sessions");
+        var sessions = (await listed.Content.ReadFromJsonAsync<SessionInfo[]>())!;
+        var revoked = Assert.Single(sessions, session => session.DeviceInfo == "delete-first");
+        using var delete = await client.DeleteAsync($"/api/auth/sessions/{revoked.SessionId}");
+        Assert.Equal(HttpStatusCode.NoContent, delete.StatusCode);
+
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", first.Token);
+        using var revokedJwt = await client.GetAsync("/api/auth/sessions");
+        Assert.Equal(HttpStatusCode.Unauthorized, revokedJwt.StatusCode);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", current.Token);
+        using var activeJwt = await client.GetAsync("/api/auth/sessions");
+        Assert.Equal(HttpStatusCode.OK, activeJwt.StatusCode);
+        Assert.Single((await activeJwt.Content.ReadFromJsonAsync<SessionInfo[]>())!);
+    }
+
+    [Theory]
+    [InlineData("unknown")]
+    [InlineData("expired")]
+    [InlineData("revoked")]
+    [InlineData("other-user")]
+    public async Task InvalidRefreshHeaderFallsBackToSidForListingAndRevokeOthers(string state)
+    {
+        using var client = factory.CreateClient();
+        var email = NewEmail();
+        var otherEmail = NewEmail();
+        await CreateVerifiedUserAsync(email);
+        await CreateVerifiedUserAsync(otherEmail);
+        using var firstLogin = await LoginAsync(client, email, "Test@1234", "sid-current");
+        var current = Assert.IsType<AuthResponse>(await firstLogin.Content.ReadFromJsonAsync<AuthResponse>());
+        using var secondLogin = await LoginAsync(client, email, "Test@1234", "sid-other");
+        var other = Assert.IsType<AuthResponse>(await secondLogin.Content.ReadFromJsonAsync<AuthResponse>());
+        var rawInvalid = $"invalid-{Guid.NewGuid():N}";
+
+        if (state != "unknown")
+        {
+            await using var scope = factory.Services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var ownerId = state == "other-user"
+                ? await db.Users.Where(user => user.Email == otherEmail).Select(user => user.Id).SingleAsync()
+                : current.User!.UserId;
+            var createdAt = state == "expired" ? DateTime.UtcNow.Subtract(RefreshToken.Lifetime).AddMinutes(-1) : DateTime.UtcNow;
+            var invalid = RefreshToken.Issue(ownerId, TokenHasher.Hash(rawInvalid), createdAt);
+            if (state == "revoked") invalid.Revoke(DateTime.UtcNow);
+            db.RefreshTokens.Add(invalid);
+            await db.SaveChangesAsync();
+        }
+
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", current.Token);
+        client.DefaultRequestHeaders.Remove("X-Refresh-Token");
+        client.DefaultRequestHeaders.Add("X-Refresh-Token", rawInvalid);
+        using var listed = await client.GetAsync("/api/auth/sessions");
+        Assert.Equal(HttpStatusCode.OK, listed.StatusCode);
+        Assert.Contains((await listed.Content.ReadFromJsonAsync<SessionInfo[]>())!, session => session.IsCurrent);
+
+        using var revoked = await client.PostAsJsonAsync("/api/auth/sessions/revoke-others", new { });
+        Assert.Equal(HttpStatusCode.OK, revoked.StatusCode);
+        Assert.Equal(1, (await revoked.Content.ReadFromJsonAsync<SessionRevokeResponse>())!.Revoked);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", other.Token);
+        using var otherJwt = await client.GetAsync("/api/auth/sessions");
+        Assert.Equal(HttpStatusCode.Unauthorized, otherJwt.StatusCode);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", current.Token);
+        using var currentJwt = await client.GetAsync("/api/auth/sessions");
+        Assert.Equal(HttpStatusCode.OK, currentJwt.StatusCode);
     }
 
     [Fact]

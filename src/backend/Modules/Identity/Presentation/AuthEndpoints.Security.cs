@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -7,6 +8,7 @@ using ServiceDesk.Modules.Identity.Application.Contracts;
 using ServiceDesk.Modules.Identity.Application.Users;
 using ServiceDesk.SharedKernel.Web;
 using ServiceDesk.SharedKernel.Authorization;
+using ServiceDesk.Modules.Identity.Infrastructure.Security;
 
 namespace ServiceDesk.Modules.Identity.Presentation;
 
@@ -82,7 +84,10 @@ public static partial class AuthEndpoints
         .RequireAuthorization();
 
         group.MapGet("/sessions", async (HttpContext context, IManageSessions sessions, CancellationToken ct) =>
-            Results.Ok(await sessions.ListAsync(CurrentRefreshToken(context), ct)))
+        {
+            var refreshToken = CurrentRefreshToken(context);
+            return Results.Ok(await sessions.ListAsync(refreshToken, ct, CurrentSessionFamilyId(context)));
+        })
             .WithName("ListSessions")
         .Produces<IReadOnlyList<SessionInfo>>(StatusCodes.Status200OK)
             .RequireAuthorization();
@@ -102,8 +107,9 @@ public static partial class AuthEndpoints
 
         group.MapPost("/sessions/revoke-others", async (HttpContext context, IManageSessions sessions, CancellationToken ct) =>
         {
-            var count = await sessions.RevokeOthersAsync(CurrentRefreshToken(context), context.Connection.RemoteIpAddress?.ToString(),
-                context.Request.Headers.UserAgent.ToString(), ct);
+            var refreshToken = CurrentRefreshToken(context);
+            var count = await sessions.RevokeOthersAsync(refreshToken, context.Connection.RemoteIpAddress?.ToString(),
+                context.Request.Headers.UserAgent.ToString(), ct, CurrentSessionFamilyId(context));
             return Results.Ok(new SessionRevokeResponse(count));
         })
         .WithName("RevokeOtherSessions")
@@ -149,5 +155,12 @@ public static partial class AuthEndpoints
             if (sessionId is not null) return context.Request.Cookies["__Host-sd-r-" + sessionId];
         }
         return null;
+    }
+
+    private static Guid? CurrentSessionFamilyId(HttpContext context)
+    {
+        var sidClaims = context.User.FindAll(JwtTokenGenerator.SessionIdClaimType).ToArray();
+        if (sidClaims.Length != 1) return null;
+        return Guid.TryParseExact(sidClaims[0].Value, "D", out var familyId) && familyId != Guid.Empty ? familyId : null;
     }
 }

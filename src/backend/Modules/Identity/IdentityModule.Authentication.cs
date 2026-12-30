@@ -14,6 +14,8 @@ using ServiceDesk.Modules.Identity.Infrastructure.Persistence;
 using ServiceDesk.Modules.Identity.Infrastructure.Security;
 using ServiceDesk.Modules.Identity.Infrastructure.Options;
 using ServiceDesk.Modules.Identity.Application.Ports;
+using ServiceDesk.Modules.Identity.Domain;
+using ServiceDesk.SharedKernel.Application.Abstractions;
 
 namespace ServiceDesk.Modules.Identity;
 
@@ -92,7 +94,36 @@ public static partial class IdentityModule
 
                         var revocations = context.HttpContext.RequestServices.GetRequiredService<IAccessTokenRevocationStore>();
                         if (await revocations.IsRevokedAsync(jti, context.HttpContext.RequestAborted))
+                        {
                             context.Fail("Access token has been revoked.");
+                            return;
+                        }
+
+                        var sidClaims = context.Principal?.FindAll(JwtTokenGenerator.SessionIdClaimType).ToArray() ?? [];
+                        if (sidClaims.Length > 1)
+                        {
+                            context.Fail("Phiên đăng nhập không hợp lệ.");
+                            return;
+                        }
+                        if (sidClaims.Length == 1)
+                        {
+                            if (!Guid.TryParseExact(sidClaims[0].Value, "D", out var familyId) || familyId == Guid.Empty)
+                            {
+                                context.Fail("Phiên đăng nhập không hợp lệ.");
+                                return;
+                            }
+
+                            var now = context.HttpContext.RequestServices.GetRequiredService<IClock>().UtcNow.UtcDateTime;
+                            var isActive = await dbContext.Set<RefreshToken>()
+                                .AsNoTracking()
+                                .AnyAsync(r => r.UserId == userId && r.FamilyId == familyId && r.RevokedAt == null && r.ExpiresAt > now,
+                                    context.HttpContext.RequestAborted);
+                            if (!isActive)
+                            {
+                                context.Fail("Phiên đăng nhập đã bị thu hồi hoặc hết hạn.");
+                                return;
+                            }
+                        }
                     }
                 };
             });
