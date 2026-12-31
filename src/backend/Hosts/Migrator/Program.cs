@@ -13,7 +13,7 @@ if (args.Length == 0 || args[0] is not ("migrate" or "seed-roles" or "seed-demo"
 var builder = Host.CreateApplicationBuilder(args.Skip(1).ToArray());
 // Log khởi tạo tuyệt đối không được ghi chuỗi kết nối, bí mật bootstrap hoặc tham số SQL.
 builder.Logging.ClearProviders();
-builder.Services.AddPersistence(builder.Configuration).AddIdentityStores();
+builder.Services.AddPersistence(builder.Configuration).AddMigratorIdentityStores();
 builder.Services.AddScoped<DatabaseMaintenance>();
 using var host = builder.Build();
 await using var scope = host.Services.CreateAsyncScope();

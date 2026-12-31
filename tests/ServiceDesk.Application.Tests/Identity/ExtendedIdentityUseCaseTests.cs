@@ -64,13 +64,14 @@ public sealed class ExtendedIdentityUseCaseTests
         _refreshTokens.Setup(r => r.FindByHashAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(stored);
         _refreshTokens.Setup(r => r.TryRotateAsync(stored.Id, It.IsAny<RefreshToken>(), _now.UtcDateTime, It.IsAny<CancellationToken>())).ReturnsAsync(true);
         _profileAccounts.Setup(a => a.FindByIdAsync(userId, It.IsAny<CancellationToken>())).ReturnsAsync(user);
-        _tokens.Setup(t => t.GenerateToken(user)).Returns("new-jwt-token");
+        _tokens.Setup(t => t.GenerateToken(user, stored.FamilyId)).Returns("new-jwt-token");
 
         var result = await Refresh().ExecuteAsync(new RefreshAuthRequest("raw-refresh-token"));
 
         Assert.True(result.Succeeded);
         Assert.Equal("new-jwt-token", result.Token);
         Assert.False(string.IsNullOrWhiteSpace(result.RefreshToken));
+        _tokens.Verify(t => t.GenerateToken(user, stored.FamilyId), Times.Once);
         _refreshTokens.Verify(r => r.TryRotateAsync(stored.Id, It.Is<RefreshToken>(t => t.UserId == userId && t.FamilyId == stored.FamilyId &&
             t.Id != stored.Id && t.ExpiresAt == _now.UtcDateTime.AddDays(7)), _now.UtcDateTime, It.IsAny<CancellationToken>()), Times.Once);
         _refreshTokens.Verify(r => r.RevokeFamilyAsync(It.IsAny<string>(), It.IsAny<Guid>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()), Times.Never);

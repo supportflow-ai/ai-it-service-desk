@@ -8,36 +8,46 @@ namespace ServiceDesk.Modules.Identity.Application.Users;
 
 public interface IManageSessions
 {
-    Task<IReadOnlyList<SessionInfo>> ListAsync(string? currentRefreshToken, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<SessionInfo>> ListAsync(string? currentRefreshToken, CancellationToken cancellationToken = default,
+        Guid? currentSessionFamilyId = null);
     Task<bool> RevokeAsync(Guid sessionId, string? ipAddress, string? userAgent, CancellationToken cancellationToken = default);
-    Task<int> RevokeOthersAsync(string? currentRefreshToken, string? ipAddress, string? userAgent, CancellationToken cancellationToken = default);
+    Task<int> RevokeOthersAsync(string? currentRefreshToken, string? ipAddress, string? userAgent,
+        CancellationToken cancellationToken = default, Guid? currentSessionFamilyId = null);
 }
 
 internal sealed class SessionManagementUseCase(IRefreshTokenStore refreshTokens, ICurrentUser currentUser, IClock clock) : IManageSessions
 {
-    public async Task<IReadOnlyList<SessionInfo>> ListAsync(string? currentRefreshToken, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<SessionInfo>> ListAsync(string? currentRefreshToken, CancellationToken cancellationToken = default,
+        Guid? currentSessionFamilyId = null)
     {
         var userId = UserId();
-        var currentFamily = await CurrentFamilyAsync(userId, currentRefreshToken, cancellationToken);
-        return await refreshTokens.GetActiveSessionsAsync(userId, currentFamily, clock.UtcNow.UtcDateTime, cancellationToken);
+        var now = clock.UtcNow.UtcDateTime;
+        var currentFamily = await CurrentFamilyAsync(userId, currentRefreshToken, currentSessionFamilyId, now, cancellationToken);
+        return await refreshTokens.GetActiveSessionsAsync(userId, currentFamily, now, cancellationToken);
     }
 
     public Task<bool> RevokeAsync(Guid sessionId, string? ipAddress, string? userAgent, CancellationToken cancellationToken = default) =>
         refreshTokens.RevokeFamilyForUserAsync(UserId(), sessionId, clock.UtcNow.UtcDateTime, ipAddress, userAgent, cancellationToken);
 
     public async Task<int> RevokeOthersAsync(string? currentRefreshToken, string? ipAddress, string? userAgent,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, Guid? currentSessionFamilyId = null)
     {
         var userId = UserId();
-        var familyId = await CurrentFamilyAsync(userId, currentRefreshToken, cancellationToken);
-        return await refreshTokens.RevokeOtherSessionsAsync(userId, familyId, clock.UtcNow.UtcDateTime, ipAddress, userAgent, cancellationToken);
+        var now = clock.UtcNow.UtcDateTime;
+        var familyId = await CurrentFamilyAsync(userId, currentRefreshToken, currentSessionFamilyId, now, cancellationToken);
+        return await refreshTokens.RevokeOtherSessionsAsync(userId, familyId, now, ipAddress, userAgent, cancellationToken);
     }
 
-    private async Task<Guid?> CurrentFamilyAsync(string userId, string? rawToken, CancellationToken cancellationToken)
+    private async Task<Guid?> CurrentFamilyAsync(string userId, string? rawToken, Guid? currentSessionFamilyId,
+        DateTime now, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(rawToken)) return null;
-        var token = await refreshTokens.FindByHashAsync(TokenHasher.Hash(rawToken.Trim()), cancellationToken);
-        return token?.UserId == userId ? token.FamilyId : null;
+        if (!string.IsNullOrWhiteSpace(rawToken))
+        {
+            var token = await refreshTokens.FindByHashAsync(TokenHasher.Hash(rawToken.Trim()), cancellationToken);
+            if (token is not null && token.UserId == userId && token.RevokedAt is null && token.ExpiresAt > now)
+                return token.FamilyId;
+        }
+        return currentSessionFamilyId;
     }
 
     private string UserId() => AuthenticatedActor.RequireId(currentUser).ToString();

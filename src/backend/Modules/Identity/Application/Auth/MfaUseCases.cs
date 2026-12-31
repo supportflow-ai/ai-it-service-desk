@@ -38,7 +38,10 @@ internal sealed class MfaUseCases(IIdentitySecurityGateway gateway, ICurrentUser
             clock.UtcNow.UtcDateTime, ipAddress, userAgent, cancellationToken);
         if (!result.Succeeded || result.User is null || result.RawRefreshToken is null)
             return AuthResult.Failed("InvalidMfaChallengeOrCode");
-        return AuthResult.Success(tokens.GenerateToken(result.User), result.User, result.RawRefreshToken) with
+        var accessToken = result.SessionFamilyId is { } sid
+            ? tokens.GenerateToken(result.User, sid)
+            : tokens.GenerateToken(result.User);
+        return AuthResult.Success(accessToken, result.User, result.RawRefreshToken) with
         {
             IsBrowserSession = result.IsBrowserSession
         };
