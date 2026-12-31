@@ -28,10 +28,13 @@ public sealed class OtpSenderSelectionTests
     }
 
     [Theory]
-    [InlineData("Production", null, true)]
+    [InlineData("Production", null, false)]
+    [InlineData("Production", "", false)]
     [InlineData("Production", "smtp.test.invalid", true)]
     [InlineData("Development", null, true)]
-    public void MissingDeliveryChannelUsesNoOpFallbackInAnyEnvironment(string environmentName, string? host, bool valid)
+    [InlineData("Testing", null, true)]
+    [InlineData("Staging", null, true)]
+    public void ProductionRequiresADeliveryChannel(string environmentName, string? host, bool valid)
     {
         using var provider = Build(new()
         {
