@@ -20,5 +20,10 @@ RUN dotnet publish src/backend/Hosts/Worker/ServiceDesk.Worker.csproj -c Release
 FROM mcr.microsoft.com/dotnet/aspnet:10.0.8 AS runtime
 WORKDIR /app
 USER $APP_UID
+# HEALTHCHECK chỉ đo liveness của tiến trình/event-loop Worker (qua heartbeat file độc lập),
+# KHÔNG truy vấn DB và KHÔNG thay thế giám sát tiến độ outbox/background job hay cảnh báo backlog.
+ENV Worker__HeartbeatPath=/tmp/worker-heartbeat
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+    CMD sh -c 'p="${Worker__HeartbeatPath:-/tmp/worker-heartbeat}"; test -f "$p" && now=$(date +%s) && mtime=$(stat -c %Y "$p") && test $((now - mtime)) -le 120'
 COPY --from=build /app/publish .
 ENTRYPOINT ["dotnet", "ServiceDesk.Worker.dll"]

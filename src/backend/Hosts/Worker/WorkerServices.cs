@@ -40,6 +40,8 @@ public static class WorkerServices
             .ValidateOnStart();
         services.AddHostedService<AttachmentReconciliationWorker>();
         services.AddHostedService<KnowledgeIndexingWorker>();
+        services.AddOptions<WorkerHeartbeatOptions>().Bind(configuration.GetSection(WorkerHeartbeatOptions.SectionName));
+        services.AddHostedService<WorkerHeartbeatService>();
         return services;
     }
 }

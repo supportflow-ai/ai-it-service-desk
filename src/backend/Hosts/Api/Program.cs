@@ -85,25 +85,34 @@ builder.Services.AddSwaggerGen(options =>
 });
 
 // --- Cấu hình CORS (hỗ trợ cả mảng AllowedOrigins:0..n và chuỗi ngăn cách bằng dấu phẩy/chấm phẩy) ---
-var allowedOrigins = (builder.Configuration.GetSection("AllowedOrigins").Get<string[]>() ?? [])
-    .Append(builder.Configuration["AllowedOrigins"])
-    .Where(v => !string.IsNullOrWhiteSpace(v))
-    .SelectMany(v => v!.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-    .Distinct(StringComparer.OrdinalIgnoreCase)
-    .ToArray();
-if (allowedOrigins.Length == 0) allowedOrigins = ["http://localhost:5173"];
-
-builder.Services.AddCors(options =>
-{
-    options.AddDefaultPolicy(policy =>
+builder.Services.AddCors();
+builder.Services.AddOptions<Microsoft.AspNetCore.Cors.Infrastructure.CorsOptions>()
+    .Configure<IConfiguration, IHostEnvironment>((options, configuration, environment) =>
     {
-        policy.WithOrigins(allowedOrigins)
-            .AllowAnyHeader()
-            .WithExposedHeaders("Retry-After")
-            .AllowAnyMethod()
-            .AllowCredentials();
-    });
-});
+        if (!ServiceDesk.Api.Program.TryParseAllowedOrigins(configuration, out var origins, out _))
+        {
+            return;
+        }
+
+        if (origins.Length == 0 && !environment.IsProduction())
+        {
+            origins = ["http://localhost:5173"];
+        }
+
+        if (origins.Length > 0)
+        {
+            options.AddDefaultPolicy(policy =>
+            {
+                policy.WithOrigins(origins)
+                    .AllowAnyHeader()
+                    .WithExposedHeaders("Retry-After")
+                    .AllowAnyMethod()
+                    .AllowCredentials();
+            });
+        }
+    })
+    .ValidateOnStart();
+builder.Services.AddSingleton<Microsoft.Extensions.Options.IValidateOptions<Microsoft.AspNetCore.Cors.Infrastructure.CorsOptions>, ServiceDesk.Api.Program.CorsOriginsValidator>();
 
 // --- Cấu hình Forwarded Headers khi chạy sau Reverse Proxy (NGINX) ---
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
@@ -124,6 +133,7 @@ builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = 
 });
 
 var app = builder.Build();
+app.Services.LogDataProtectionWarningIfUnconfigured();
 
 // --- Pipeline Middleware HTTP ---
 app.UseForwardedHeaders();
@@ -190,5 +200,140 @@ app.Run();
 // Cho phép WebApplicationFactory truy cập Program class trong Integration Tests
 namespace ServiceDesk.Api
 {
-    public partial class Program;
+    public partial class Program
+    {
+        public static bool TryParseAllowedOrigins(IConfiguration configuration, out string[] origins, out string? error)
+        {
+            var rawOrigins = (configuration.GetSection("AllowedOrigins").Get<string[]>() ?? [])
+                .Append(configuration["AllowedOrigins"])
+                .Where(v => !string.IsNullOrEmpty(v))
+                .SelectMany(v => v!.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries));
+
+            var normalized = new List<string>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var raw in rawOrigins)
+            {
+                if (!TryValidateOrigin(raw, out var origin, out error))
+                {
+                    origins = [];
+                    return false;
+                }
+
+                if (seen.Add(origin))
+                {
+                    normalized.Add(origin);
+                }
+            }
+
+            origins = [.. normalized];
+            error = null;
+            return true;
+        }
+
+        public static string[] ParseAllowedOrigins(IConfiguration configuration)
+        {
+            if (!TryParseAllowedOrigins(configuration, out var origins, out var error))
+            {
+                throw new InvalidOperationException(error);
+            }
+
+            return origins;
+        }
+
+        public static string[] ResolveAllowedOrigins(IConfiguration configuration, IHostEnvironment environment)
+        {
+            var allowedOrigins = ParseAllowedOrigins(configuration);
+            if (allowedOrigins.Length == 0)
+            {
+                if (environment.IsProduction())
+                {
+                    throw new InvalidOperationException(
+                        "AllowedOrigins phải được cấu hình ở môi trường Production (ví dụ AllowedOrigins__0).");
+                }
+                return ["http://localhost:5173"];
+            }
+            return allowedOrigins;
+        }
+
+        private static bool TryValidateOrigin(string raw, out string normalized, out string? error)
+        {
+            normalized = string.Empty;
+            if (raw.Any(ch => char.IsWhiteSpace(ch) || char.IsControl(ch)))
+            {
+                error = "AllowedOrigins không được chứa khoảng trắng hoặc ký tự điều khiển.";
+                return false;
+            }
+
+            if (raw.Contains('*', StringComparison.Ordinal))
+            {
+                error = "AllowedOrigins không được chứa wildcard (*).";
+                return false;
+            }
+
+            if (raw.Contains('?', StringComparison.Ordinal) || raw.Contains('#', StringComparison.Ordinal))
+            {
+                error = "AllowedOrigins không được chứa query hoặc fragment.";
+                return false;
+            }
+
+            if (!Uri.TryCreate(raw, UriKind.Absolute, out var uri))
+            {
+                error = "AllowedOrigins chứa URL không hợp lệ; mỗi giá trị phải là origin tuyệt đối http hoặc https.";
+                return false;
+            }
+
+            if (!string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+            {
+                error = $"AllowedOrigins chỉ chấp nhận scheme http hoặc https (nhận {uri.Scheme}).";
+                return false;
+            }
+
+            if (!string.IsNullOrEmpty(uri.UserInfo))
+            {
+                // Không ghi lại giá trị raw để tránh lộ thông tin xác thực trong log khởi động.
+                error = "AllowedOrigins không được chứa thông tin đăng nhập (userinfo).";
+                return false;
+            }
+
+            if (string.IsNullOrWhiteSpace(uri.Host))
+            {
+                error = "AllowedOrigins chứa host rỗng hoặc không hợp lệ.";
+                return false;
+            }
+
+            if (uri.AbsolutePath != "/" || raw.EndsWith('/'))
+            {
+                error = "AllowedOrigins chỉ được chứa scheme, host và port tùy chọn; không được chứa path hoặc dấu / cuối.";
+                return false;
+            }
+
+            normalized = uri.GetLeftPart(UriPartial.Authority);
+            error = null;
+            return true;
+        }
+
+        internal sealed class CorsOriginsValidator(
+            IConfiguration configuration,
+            IHostEnvironment environment) : Microsoft.Extensions.Options.IValidateOptions<Microsoft.AspNetCore.Cors.Infrastructure.CorsOptions>
+        {
+            public Microsoft.Extensions.Options.ValidateOptionsResult Validate(
+                string? name,
+                Microsoft.AspNetCore.Cors.Infrastructure.CorsOptions options)
+            {
+                if (!TryParseAllowedOrigins(configuration, out var origins, out var error))
+                {
+                    return Microsoft.Extensions.Options.ValidateOptionsResult.Fail(error!);
+                }
+
+                if (environment.IsProduction() && origins.Length == 0)
+                {
+                    return Microsoft.Extensions.Options.ValidateOptionsResult.Fail(
+                        "AllowedOrigins phải được cấu hình ở môi trường Production (ví dụ AllowedOrigins__0).");
+                }
+
+                return Microsoft.Extensions.Options.ValidateOptionsResult.Success;
+            }
+        }
+    }
 }
