@@ -10,10 +10,43 @@ public sealed class WorkerHeartbeatOptions
     public const string SectionName = "Worker";
     public const int DefaultIntervalSeconds = 30;
 
-    /// <summary>Đường dẫn tệp heartbeat có thể ghi bởi non-root user; để trống sẽ dùng <c>/tmp/worker-heartbeat</c> trên Linux.</summary>
-    public string HeartbeatPath { get; set; } = string.Empty;
+    /// <summary>Đường dẫn tuyệt đối tới tệp heartbeat; null hoặc rỗng dùng thư mục tạm của hệ thống, còn chuỗi chỉ có khoảng trắng không hợp lệ.</summary>
+    public string? HeartbeatPath { get; set; } = Path.Combine(Path.GetTempPath(), "worker-heartbeat");
 
     public int HeartbeatIntervalSeconds { get; set; } = DefaultIntervalSeconds;
+
+    public static bool IsValid(WorkerHeartbeatOptions options)
+    {
+        if (options.HeartbeatIntervalSeconds is < 1 or > 60) return false;
+        if (options.HeartbeatPath is { Length: > 0 } configuredPath &&
+            (string.IsNullOrWhiteSpace(configuredPath) || configuredPath != configuredPath.Trim())) return false;
+
+        var path = string.IsNullOrEmpty(options.HeartbeatPath)
+            ? Path.Combine(Path.GetTempPath(), "worker-heartbeat")
+            : options.HeartbeatPath;
+        if (path.Contains('\0') || path.EndsWith(Path.DirectorySeparatorChar) || path.EndsWith(Path.AltDirectorySeparatorChar))
+            return false;
+
+        if (!Path.IsPathFullyQualified(path)) return false;
+        if (path.Split(['/', '\\'], StringSplitOptions.RemoveEmptyEntries).Contains("..", StringComparer.Ordinal)) return false;
+        var trimmedPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+        if (string.Equals(trimmedPath, Path.GetPathRoot(trimmedPath), StringComparison.OrdinalIgnoreCase)) return false;
+        if (Directory.Exists(trimmedPath)) return false;
+
+        var root = Path.GetPathRoot(trimmedPath)!;
+        var current = trimmedPath;
+        while (!string.Equals(current, root, StringComparison.OrdinalIgnoreCase))
+        {
+            if (new DirectoryInfo(current).LinkTarget is not null || new FileInfo(current).LinkTarget is not null ||
+                (current != trimmedPath && File.Exists(current)))
+                return false;
+            var parent = Path.GetDirectoryName(current);
+            if (string.IsNullOrEmpty(parent)) break;
+            current = parent;
+        }
+
+        return true;
+    }
 }
 
 /// <summary>
@@ -33,12 +66,8 @@ public sealed class WorkerHeartbeatService(
 
     public static string ResolvePath(string? configuredPath)
     {
-        if (string.IsNullOrWhiteSpace(configuredPath))
-        {
-            return Path.Combine(Path.GetTempPath(), "worker-heartbeat");
-        }
-
-        return Path.GetFullPath(configuredPath.Trim());
+        var path = string.IsNullOrEmpty(configuredPath) ? Path.Combine(Path.GetTempPath(), "worker-heartbeat") : configuredPath;
+        return Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
     }
 
     public static void WriteHeartbeat(string path, DateTimeOffset timestampUtc)
@@ -73,16 +102,24 @@ public sealed class WorkerHeartbeatService(
 
     public override Task StartAsync(CancellationToken cancellationToken)
     {
-        TryWriteHeartbeat(HeartbeatPath);
+        var path = HeartbeatPath;
+        try
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning(ex, "Không xóa được worker heartbeat cũ tại {HeartbeatPath} khi khởi động.", path);
+        }
+
+        TryWriteHeartbeat(path);
         return base.StartAsync(cancellationToken);
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var path = HeartbeatPath;
-        var intervalSeconds = options.Value.HeartbeatIntervalSeconds > 0
-            ? options.Value.HeartbeatIntervalSeconds
-            : WorkerHeartbeatOptions.DefaultIntervalSeconds;
+        var intervalSeconds = options.Value.HeartbeatIntervalSeconds;
 
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(intervalSeconds));
         try

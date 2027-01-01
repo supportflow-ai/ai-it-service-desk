@@ -93,7 +93,7 @@ public static partial class IdentityModule
         }
 
         var keysPath = section[nameof(IdentityDataProtectionOptions.KeysPath)];
-        if (!string.IsNullOrWhiteSpace(keysPath))
+        if (!string.IsNullOrEmpty(keysPath))
         {
             var normalizedPath = IdentityDataProtectionOptions.ValidateAndNormalizeKeysPath(keysPath);
             Directory.CreateDirectory(normalizedPath);

@@ -48,14 +48,33 @@ public sealed class IdentityDataProtectionOptions
                 ["DataProtection:KeysPath không được chứa thành phần duyệt ngược thư mục (..)."]);
         }
 
-        var fullPath = Path.GetFullPath(trimmed);
-        // Từ chối khi chính đích KeysPath là symbolic link (tránh ảnh hưởng ancestor symlink hợp lệ như /tmp trên một số hệ điều hành).
-        if (new DirectoryInfo(fullPath).LinkTarget is not null || new FileInfo(fullPath).LinkTarget is not null)
+        var fullPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(trimmed));
+        if (OperatingSystem.IsWindows() && fullPath.Length == 2 && fullPath[1] == ':')
         {
-            throw new OptionsValidationException(
-                SectionName,
-                typeof(IdentityDataProtectionOptions),
-                ["DataProtection:KeysPath không được là symbolic link."]);
+            fullPath += Path.DirectorySeparatorChar;
+        }
+
+        // Kiểm tra đích và mọi ancestor sau root hệ thống; root được giữ nguyên.
+        var root = Path.GetPathRoot(fullPath)!;
+        var current = fullPath;
+        while (!string.Equals(current, root, StringComparison.OrdinalIgnoreCase))
+        {
+            if (new DirectoryInfo(current).LinkTarget is not null || new FileInfo(current).LinkTarget is not null)
+            {
+                throw new OptionsValidationException(
+                    SectionName,
+                    typeof(IdentityDataProtectionOptions),
+                    ["DataProtection:KeysPath không được nằm trên symbolic link hoặc là symbolic link."]);
+            }
+            if (File.Exists(current))
+            {
+                throw new OptionsValidationException(SectionName, typeof(IdentityDataProtectionOptions),
+                    ["DataProtection:KeysPath và các thư mục cha không được là tệp thường."]);
+            }
+
+            var parent = Path.GetDirectoryName(current);
+            if (string.IsNullOrEmpty(parent)) break;
+            current = parent;
         }
 
         return fullPath;

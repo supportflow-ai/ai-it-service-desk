@@ -74,7 +74,7 @@ public static partial class IdentityModule
 
     /// <summary>
     /// Đăng ký trình cấp JWT, cổng gửi OTP và kiểm tra cấu hình <see cref="JwtOptions"/>, <see cref="SmtpEmailOptions"/> lúc khởi động.
-    /// Ở Production, thiếu <c>Email:Smtp:Host</c> sẽ chặn khởi động; ngoài Production dùng <see cref="NoOpOtpSender"/>.
+    /// Ngoài Development/Testing, thiếu <c>Email:Smtp:Host</c> sẽ chặn khởi động; hai môi trường này có thể dùng <see cref="NoOpOtpSender"/>.
     /// </summary>
     public static IServiceCollection AddIdentityInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
@@ -122,8 +122,9 @@ public static partial class IdentityModule
         services.TryAddScoped<IPasswordResetJobStore>(sp => sp.GetRequiredService<PostgresPasswordResetJobStore>());
         var smtpSection = configuration.GetSection(SmtpEmailOptions.SectionName);
         services.AddOptions<SmtpEmailOptions>().Bind(smtpSection)
-            .Validate<IHostEnvironment>((options, environment) => !environment.IsProduction() || options.IsConfigured,
-                "Email:Smtp:Host là bắt buộc ở Production; thiếu thì mã đặt lại mật khẩu và xác thực email không được gửi.")
+            .Validate<IHostEnvironment>((options, environment) =>
+                    environment.IsDevelopment() || environment.IsEnvironment("Testing") || options.IsConfigured,
+                "Email:Smtp:Host là bắt buộc ngoài Development và Testing; thiếu thì mã đặt lại mật khẩu và xác thực email không được gửi.")
             .ValidateOnStart();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<SmtpEmailOptions>, SmtpEmailOptionsValidator>());
         if (string.IsNullOrWhiteSpace(smtpSection[nameof(SmtpEmailOptions.Host)]))

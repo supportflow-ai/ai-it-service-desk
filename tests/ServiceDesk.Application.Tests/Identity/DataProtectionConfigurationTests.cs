@@ -117,6 +117,102 @@ public sealed class DataProtectionConfigurationTests
         }
     }
 
+    [Fact]
+    public void SymlinkKeysPathWithTrailingSeparatorThrowsOptionsValidationException()
+    {
+        var baseDir = Path.Combine(Path.GetTempPath(), $"sd-dp-symlink-trailing-{Guid.NewGuid():N}");
+        var targetDir = Path.Combine(baseDir, "real");
+        var linkPath = Path.Combine(baseDir, "link");
+        Directory.CreateDirectory(targetDir);
+        try
+        {
+            try { Directory.CreateSymbolicLink(linkPath, targetDir); }
+            catch (Exception linkError) when (linkError is UnauthorizedAccessException or IOException)
+            {
+                if (OperatingSystem.IsWindows()) return;
+                throw;
+            }
+
+            var withSeparator = linkPath + Path.DirectorySeparatorChar;
+            var settings = new Dictionary<string, string?> { ["DataProtection:KeysPath"] = withSeparator };
+            var services = new ServiceCollection().AddLogging();
+            var ex = Assert.Throws<OptionsValidationException>(() => services.ConfigureIdentityDataProtection(
+                new ConfigurationBuilder().AddInMemoryCollection(settings).Build()));
+            Assert.Contains("symbolic link", ex.Message, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            if (Directory.Exists(baseDir)) Directory.Delete(baseDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void RegularFileKeysPathThrowsOptionsValidationException()
+    {
+        var filePath = Path.Combine(Path.GetTempPath(), $"sd-dp-file-{Guid.NewGuid():N}");
+        File.WriteAllText(filePath, "not a directory");
+        try
+        {
+            var settings = new Dictionary<string, string?> { ["DataProtection:KeysPath"] = filePath };
+            var services = new ServiceCollection().AddLogging();
+            Assert.Throws<OptionsValidationException>(() => services.ConfigureIdentityDataProtection(
+                new ConfigurationBuilder().AddInMemoryCollection(settings).Build()));
+        }
+        finally { File.Delete(filePath); }
+    }
+
+    [Theory]
+    [InlineData("   ")]
+    [InlineData("bad\0path")]
+    public void InvalidKeysPathThrowsOptionsValidationException(string path)
+    {
+        var services = new ServiceCollection().AddLogging();
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["DataProtection:KeysPath"] = path
+        }).Build();
+        Assert.Throws<OptionsValidationException>(() => services.ConfigureIdentityDataProtection(config));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public void NullOrEmptyKeysPathIsUnconfigured(string? path)
+    {
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["DataProtection:KeysPath"] = path
+        }).Build();
+        var services = new ServiceCollection().AddLogging();
+        services.ConfigureIdentityDataProtection(config);
+    }
+
+    [Fact]
+    public void ParentDirectorySymlinkKeysPathThrowsOptionsValidationException()
+    {
+        var baseDir = Path.Combine(Path.GetTempPath(), $"sd-dp-parent-link-{Guid.NewGuid():N}");
+        var targetDir = Path.Combine(baseDir, "target");
+        var linkDir = Path.Combine(baseDir, "link");
+        Directory.CreateDirectory(targetDir);
+        try
+        {
+            try { Directory.CreateSymbolicLink(linkDir, targetDir); }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
+            {
+                if (OperatingSystem.IsWindows()) return;
+                throw;
+            }
+            var services = new ServiceCollection().AddLogging();
+            var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["DataProtection:KeysPath"] = Path.Combine(linkDir, "keys")
+            }).Build();
+            var error = Assert.Throws<OptionsValidationException>(() => services.ConfigureIdentityDataProtection(config));
+            Assert.Contains("symbolic link", error.Message, StringComparison.OrdinalIgnoreCase);
+        }
+        finally { if (Directory.Exists(baseDir)) Directory.Delete(baseDir, recursive: true); }
+    }
+
     [Theory]
     [InlineData("Production", true)]
     [InlineData("Staging", true)]
