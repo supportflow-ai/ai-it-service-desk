@@ -1,4 +1,4 @@
-﻿using FluentAssertions;
+using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
@@ -26,7 +26,7 @@ public sealed class TicketSlaMigrationTests
     [Fact]
     public async Task UpgradePreservesLegacyTicketsAndSupportsNewSlaFields()
     {
-        await using var postgres = new PostgreSqlBuilder("postgres:17-alpine")
+        await using var postgres = new PostgreSqlBuilder(TestPostgresImages.PgVector17)
             .WithDatabase("ticket_sla_migration_tests")
             .WithUsername("test")
             .WithPassword("test")

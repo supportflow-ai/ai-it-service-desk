@@ -6,7 +6,10 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using ServiceDesk.Modules.Identity.Application.Contracts;
 using ServiceDesk.Modules.Ticketing.Application.Contracts;
+using ServiceDesk.Modules.Ticketing.Application.Authorization;
+using ServiceDesk.Modules.Ticketing.Application.Ports;
 using ServiceDesk.Modules.Ticketing.Domain;
+using ServiceDesk.Platform.Persistence;
 using ServiceDesk.SharedKernel.Authorization;
 using Xunit;
 using ServiceDesk.Modules.AIAssistance.Domain;
@@ -100,6 +103,166 @@ public sealed class TicketAccessScopeTests(TicketIdempotencyPostgresFixture fixt
     }
 
     [Fact]
+    public async Task InternalNoteWithoutIdempotencyKeyUsesScopedTransactionAndHonorsMembershipRevocation()
+    {
+        using var owner = fixture.First!.CreateClient();
+        SetToken(owner, (await RegisterAsync(owner)).Token);
+        using var agent = fixture.Second!.CreateClient();
+        var agentId = await SignInAgentAsync(agent);
+        var teamId = await AddTeamAsync(agentId, active: true);
+        var ticket = await CreateTicketAsync(owner);
+        await using var context = fixture.CreateContext();
+        await context.Tickets.Where(value => value.Id == ticket.Id)
+            .ExecuteUpdateAsync(update => update.SetProperty(value => value.SupportTeamId, teamId));
+
+        using var authorized = await agent.PostAsJsonAsync($"/api/tickets/{ticket.Id}/internal-notes", new
+        {
+            content = "Scoped note without idempotency key"
+        });
+        Assert.Equal(HttpStatusCode.Created, authorized.StatusCode);
+        Assert.True(await context.TicketComments.AnyAsync(value => value.TicketId == ticket.Id && value.IsInternal));
+
+        await context.SupportTeamMembers.Where(value => value.TeamId == teamId && value.UserId == agentId).ExecuteDeleteAsync();
+        using var revoked = await agent.PostAsJsonAsync($"/api/tickets/{ticket.Id}/internal-notes", new
+        {
+            content = "Denied after membership revocation"
+        });
+        Assert.Equal(HttpStatusCode.NotFound, revoked.StatusCode);
+        Assert.Equal(1, await context.TicketComments.CountAsync(value => value.TicketId == ticket.Id && value.IsInternal));
+    }
+
+    [Fact]
+    public async Task MembershipRevocationWaitsForScopedTicketWriteAndCommentIsDeniedAfterRevocation()
+    {
+        using var owner = fixture.First!.CreateClient();
+        SetToken(owner, (await RegisterAsync(owner)).Token);
+        using var agent = fixture.Second!.CreateClient();
+        var agentId = await SignInAgentAsync(agent);
+        var teamId = await AddTeamAsync(agentId, active: true);
+        var ticket = await CreateTicketAsync(owner);
+        await using (var setup = fixture.CreateContext())
+            await setup.Tickets.Where(value => value.Id == ticket.Id)
+                .ExecuteUpdateAsync(update => update.SetProperty(value => value.SupportTeamId, teamId));
+
+        await using var scope = fixture.Second.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var writer = scope.ServiceProvider.GetRequiredService<ITicketWriter>();
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var locked = await writer.GetForUpdateAsync(ticket.Id, new TicketReadScope.AgentTickets(agentId), default);
+        Assert.NotNull(locked);
+
+        var revokeBackend = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var revoke = Task.Run(async () =>
+        {
+            await using var secondConnection = fixture.CreateContext();
+            await secondConnection.Database.OpenConnectionAsync();
+            var backendPid = await secondConnection.Database.SqlQuery<int>($"SELECT pg_backend_pid() AS \"Value\"").SingleAsync();
+            revokeBackend.SetResult(backendPid);
+            await secondConnection.SupportTeamMembers.Where(value => value.TeamId == teamId && value.UserId == agentId)
+                .ExecuteDeleteAsync();
+        });
+        var revokePid = await revokeBackend.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var lockWaitDeadline = DateTime.UtcNow.AddSeconds(5);
+        var isBlocked = false;
+        do
+        {
+            await using var monitor = fixture.CreateContext();
+            isBlocked = await monitor.Database.SqlQuery<bool>($"""
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM pg_stat_activity activity
+                    JOIN pg_locks lock ON lock.pid = activity.pid
+                    WHERE activity.pid = {revokePid}
+                      AND activity.wait_event_type = 'Lock'
+                      AND NOT lock.granted
+                ) AS "Value"
+                """).SingleAsync();
+            if (isBlocked) break;
+            await Task.Delay(25);
+        } while (DateTime.UtcNow < lockWaitDeadline);
+        Assert.True(isBlocked, "Membership DELETE never appeared as a PostgreSQL lock wait.");
+        Assert.False(revoke.IsCompleted);
+        await transaction.CommitAsync();
+        await revoke.WaitAsync(TimeSpan.FromSeconds(5));
+
+        using var deniedComment = await agent.PostAsJsonAsync($"/api/tickets/{ticket.Id}/comments", new
+        {
+            content = "Denied after concurrent membership revocation"
+        });
+        Assert.Equal(HttpStatusCode.NotFound, deniedComment.StatusCode);
+        await using var verify = fixture.CreateContext();
+        Assert.False(await verify.TicketComments.AnyAsync(value => value.TicketId == ticket.Id && value.Content == "Denied after concurrent membership revocation"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CommentCommitsWhenNotificationInsertFails(bool withIdempotencyKey)
+    {
+        using var owner = fixture.First!.CreateClient();
+        SetToken(owner, (await RegisterAsync(owner)).Token);
+        var ticket = await CreateTicketAsync(owner);
+        using var agent = fixture.Second!.CreateClient();
+        var agentId = await SignInAgentAsync(agent);
+        await using (var setup = fixture.CreateContext())
+            await setup.Tickets.Where(value => value.Id == ticket.Id)
+                .ExecuteUpdateAsync(update => update.SetProperty(value => value.AssignedToId, agentId));
+
+        var suffix = Guid.NewGuid().ToString("N");
+        var functionName = $"reject_notification_{suffix}";
+        var triggerName = $"reject_notification_trigger_{suffix}";
+        await using (var setup = fixture.CreateContext())
+        {
+#pragma warning disable EF1002
+            await setup.Database.ExecuteSqlRawAsync($"""
+                CREATE FUNCTION public.{functionName}() RETURNS trigger LANGUAGE plpgsql AS $fn$
+                BEGIN
+                    RAISE EXCEPTION USING ERRCODE = '23505', CONSTRAINT = 'ux_test_notification_failure', MESSAGE = 'simulated notification failure';
+                END
+                $fn$;
+                CREATE TRIGGER {triggerName} BEFORE INSERT ON public.notifications
+                FOR EACH ROW EXECUTE FUNCTION public.{functionName}();
+                """);
+            #pragma warning restore EF1002
+        }
+        try
+        {
+            var key = Guid.NewGuid().ToString();
+            using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/tickets/{ticket.Id}/comments")
+            {
+                Content = JsonContent.Create(new { content = $"Notification failure {suffix}" })
+            };
+            if (withIdempotencyKey) request.Headers.Add("Idempotency-Key", key);
+            using var first = await agent.SendAsync(request);
+            Assert.Equal(HttpStatusCode.Created, first.StatusCode);
+            var firstComment = await first.Content.ReadFromJsonAsync<TimelineItemDto>();
+            Assert.NotNull(firstComment);
+
+            if (withIdempotencyKey)
+            {
+                using var replayRequest = new HttpRequestMessage(HttpMethod.Post, $"/api/tickets/{ticket.Id}/comments")
+                {
+                    Content = JsonContent.Create(new { content = $"Notification failure {suffix}" })
+                };
+                replayRequest.Headers.Add("Idempotency-Key", key);
+                using var replay = await agent.SendAsync(replayRequest);
+                Assert.Equal(HttpStatusCode.Created, replay.StatusCode);
+                Assert.Equal(firstComment.Id, (await replay.Content.ReadFromJsonAsync<TimelineItemDto>())!.Id);
+            }
+
+            await using var verify = fixture.CreateContext();
+            Assert.Equal(1, await verify.TicketComments.CountAsync(value => value.TicketId == ticket.Id && value.Content == $"Notification failure {suffix}"));
+        }
+        finally
+        {
+            await using var cleanup = fixture.CreateContext();
+#pragma warning disable EF1002
+            await cleanup.Database.ExecuteSqlRawAsync($"DROP TRIGGER {triggerName} ON public.notifications; DROP FUNCTION public.{functionName}();");
+#pragma warning restore EF1002
+        }
+    }
+
+    [Fact]
     public async Task TransferKeepsInternalNotesWithTicketAndMovesAccessToNewTeam()
     {
         using var owner = fixture.First!.CreateClient();
@@ -175,6 +338,77 @@ public sealed class TicketAccessScopeTests(TicketIdempotencyPostgresFixture fixt
     {
         var timeline = await client.GetFromJsonAsync<TimelineItemDto[]>($"/api/tickets/{ticketId}/timeline");
         Assert.Equal(expected, timeline!.Any(item => item.IsInternal));
+    }
+
+    [Theory]
+    [InlineData(1, SuggestionDecision.Accepted)]
+    [InlineData(2, SuggestionDecision.Overridden)]
+    [InlineData(3, SuggestionDecision.Rejected)]
+    public async Task ReleaseDecisionReplayOnSecondHostPreservesRevisionAndAudit(int decision, SuggestionDecision expected)
+    {
+        using var owner = fixture.First!.CreateClient();
+        SetToken(owner, (await RegisterAsync(owner)).Token);
+        using var agent = fixture.Second!.CreateClient();
+        var actor = await SignInAgentAsync(agent);
+        var created = await CreateTicketAsync(owner);
+        await using (var db = fixture.CreateContext())
+        {
+            var ticket = await db.Tickets.SingleAsync(t => t.Id == created.Id);
+            ticket.Assign(actor, DateTime.UtcNow);
+            await db.SaveChangesAsync();
+        }
+        var path = $"/api/tickets/{created.Id}";
+        var before = (await agent.GetFromJsonAsync<TicketDto>(path))!;
+        Guid analysisId;
+        await using (var db = fixture.CreateContext())
+        {
+            var ticket = await db.Tickets.SingleAsync(t => t.Id == created.Id);
+            var analysis = AIAnalysis.CreateSucceeded(ticket.Id, before.Revision,
+                InputHashComputer.Compute(ticket.Title, ticket.Description), DateTimeOffset.UtcNow);
+            analysis.AddSuggestion(AISuggestion.Create(analysis.Id, SuggestionType.Category, "VPN", 0.9));
+            analysis.AddSuggestion(AISuggestion.Create(analysis.Id, SuggestionType.Impact, "High", 0.8));
+            analysis.AddSuggestion(AISuggestion.Create(analysis.Id, SuggestionType.Urgency, "High", 0.8));
+            db.AiAnalyses.Add(analysis);
+            await db.SaveChangesAsync();
+            analysisId = analysis.Id;
+        }
+        var payload = new Dictionary<string, object>
+        {
+            ["analysisId"] = analysisId, ["decision"] = decision, ["expectedRevision"] = before.Revision
+        };
+        if (decision != 1) payload["reason"] = "Diễn tập phát hành";
+        if (decision == 2)
+        {
+            payload["categoryId"] = "VPN";
+            payload["impact"] = Impact.High;
+            payload["urgency"] = Urgency.High;
+        }
+        using var other = fixture.First.CreateClient();
+        other.DefaultRequestHeaders.Authorization = agent.DefaultRequestHeaders.Authorization;
+        var revision = before.Revision;
+        foreach (var client in new[] { agent, other })
+        {
+            using var response = await client.PostAsJsonAsync(path + "/triage/decision", payload);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            var after = (await client.GetFromJsonAsync<TicketDto>(path))!;
+            Assert.Equal(decision == 3, after.Revision == before.Revision);
+            if (client == other) Assert.Equal(revision, after.Revision);
+            revision = after.Revision;
+            await using var db = fixture.CreateContext();
+            var analysis = await db.AiAnalyses.SingleAsync(a => a.Id == analysisId);
+            Assert.Equal(expected, analysis.Decision);
+            Assert.Equal(actor, analysis.DecidedBy);
+            Assert.Equal(decision == 3 ? 0 : 1, await db.TicketComments.CountAsync(c => c.TicketId == created.Id));
+        }
+        using var conflicting = await other.PostAsJsonAsync(path + "/triage/decision", new
+        {
+            analysisId, decision = decision == 3 ? 1 : 3, expectedRevision = before.Revision,
+            reason = "Quyết định khác trên cùng kết quả"
+        });
+        Assert.Equal(HttpStatusCode.Conflict, conflicting.StatusCode);
+        await using var verify = fixture.CreateContext();
+        Assert.Equal(expected, (await verify.AiAnalyses.SingleAsync(a => a.Id == analysisId)).Decision);
+        Assert.Equal(decision == 3 ? 0 : 1, await verify.TicketComments.CountAsync(c => c.TicketId == created.Id));
     }
 
     [Fact]

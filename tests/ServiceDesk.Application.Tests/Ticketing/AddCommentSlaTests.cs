@@ -29,6 +29,10 @@ public sealed class AddCommentSlaTests
             .ReturnsAsync("Test User");
         _timelineStore.Setup(s => s.FindRecentDuplicateAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((TimelineItemDto?)null);
+        _timelineStore.Setup(s => s.ExecuteScopedAsync(_writer.Object, It.IsAny<Guid>(), It.IsAny<TicketReadScope>(),
+                It.IsAny<Func<Ticket, Task<TimelineItemDto>>>(), It.IsAny<CancellationToken>()))
+            .Returns(async (ITicketWriter writer, Guid id, TicketReadScope scope, Func<Ticket, Task<TimelineItemDto>> write, CancellationToken ct) =>
+                await write(await writer.GetForUpdateAsync(id, scope, ct) ?? throw new KeyNotFoundException("Ticket not found.")));
     }
 
     [Fact]

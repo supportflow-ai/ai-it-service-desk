@@ -7,6 +7,8 @@ namespace ServiceDesk.Modules.Identity.Application.Ports;
 /// </summary>
 public interface IUserProfileGateway
 {
+    Task<bool> MustChangePasswordAsync(string userId, CancellationToken cancellationToken);
+
     /// <summary>Tìm kiếm thông tin người dùng theo Id.</summary>
     Task<UserInfo?> FindByIdAsync(string userId, CancellationToken cancellationToken);
 
@@ -22,5 +24,9 @@ public interface IUserProfileGateway
         CancellationToken cancellationToken);
 
     /// <summary>Cập nhật thông tin hồ sơ của người dùng (họ tên hiển thị, số điện thoại).</summary>
-    Task<UserInfo?> UpdateProfileAsync(string userId, string? fullName, string? phoneNumber, CancellationToken cancellationToken);
+    Task<UserInfo?> UpdateProfileAsync(string userId, string? fullName, string? phoneNumber, string? avatarUrl, bool clearAvatar, CancellationToken cancellationToken);
+
+    Task<UserInfo?> SetAvatarAsync(string userId, string? avatarUrl, string? storageKey, CancellationToken cancellationToken);
+
+    Task<bool> UpdateDepartmentAsync(string userId, Guid? departmentId, DateTime updatedAt, CancellationToken cancellationToken);
 }

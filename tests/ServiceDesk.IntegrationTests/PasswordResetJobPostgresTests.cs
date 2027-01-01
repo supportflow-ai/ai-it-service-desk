@@ -24,6 +24,7 @@ using ServiceDesk.Modules.Identity.Infrastructure.Persistence;
 using ServiceDesk.Modules.Identity.Infrastructure.Security;
 using ServiceDesk.Platform;
 using ServiceDesk.SharedKernel.Application.Abstractions;
+using Moq;
 using Xunit;
 
 namespace ServiceDesk.IntegrationTests;
@@ -49,6 +50,12 @@ public sealed class PasswordResetJobPostgresTests(TicketIdempotencyPostgresFixtu
             BeforeFailure?.Invoke();
             return Failure is null ? Task.CompletedTask : Task.FromException(Failure);
         }
+        public Task SendEmailVerificationCodeAsync(string email, string code, DateTime expiresAt, CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Codes.Enqueue(code);
+            return Failure is null ? Task.CompletedTask : Task.FromException(Failure);
+        }
     }
 
     private ServiceProvider Provider(Clock clock, IOtpSender sender, RecordingLoggerProvider? logs = null, Action? onClaim = null)
@@ -61,6 +68,7 @@ public sealed class PasswordResetJobPostgresTests(TicketIdempotencyPostgresFixtu
         var services = new ServiceCollection().AddLogging();
         if (logs is not null) services.AddLogging(logging => logging.AddProvider(logs));
         services.AddPersistence(config).AddIdentityStores().AddIdentityModule(config);
+        services.AddSingleton<IObjectStorageService>(Mock.Of<IObjectStorageService>());
         services.AddDataProtection().UseEphemeralDataProtectionProvider();
         if (onClaim is not null)
             services.AddDbContext<ApplicationDbContext>(options => options.LogTo(
@@ -133,7 +141,7 @@ public sealed class PasswordResetJobPostgresTests(TicketIdempotencyPostgresFixtu
     {
         await using var scope = provider.CreateAsyncScope();
         var email = $"delivery-{Guid.NewGuid():N}@test.invalid";
-        var result = await scope.ServiceProvider.GetRequiredService<IAuthAccountGateway>().CreateRequesterAsync(email, "Test@1234", null, default);
+        var result = await scope.ServiceProvider.GetRequiredService<IAuthAccountGateway>().CreateRequesterAsync(email, "Test@1234", null, true, default);
         Assert.NotNull(result.User);
         return email;
     }
@@ -198,12 +206,7 @@ public sealed class PasswordResetJobPostgresTests(TicketIdempotencyPostgresFixtu
         var requests = Enumerable.Range(0, 16).Select(async i => { await gate.Task; return await EnqueueAsync(provider, $"racing-{i}@test.invalid"); }).ToArray();
         gate.SetResult();
         Assert.Single(await Task.WhenAll(requests), admitted => admitted);
-        await using var host = fixture.First!.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
-        {
-            foreach (var descriptor in services.Where(d => d.ServiceType == typeof(IHostedService) &&
-                         d.ImplementationType?.Name == "PasswordResetQueueProcessor").ToArray()) services.Remove(descriptor);
-        }));
-        using var client = host.CreateClient();
+        using var client = fixture.First!.CreateClient();
         var known = await UserAsync(provider);
         using var one = await client.PostAsJsonAsync("/api/auth/forgot-password", new { email = known });
         using var two = await client.PostAsJsonAsync("/api/auth/forgot-password", new { email = "unknown@test.invalid" });

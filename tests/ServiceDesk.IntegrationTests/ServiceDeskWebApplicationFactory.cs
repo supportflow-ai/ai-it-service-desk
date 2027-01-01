@@ -18,7 +18,7 @@ namespace ServiceDesk.IntegrationTests;
 /// </summary>
 public class ServiceDeskWebApplicationFactory : WebApplicationFactory<ServiceDesk.Api.Program>, IAsyncLifetime
 {
-    private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder("postgres:17-alpine")
+    private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder(TestPostgresImages.PgVector17)
         .WithDatabase("servicedesk_test")
         .WithUsername("test")
         .WithPassword("test")
@@ -34,7 +34,8 @@ public class ServiceDeskWebApplicationFactory : WebApplicationFactory<ServiceDes
         {
             config.AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["Database:ConnectionString"] = _postgres.GetConnectionString()
+                ["Database:ConnectionString"] = _postgres.GetConnectionString(),
+                ["Auth:RequireEmailVerification"] = "false"
             });
         });
 
@@ -89,12 +90,13 @@ public class ServiceDeskWebApplicationFactory : WebApplicationFactory<ServiceDes
             => Task.FromResult<StoredObject?>(null);
         public Task<StorageObjectPage> ListAsync(string bucket, string prefix, string? continuationToken, CancellationToken cancellationToken = default) => Task.FromResult(new StorageObjectPage([], null));
         public Task<byte[]> ReadAsync(string bucket, string key, string expectedETag, int maxBytes, CancellationToken cancellationToken = default) => throw new NotSupportedException("Use the storage/scanner fixture for content tests.");
+        public Task<byte[]> ReadPrefixAsync(string bucket, string key, string expectedETag, int maxBytes, CancellationToken cancellationToken = default) => throw new NotSupportedException("Use the storage/scanner fixture for content tests.");
         public Task CopyAsync(string bucket, string source, string destination, string expectedETag, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task DeleteAsync(string bucket, string key, CancellationToken cancellationToken = default) => Task.CompletedTask;
 
         public Task<string> GetPresignedDownloadUrlAsync(
             string bucketName, string objectName, int expiryInSeconds = 300,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default, bool inline = false)
             => Task.FromResult($"https://test-storage/{bucketName}/{objectName}");
     }
 }

@@ -10,7 +10,7 @@ internal static class PasswordResetEmail
 {
     public const string Subject = "Mã đặt lại mật khẩu SupportFlow";
 
-    public static MailMessage Create(SmtpEmailOptions options, string recipient, string code, DateTime expiresAt)
+    public static MailMessage Create(SmtpEmailOptions options, string recipient, string code, DateTime expiresAt, string subject = Subject)
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentException.ThrowIfNullOrWhiteSpace(recipient);
@@ -29,7 +29,7 @@ internal static class PasswordResetEmail
         var message = new MailMessage
         {
             From = new MailAddress(options.FromAddress, options.FromName, Encoding.UTF8),
-            Subject = Subject,
+            Subject = subject,
             SubjectEncoding = Encoding.UTF8,
             Body = body,
             BodyEncoding = Encoding.UTF8,

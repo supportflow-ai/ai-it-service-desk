@@ -12,5 +12,6 @@ public record ArticleDraftDto(
     uint Revision,
     IReadOnlyList<string> Tags,
     DateTime CreatedAt,
-    DateTime UpdatedAt
+    DateTime UpdatedAt,
+    ArticleVisibility Visibility = ArticleVisibility.Public
 );

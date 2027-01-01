@@ -3,7 +3,7 @@ using ServiceDesk.SharedKernel.Application.Abstractions;
 namespace ServiceDesk.Modules.AIAssistance.Infrastructure;
 
 /// <summary>Ngắt gọi trong 30 giây sau ba lỗi liên tiếp; tối đa tám lượt AI đồng thời trên mỗi host, dùng chung giữa các scope.</summary>
-internal sealed class ClassificationCircuit(IClock clock)
+internal class ClassificationCircuit(IClock clock)
 {
     private readonly object _sync = new();
     private int _failures;

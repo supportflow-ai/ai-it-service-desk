@@ -61,16 +61,20 @@ public static partial class TicketEndpoints
         // GET /api/tickets/{id}/timeline: Lấy dòng hoạt động & trao đổi
         group.MapGet("/{id:guid}/timeline", async (
             Guid id,
+            [FromQuery] DateTime? beforeCreatedAt,
+            [FromQuery] Guid? beforeId,
+            [FromQuery] int? limit,
             [FromServices] IGetTicketTimeline getTicketTimeline,
             CancellationToken ct) =>
         {
-            var timeline = await getTicketTimeline.ExecuteAsync(new(id), ct);
+            var timeline = await getTicketTimeline.ExecuteAsync(new(id, beforeCreatedAt, beforeId, limit), ct);
             return Results.Ok(timeline);
         })
         .WithName("GetTicketTimeline")
         .RequireAuthorization(PolicyNames.RequireRequester)
         .Produces<IReadOnlyList<TimelineItemDto>>(StatusCodes.Status200OK)
         .Produces(StatusCodes.Status401Unauthorized)
+        .Produces(StatusCodes.Status400BadRequest)
         .Produces(StatusCodes.Status404NotFound);
     }
 

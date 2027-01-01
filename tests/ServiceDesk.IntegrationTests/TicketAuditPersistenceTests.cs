@@ -21,12 +21,14 @@ public sealed class TicketAuditPersistenceTests(TicketIdempotencyPostgresFixture
         var agent = Guid.NewGuid();
         await using var context = fixture.CreateContext();
         var writer = new PostgresTicketWriter(context);
+        await using var transaction = await context.Database.BeginTransactionAsync();
         var ticket = (await writer.GetForUpdateAsync(id, new TicketReadScope.AllTickets(), default))!;
         var previousRevision = writer.GetRevision(ticket);
         ticket.Assign(agent, Now);
         var audit = Audit(ticket.Id, agent);
 
         var result = await writer.UpdateTicketWithAuditAsync(ticket, audit, default);
+        await transaction.CommitAsync();
 
         Assert.NotEqual(previousRevision, result.Revision);
         await using var verification = fixture.CreateContext();
@@ -57,9 +59,14 @@ public sealed class TicketAuditPersistenceTests(TicketIdempotencyPostgresFixture
             await using (var context = fixture.CreateContext())
             {
                 var writer = new PostgresTicketWriter(context);
+                await using var transaction = await context.Database.BeginTransactionAsync();
                 var ticket = (await writer.GetForUpdateAsync(id, new TicketReadScope.AllTickets(), default))!;
                 ticket.Assign(Guid.NewGuid(), Now);
-                var exception = await Record.ExceptionAsync(() => writer.UpdateTicketWithAuditAsync(ticket, Audit(id), default));
+                var exception = await Record.ExceptionAsync(async () =>
+                {
+                    await writer.UpdateTicketWithAuditAsync(ticket, Audit(id), default);
+                    await transaction.CommitAsync();
+                });
                 Assert.NotNull(exception);
                 var databaseError = exception as PostgresException ?? exception.InnerException as PostgresException;
                 Assert.NotNull(databaseError);
@@ -90,12 +97,14 @@ public sealed class TicketAuditPersistenceTests(TicketIdempotencyPostgresFixture
         await using var second = fixture.CreateContext();
         var firstWriter = new PostgresTicketWriter(first);
         var secondWriter = new PostgresTicketWriter(second);
+        await using var firstTransaction = await first.Database.BeginTransactionAsync();
+        var stale = await second.Tickets.SingleAsync(value => value.Id == id);
         var winner = (await firstWriter.GetForUpdateAsync(id, new TicketReadScope.AllTickets(), default))!;
-        var stale = (await secondWriter.GetForUpdateAsync(id, new TicketReadScope.AllTickets(), default))!;
         var agent = Guid.NewGuid();
         winner.Assign(agent, Now);
         var firstAudit = Audit(id, agent);
         await firstWriter.UpdateTicketWithAuditAsync(winner, firstAudit, default);
+        await firstTransaction.CommitAsync();
         stale.Assign(Guid.NewGuid(), Now);
         var staleAudit = Audit(id);
 
@@ -113,14 +122,36 @@ public sealed class TicketAuditPersistenceTests(TicketIdempotencyPostgresFixture
         var id = await CreateTicketAsync();
         await using var context = fixture.CreateContext();
         var writer = new PostgresTicketWriter(context);
+        await using var transaction = await context.Database.BeginTransactionAsync();
         var ticket = (await writer.GetForUpdateAsync(id, new TicketReadScope.AllTickets(), default))!;
         ticket.Assign(Guid.NewGuid(), Now);
 
         await Assert.ThrowsAsync<ArgumentException>(() => writer.UpdateTicketWithAuditAsync(ticket, Audit(Guid.NewGuid()), default));
+        await transaction.RollbackAsync();
 
         await using var verification = fixture.CreateContext();
         Assert.Equal(TicketStatus.Submitted, (await verification.Tickets.SingleAsync(value => value.Id == id)).Status);
         Assert.False(await verification.TicketComments.AnyAsync(value => value.TicketId == id));
+    }
+
+    [Fact]
+    public async Task ExplicitScopeDisposesTransactionAndReleasesTicketLockAfterException()
+    {
+        var id = await CreateTicketAsync();
+        await using var context = fixture.CreateContext();
+        var writer = new PostgresTicketWriter(context);
+        var transactionScope = new PostgresTicketTransactionScope(context);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => transactionScope.ExecuteAsync<object?>(async ct =>
+        {
+            Assert.NotNull(await writer.GetForUpdateAsync(id, new TicketReadScope.AllTickets(), ct));
+            throw new InvalidOperationException("Injected post-lock failure.");
+        }));
+
+        Assert.Null(context.Database.CurrentTransaction);
+        await using var secondConnection = fixture.CreateContext();
+        Assert.Equal(1, await secondConnection.Tickets.Where(ticket => ticket.Id == id)
+            .ExecuteUpdateAsync(update => update.SetProperty(ticket => ticket.Title, "Lock released")));
     }
 
     private async Task<Guid> CreateTicketAsync()

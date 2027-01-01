@@ -7,15 +7,22 @@ public sealed class ArticleVersion
 {
     private ArticleVersion() { }
 
+    public ArticleVersion(Guid id, Guid articleId, int versionNumber, string title, string content, Guid publishedById, DateTime publishedAt)
+        : this(id, articleId, versionNumber, title, content, ArticleVisibility.Public, publishedById, publishedAt)
+    {
+    }
+
     public ArticleVersion(
         Guid id,
         Guid articleId,
         int versionNumber,
         string title,
         string content,
+        ArticleVisibility visibility,
         Guid publishedById,
         DateTime publishedAt)
     {
+        if (!Enum.IsDefined(visibility)) throw new ArgumentException("Visibility is invalid.", nameof(visibility));
         if (id == Guid.Empty)
         {
             throw new ArgumentException("Version ID is required.", nameof(id));
@@ -53,6 +60,7 @@ public sealed class ArticleVersion
         VersionNumber = versionNumber;
         Title = normalizedTitle;
         Content = normalizedContent;
+        Visibility = visibility;
         PublishedById = publishedById;
         PublishedAt = publishedAt;
     }
@@ -62,6 +70,7 @@ public sealed class ArticleVersion
     public int VersionNumber { get; private set; }
     public string Title { get; private set; } = string.Empty;
     public string Content { get; private set; } = string.Empty;
+    public ArticleVisibility Visibility { get; private set; }
     public Guid PublishedById { get; private set; }
     public DateTime PublishedAt { get; private set; }
 }

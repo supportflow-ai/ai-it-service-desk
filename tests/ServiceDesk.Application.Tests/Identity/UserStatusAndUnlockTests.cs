@@ -43,13 +43,13 @@ public class UserStatusAndUnlockTests
         var actorId = Guid.NewGuid().ToString();
         var user = Mock.Of<ICurrentUser>(u => u.IsAuthenticated && u.UserId == actorId && u.IsInRole(RoleNames.Admin));
         var gateway = new Mock<IUserAdminGateway>();
-        gateway.Setup(g => g.UnlockUserAsync(targetId.ToString(), It.IsAny<CancellationToken>()))
+        gateway.Setup(g => g.UnlockUserAsync(targetId.ToString(), It.IsAny<CancellationToken>(), actorId))
             .ReturnsAsync(IdentityOperationResult.Success());
 
         var sut = new UnlockUserUseCase(gateway.Object, user);
         var result = await sut.ExecuteAsync(targetId);
 
         result.Succeeded.Should().BeTrue();
-        gateway.Verify(g => g.UnlockUserAsync(targetId.ToString(), It.IsAny<CancellationToken>()), Times.Once);
+        gateway.Verify(g => g.UnlockUserAsync(targetId.ToString(), It.IsAny<CancellationToken>(), actorId), Times.Once);
     }
 }

@@ -154,6 +154,30 @@ public async Task<byte[]> ReadAsync(string bucket, string key, string expectedET
         return data.ToArray();
     }
 
+    public async Task<byte[]> ReadPrefixAsync(string bucket, string key, string expectedETag, int maxBytes, CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxBytes);
+        if (string.IsNullOrWhiteSpace(expectedETag)) throw new ArgumentException("ETag is required.", nameof(expectedETag));
+        using var response = await EnsureClient().GetObjectAsync(new GetObjectRequest
+        {
+            BucketName = string.IsNullOrWhiteSpace(bucket) ? DefaultBucket : bucket,
+            Key = key,
+            EtagToMatch = expectedETag,
+            ByteRange = new ByteRange(0, maxBytes - 1)
+        }, cancellationToken);
+        if (response.ContentLength <= 0 || response.ContentLength > maxBytes)
+            throw new ArgumentException("Kích thước phần đầu của tệp thực tế không hợp lệ.");
+        using var data = new MemoryStream(maxBytes);
+        var buffer = new byte[maxBytes];
+        int read;
+        while ((read = await response.ResponseStream.ReadAsync(buffer, cancellationToken)) != 0)
+        {
+            if (data.Length + read > maxBytes) throw new ArgumentException("Kích thước phần đầu của tệp thực tế không hợp lệ.");
+            await data.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+        }
+        return data.ToArray();
+    }
+
     public async Task CopyAsync(
         string bucket,
         string source,
@@ -214,7 +238,8 @@ public async Task<byte[]> ReadAsync(string bucket, string key, string expectedET
         string bucketName,
         string objectName,
         int expiryInSeconds = 300,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool inline = false)
     {
         var client = EnsureClient();
         var effectiveExpiry = expiryInSeconds > 0 ? expiryInSeconds : _options.DownloadExpirySeconds;
@@ -228,7 +253,7 @@ public async Task<byte[]> ReadAsync(string bucket, string key, string expectedET
             Protocol = _options.Endpoint.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ? Protocol.HTTP : Protocol.HTTPS,
             ResponseHeaderOverrides = new ResponseHeaderOverrides
             {
-                ContentDisposition = "attachment"
+                ContentDisposition = inline ? "inline" : "attachment"
             }
         };
 

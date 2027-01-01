@@ -43,9 +43,11 @@ public static partial class TicketEndpoints
             IGetMyTickets getMyTickets,
             CancellationToken ct,
             int page = 1,
-            int pageSize = 10) =>
+            int pageSize = 10,
+            string? query = null,
+            int? status = null) =>
         {
-            var tickets = await getMyTickets.ExecuteAsync(new(page, pageSize), ct);
+            var tickets = await getMyTickets.ExecuteAsync(new(page, pageSize, query, status), ct);
             return Results.Ok(tickets);
         })
         .WithName("GetMyTickets")
@@ -65,9 +67,12 @@ public static partial class TicketEndpoints
             string? scope = null,
             string? priority = null,
             bool sortByPriority = false,
-            string? slaStatus = null) =>
+            string? slaStatus = null,
+            string? query = null,
+            Guid? teamId = null,
+            Guid? assigneeId = null) =>
         {
-            var tickets = await getAgentQueue.ExecuteAsync(new(status, category, scope, page, pageSize, priority, sortByPriority, slaStatus), ct);
+            var tickets = await getAgentQueue.ExecuteAsync(new(status, category, scope, page, pageSize, priority, sortByPriority, slaStatus, query, teamId, assigneeId), ct);
             return Results.Ok(tickets);
         })
         .WithName("GetAgentQueue")

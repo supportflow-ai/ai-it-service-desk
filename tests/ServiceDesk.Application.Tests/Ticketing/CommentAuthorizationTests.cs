@@ -27,6 +27,10 @@ public sealed class CommentAuthorizationTests
         _clock.SetupGet(clock => clock.UtcNow).Returns(_now);
         _timeline.Setup(store => store.FindRecentDuplicateAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((TimelineItemDto?)null);
+        _timeline.Setup(store => store.ExecuteScopedAsync(_writer.Object, It.IsAny<Guid>(), It.IsAny<TicketReadScope>(),
+                It.IsAny<Func<Ticket, Task<TimelineItemDto>>>(), It.IsAny<CancellationToken>()))
+            .Returns(async (ITicketWriter writer, Guid id, TicketReadScope scope, Func<Ticket, Task<TimelineItemDto>> write, CancellationToken ct) =>
+                await write(await writer.GetForUpdateAsync(id, scope, ct) ?? throw new KeyNotFoundException("Ticket not found.")));
     }
 
     [Theory]
@@ -74,7 +78,7 @@ public sealed class CommentAuthorizationTests
         await Assert.ThrowsAsync<KeyNotFoundException>(() => CreateUseCase().ExecuteAsync(new(ticket.Id, "Không được ghi")));
 
         _directory.VerifyNoOtherCalls();
-        _timeline.VerifyNoOtherCalls();
+        _timeline.Verify(store => store.ExecuteScopedAsync(_writer.Object, ticket.Id, It.IsAny<TicketReadScope>(), It.IsAny<Func<Ticket, Task<TimelineItemDto>>>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -87,7 +91,7 @@ public sealed class CommentAuthorizationTests
         await Assert.ThrowsAsync<KeyNotFoundException>(() => CreateUseCase().ExecuteAsync(new(id, "Không được ghi")));
 
         _directory.VerifyNoOtherCalls();
-        _timeline.VerifyNoOtherCalls();
+        _timeline.Verify(store => store.ExecuteScopedAsync(_writer.Object, id, It.IsAny<TicketReadScope>(), It.IsAny<Func<Ticket, Task<TimelineItemDto>>>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Theory]

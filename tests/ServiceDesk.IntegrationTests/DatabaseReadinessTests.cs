@@ -13,7 +13,7 @@ public sealed class DatabaseReadinessTests
     [Fact]
     public async Task StalledDatabaseBecomesUnhealthyWithinProbeBudgetAndRecovers()
     {
-        await using var postgres = new PostgreSqlBuilder("postgres:17-alpine").Build();
+        await using var postgres = new PostgreSqlBuilder(TestPostgresImages.PgVector17).Build();
         await postgres.StartAsync();
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {

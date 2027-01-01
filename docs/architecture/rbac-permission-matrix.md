@@ -1,6 +1,6 @@
 # Ma trận quyền chính thức
 
-Trạng thái: hiện hành, đối chiếu mã `dev@b3cc19a` ngày 21/11/2026. B1-PR3 đã áp dụng phạm vi đọc và lệnh nhân viên. [Phương án SupportTeam đã chốt](../adr/ADR-016-support-team-routing-and-agent-scope.md#phương-án-supportteam-đã-chốt) mô tả định tuyến và chuyển đội còn chờ triển khai. [Ma trận lịch sử](02-rbac-permission-matrix.md)
+Trạng thái: hiện hành, đối chiếu mã `dev@b3cc19a` ngày 21/11/2026. B1-PR3 đã áp dụng phạm vi đọc và lệnh nhân viên. [Phương án SupportTeam đã chốt](../adr/ADR-016-support-team-routing-and-agent-scope.md#phương-án-supportteam-đã-chốt) mô tả định tuyến và chuyển đội còn chờ triển khai. [Ma trận lịch sử](../archive/proposals/02-rbac-permission-matrix.md)
 
 ## Nhãn trạng thái
 

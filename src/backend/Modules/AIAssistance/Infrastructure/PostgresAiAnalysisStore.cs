@@ -21,6 +21,24 @@ internal sealed class PostgresAiAnalysisStore(DbContext context) : IAiAnalysisSt
         await context.SaveChangesAsync(cancellationToken);
     }
 
+    public async Task AddReplacingPendingAsync(AIAnalysis analysis, CancellationToken cancellationToken = default)
+    {
+        await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+        await context.Database.ExecuteSqlRawAsync("SET LOCAL lock_timeout = '5s'", cancellationToken);
+        var locked = await context.Database.SqlQuery<Guid>(
+                $"SELECT id AS \"Value\" FROM public.ai_analyses WHERE ticket_id = {analysis.TicketId} ORDER BY id FOR UPDATE")
+            .ToListAsync(cancellationToken);
+        List<AIAnalysis> previous = locked.Count == 0
+            ? []
+            : await context.Set<AIAnalysis>().Where(value => locked.Contains(value.Id)).Include(value => value.Suggestions)
+                .ToListAsync(cancellationToken);
+        foreach (var suggestion in previous.SelectMany(value => value.Suggestions)) suggestion.MarkExpired();
+
+        context.Set<AIAnalysis>().Add(analysis);
+        await context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
     public Task<AIAnalysis?> GetLatestAsync(Guid ticketId, CancellationToken cancellationToken = default) =>
         context.Set<AIAnalysis>().AsNoTracking()
             .Include(analysis => analysis.Suggestions)
@@ -53,50 +71,32 @@ internal sealed class PostgresAiAnalysisStore(DbContext context) : IAiAnalysisSt
                     .Where(s => s.Type == SuggestionType.Category)
                     .Select(s => s.ModelScore)
                     .FirstOrDefault()
-            })
-            .AsAsyncEnumerable();
+            });
 
-        var bands = new Dictionary<string, BandCounts>();
-        var succeeded = 0;
-        await foreach (var row in scores.WithCancellation(cancellationToken))
-        {
-            if (row.Outcome == TriageOutcome.Success) succeeded++;
-            var key = ConfidencePolicy.Classify(row.CategoryScore)?.ToString() ?? "Unknown";
-            if (!bands.TryGetValue(key, out var band)) bands[key] = band = new BandCounts();
-            band.Total++;
-            switch (row.Decision)
+        var aggregates = await scores.GroupBy(row => row.CategoryScore == null
+                ? "Unknown"
+                : row.CategoryScore < ConfidencePolicy.LowThreshold
+                    ? "Low"
+                    : row.CategoryScore < ConfidencePolicy.HighThreshold ? "Medium" : "High")
+            .Select(group => new
             {
-                case SuggestionDecision.Accepted: band.Accepted++; break;
-                case SuggestionDecision.Overridden: band.Overridden++; break;
-                case SuggestionDecision.Rejected: band.Rejected++; break;
-                case SuggestionDecision.Pending: band.Pending++; break;
-            }
-        }
-        var total = bands.Values.Sum(b => b.Total);
-        var failed = total - succeeded;
-        var accepted = bands.Values.Sum(b => b.Accepted);
-        var overridden = bands.Values.Sum(b => b.Overridden);
-        var rejected = bands.Values.Sum(b => b.Rejected);
-        var pending = bands.Values.Sum(b => b.Pending);
-        var decided = accepted + overridden + rejected;
-        var acceptanceRate = decided > 0 ? Math.Round((double)accepted / decided * 100.0, 2) : 0.0;
+                Band = group.Key,
+                Total = group.Count(),
+                Succeeded = group.Sum(row => row.Outcome == TriageOutcome.Success ? 1 : 0),
+                Accepted = group.Sum(row => row.Decision == SuggestionDecision.Accepted ? 1 : 0),
+                Overridden = group.Sum(row => row.Decision == SuggestionDecision.Overridden ? 1 : 0),
+                Rejected = group.Sum(row => row.Decision == SuggestionDecision.Rejected ? 1 : 0),
+                Pending = group.Sum(row => row.Decision == SuggestionDecision.Pending ? 1 : 0)
+            })
+            .ToListAsync(cancellationToken);
 
-        var byBand = bands
-            .Select(b => new AiConfidenceBandMetricDto(b.Key, b.Value.Total, b.Value.Accepted,
-                b.Value.Overridden, b.Value.Rejected, b.Value.Pending))
-            .OrderBy(m => m.Band, StringComparer.Ordinal)
+        var succeeded = aggregates.Sum(band => band.Succeeded);
+        var byBand = aggregates
+            .Select(band => new AiConfidenceBandMetricDto(band.Band, band.Total, band.Accepted,
+                band.Overridden, band.Rejected, band.Pending))
             .ToArray();
 
-        return new AiPerformanceReportDto(total, succeeded, failed, accepted, overridden, rejected, pending, acceptanceRate, byBand);
-    }
-
-    private sealed class BandCounts
-    {
-        public int Total;
-        public int Accepted;
-        public int Overridden;
-        public int Rejected;
-        public int Pending;
+        return AiPerformanceReportDto.FromBandAggregates(succeeded, byBand);
     }
 
     public async Task<TResult> DecideAsync<TResult>(

@@ -3,5 +3,6 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="..\..\Platform\ServiceDesk.Platform.csproj" />
+    <ProjectReference Include="..\..\Modules\Notifications\ServiceDesk.Modules.Notifications.csproj" />
   </ItemGroup>
 </Project>

@@ -15,7 +15,7 @@ public sealed class PasswordResetJobMigrationTests
     [Fact]
     public async Task UpgradeAddsOnlyTheQueueAndPreservesIdentityOtpAndRefreshData()
     {
-        await using var postgres = new PostgreSqlBuilder("postgres:17-alpine")
+        await using var postgres = new PostgreSqlBuilder(TestPostgresImages.PgVector17)
             .WithDatabase("otp_upgrade_tests").WithUsername("test").WithPassword("test").Build();
         await postgres.StartAsync();
         await using var context = new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>()

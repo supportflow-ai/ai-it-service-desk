@@ -71,6 +71,7 @@ DECLARE
     v_db_name text := current_database();
     v_role record;
     v_count integer;
+    v_name text;
     v_public_owner text;
     v_tbl record;
     v_seq record;
@@ -212,9 +213,19 @@ BEGIN
         FROM pg_class c
         JOIN pg_namespace n ON n.oid = c.relnamespace
         WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND c.relname <> '__EFMigrationsHistory';
-        IF v_count < 23 THEN
-            RAISE EXCEPTION 'Expected at least 23 application tables in public after migrate, found %.', v_count;
+        IF v_count < 32 THEN
+            RAISE EXCEPTION 'Expected at least 32 application tables in public after migrate, found %.', v_count;
         END IF;
+
+        FOREACH v_name IN ARRAY ARRAY[
+            'user_profiles', 'category_routing_rules', 'notifications', 'notification_email_outbox',
+            'article_votes', 'revoked_access_tokens', 'mfa_login_challenges', 'security_audit_logs',
+            'email_verification_codes'
+        ] LOOP
+            IF to_regclass(format('public.%I', v_name)) IS NULL THEN
+                RAISE EXCEPTION 'Required application table public.% is missing.', v_name;
+            END IF;
+        END LOOP;
 
         SELECT count(*) INTO v_count
         FROM pg_class c
@@ -227,9 +238,16 @@ BEGIN
         SELECT count(*) INTO v_count
         FROM pg_proc p
         JOIN pg_namespace n ON n.oid = p.pronamespace
-        WHERE n.nspname = 'public';
+        WHERE n.nspname = 'public'
+          AND NOT EXISTS (
+        SELECT 1 FROM pg_depend d WHERE d.objid = p.oid AND d.classid = 'pg_proc'::regclass AND d.deptype = 'e'
+          );
         IF v_count < 2 THEN
-            RAISE EXCEPTION 'Expected at least 2 functions in public after migrate, found %.', v_count;
+            RAISE EXCEPTION 'Expected at least 2 application functions in public after migrate, found %.', v_count;
+        END IF;
+
+        IF NOT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'vector') THEN
+            RAISE EXCEPTION 'Expected pgvector extension (vector) to be installed.';
         END IF;
 
         -- All tables and sequences in public must be owned by servicedesk_migrator.
@@ -243,11 +261,14 @@ BEGIN
             RAISE EXCEPTION 'Found % tables/sequences/views in public not owned by servicedesk_migrator.', v_count;
         END IF;
 
-        -- All functions in public must be owned by servicedesk_migrator.
+        -- All application (non-extension) functions in public must be owned by servicedesk_migrator.
         SELECT count(*) INTO v_count
         FROM pg_proc p
         JOIN pg_namespace n ON n.oid = p.pronamespace
         WHERE n.nspname = 'public'
+          AND NOT EXISTS (
+              SELECT 1 FROM pg_depend d WHERE d.objid = p.oid AND d.classid = 'pg_proc'::regclass AND d.deptype = 'e'
+          )
           AND pg_get_userbyid(p.proowner) <> 'servicedesk_migrator';
         IF v_count <> 0 THEN
             RAISE EXCEPTION 'Found % functions in public not owned by servicedesk_migrator.', v_count;

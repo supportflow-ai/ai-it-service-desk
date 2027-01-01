@@ -7,6 +7,7 @@ namespace ServiceDesk.Modules.Identity.Application.Auth;
 public interface IRegisterUser
 {
     Task<AuthResult> ExecuteAsync(RegisterRequest request, CancellationToken cancellationToken = default);
+    Task<AuthResult> ExecuteAsync(RegisterRequest request, CancellationToken cancellationToken, bool requireEmailVerification);
 }
 
 /// <summary>
@@ -19,7 +20,10 @@ internal sealed class RegisterUserUseCase(
     IAccessTokenIssuer tokens,
     IRegistrationPolicy? registrationPolicy = null) : IRegisterUser
 {
-    public async Task<AuthResult> ExecuteAsync(RegisterRequest request, CancellationToken cancellationToken = default)
+    public Task<AuthResult> ExecuteAsync(RegisterRequest request, CancellationToken cancellationToken = default) =>
+        ExecuteAsync(request, cancellationToken, false);
+
+    public async Task<AuthResult> ExecuteAsync(RegisterRequest request, CancellationToken cancellationToken, bool requireEmailVerification)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (registrationPolicy is not null && !registrationPolicy.IsAllowed(request.Email, out var policyError))
@@ -27,9 +31,11 @@ internal sealed class RegisterUserUseCase(
             return AuthResult.Failed([policyError ?? "Không được phép tự đăng ký tài khoản."]);
         }
 
-        var result = await accounts.CreateRequesterAsync(request.Email, request.Password, request.FullName, cancellationToken);
+        var result = await accounts.CreateRequesterAsync(request.Email, request.Password, request.FullName, !requireEmailVerification, cancellationToken);
         if (result.User is null) return AuthResult.Failed(result.Errors);
         var user = result.User;
-        return AuthResult.Success(tokens.GenerateToken(user), user);
+        return requireEmailVerification
+            ? new AuthResult { Succeeded = true, User = user, RequiresEmailVerification = true }
+            : AuthResult.Success(tokens.GenerateToken(user), user);
     }
 }

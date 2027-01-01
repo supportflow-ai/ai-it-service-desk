@@ -128,7 +128,7 @@ public sealed class SearchAndReadArticleUseCaseTests
     public async Task SearchKnowledge_RejectsPagesWhoseOffsetOverflows(int page, int pageSize, bool accepted)
     {
         _user.Setup(u => u.IsInRole(It.IsAny<string>())).Returns(false);
-        _queries.Setup(q => q.SearchPublishedAsync(It.IsAny<string?>(), It.IsAny<string?>(), page, pageSize, It.IsAny<CancellationToken>()))
+        _queries.Setup(q => q.SearchPublishedAsync(It.IsAny<string?>(), It.IsAny<string?>(), page, pageSize, It.IsAny<CancellationToken>(), _agentId))
             .ReturnsAsync(new PagedArticleResult([], page, pageSize, 0, 0));
         var useCase = new SearchKnowledgeUseCase(_queries.Object, _user.Object);
         var query = new SearchKnowledgeQuery(Page: page, PageSize: pageSize);
@@ -136,7 +136,7 @@ public sealed class SearchAndReadArticleUseCaseTests
         if (accepted)
         {
             await useCase.ExecuteAsync(query);
-            _queries.Verify(q => q.SearchPublishedAsync(It.IsAny<string?>(), It.IsAny<string?>(), page, pageSize, It.IsAny<CancellationToken>()), Times.Once);
+            _queries.Verify(q => q.SearchPublishedAsync(It.IsAny<string?>(), It.IsAny<string?>(), page, pageSize, It.IsAny<CancellationToken>(), _agentId), Times.Once);
         }
         else
         {
@@ -146,13 +146,23 @@ public sealed class SearchAndReadArticleUseCaseTests
     }
 
     [Fact]
+    public async Task SearchKnowledge_RejectsQueryLongerThan200Characters()
+    {
+        var useCase = new SearchKnowledgeUseCase(_queries.Object, _user.Object);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => useCase.ExecuteAsync(new SearchKnowledgeQuery(Query: new string('x', 201))));
+
+        _queries.VerifyNoOtherCalls();
+    }
+
+    [Fact]
     public async Task SearchKnowledge_WhenRequesterSearches_CallsSearchPublishedAndIgnoresStatusFilter()
     {
         _user.Setup(u => u.IsInRole(RoleNames.Agent)).Returns(false);
         _user.Setup(u => u.IsInRole(RoleNames.Admin)).Returns(false);
 
         var pagedResult = new PagedArticleResult([], 1, 10, 0, 0);
-        _queries.Setup(q => q.SearchPublishedAsync("network", "vpn", 1, 10, It.IsAny<CancellationToken>()))
+        _queries.Setup(q => q.SearchPublishedAsync("network", "vpn", 1, 10, It.IsAny<CancellationToken>(), _agentId))
             .ReturnsAsync(pagedResult);
 
         var useCase = new SearchKnowledgeUseCase(_queries.Object, _user.Object);
@@ -161,8 +171,8 @@ public sealed class SearchAndReadArticleUseCaseTests
         var result = await useCase.ExecuteAsync(query);
 
         Assert.NotNull(result);
-        _queries.Verify(q => q.SearchPublishedAsync("network", "vpn", 1, 10, It.IsAny<CancellationToken>()), Times.Once);
-        _queries.Verify(q => q.SearchStaffAsync(It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<ArticleStatus?>(), It.IsAny<KnowledgeReadScope>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Never);
+        _queries.Verify(q => q.SearchPublishedAsync("network", "vpn", 1, 10, It.IsAny<CancellationToken>(), _agentId), Times.Once);
+        _queries.Verify(q => q.SearchStaffAsync(It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<ArticleStatus?>(), It.IsAny<ArticleVisibility?>(), It.IsAny<KnowledgeReadScope>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
@@ -174,7 +184,7 @@ public sealed class SearchAndReadArticleUseCaseTests
         _user.SetupGet(u => u.IsAuthenticated).Returns(true);
 
         var pagedResult = new PagedArticleResult([], 2, 20, 0, 0);
-        _queries.Setup(q => q.SearchStaffAsync("printer", "hardware", ArticleStatus.Draft, It.IsAny<KnowledgeReadScope.Author>(), 2, 20, It.IsAny<CancellationToken>()))
+        _queries.Setup(q => q.SearchStaffAsync("printer", "hardware", ArticleStatus.Draft, null, It.IsAny<KnowledgeReadScope.Author>(), 2, 20, It.IsAny<CancellationToken>()))
             .ReturnsAsync(pagedResult);
 
         var useCase = new SearchKnowledgeUseCase(_queries.Object, _user.Object);
@@ -183,7 +193,7 @@ public sealed class SearchAndReadArticleUseCaseTests
         var result = await useCase.ExecuteAsync(query);
 
         Assert.NotNull(result);
-        _queries.Verify(q => q.SearchStaffAsync("printer", "hardware", ArticleStatus.Draft, It.Is<KnowledgeReadScope.Author>(s => s.AuthorId == _agentId), 2, 20, default), Times.Once);
+        _queries.Verify(q => q.SearchStaffAsync("printer", "hardware", ArticleStatus.Draft, null, It.Is<KnowledgeReadScope.Author>(s => s.AuthorId == _agentId), 2, 20, default), Times.Once);
         _queries.Verify(q => q.SearchPublishedAsync(It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
@@ -194,7 +204,7 @@ public sealed class SearchAndReadArticleUseCaseTests
         _user.Setup(u => u.IsInRole(RoleNames.Admin)).Returns(true);
 
         var pagedResult = new PagedArticleResult([], 1, 10, 0, 0);
-        _queries.Setup(q => q.SearchStaffAsync("test", "tag1", ArticleStatus.Draft, It.IsAny<KnowledgeReadScope.Staff>(), 1, 10, It.IsAny<CancellationToken>()))
+        _queries.Setup(q => q.SearchStaffAsync("test", "tag1", ArticleStatus.Draft, null, It.IsAny<KnowledgeReadScope.Staff>(), 1, 10, It.IsAny<CancellationToken>()))
             .ReturnsAsync(pagedResult);
 
         var useCase = new SearchKnowledgeUseCase(_queries.Object, _user.Object);
@@ -203,7 +213,7 @@ public sealed class SearchAndReadArticleUseCaseTests
         var result = await useCase.ExecuteAsync(query);
 
         Assert.NotNull(result);
-        _queries.Verify(q => q.SearchStaffAsync("test", "tag1", ArticleStatus.Draft, It.IsAny<KnowledgeReadScope.Staff>(), 1, 10, default), Times.Once);
+        _queries.Verify(q => q.SearchStaffAsync("test", "tag1", ArticleStatus.Draft, null, It.IsAny<KnowledgeReadScope.Staff>(), 1, 10, default), Times.Once);
     }
 
     [Fact]
@@ -214,7 +224,7 @@ public sealed class SearchAndReadArticleUseCaseTests
         _user.SetupGet(u => u.IsAuthenticated).Returns(true);
 
         var pagedResult = new PagedArticleResult([], 1, 100, 0, 0);
-        _queries.Setup(q => q.SearchStaffAsync(null, null, null, It.IsAny<KnowledgeReadScope>(), 1, 100, It.IsAny<CancellationToken>()))
+        _queries.Setup(q => q.SearchStaffAsync(null, null, null, null, It.IsAny<KnowledgeReadScope>(), 1, 100, It.IsAny<CancellationToken>()))
             .ReturnsAsync(pagedResult);
 
         var useCase = new SearchKnowledgeUseCase(_queries.Object, _user.Object);
@@ -223,7 +233,7 @@ public sealed class SearchAndReadArticleUseCaseTests
         var result = await useCase.ExecuteAsync(query);
 
         Assert.NotNull(result);
-        _queries.Verify(q => q.SearchStaffAsync(null, null, null, It.IsAny<KnowledgeReadScope>(), 1, 100, default), Times.Once);
+        _queries.Verify(q => q.SearchStaffAsync(null, null, null, null, It.IsAny<KnowledgeReadScope>(), 1, 100, default), Times.Once);
     }
 
     [Fact]
@@ -235,7 +245,7 @@ public sealed class SearchAndReadArticleUseCaseTests
         _user.SetupGet(u => u.IsAuthenticated).Returns(true);
 
         var pagedResult = new PagedArticleResult([], 1, 10, 0, 0);
-        _queries.Setup(q => q.SearchStaffAsync(It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<ArticleStatus?>(), It.IsAny<KnowledgeReadScope>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+        _queries.Setup(q => q.SearchStaffAsync(It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<ArticleStatus?>(), It.IsAny<ArticleVisibility?>(), It.IsAny<KnowledgeReadScope>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(pagedResult);
 
         var useCase = new SearchKnowledgeUseCase(_queries.Object, _user.Object);
@@ -245,6 +255,7 @@ public sealed class SearchAndReadArticleUseCaseTests
 
         Assert.NotNull(result);
         _queries.Verify(q => q.SearchStaffAsync(
+            null,
             null,
             null,
             null,

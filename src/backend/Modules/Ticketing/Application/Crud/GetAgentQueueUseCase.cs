@@ -15,7 +15,10 @@ public sealed record GetAgentQueueQuery(
     int PageSize = 10,
     string? Priority = null,
     bool SortByPriority = false,
-    string? SlaStatus = null);
+    string? SlaStatus = null,
+    string? Query = null,
+    Guid? TeamId = null,
+    Guid? AssigneeId = null);
 
 /// <summary>Hợp đồng use case lấy danh sách vé trong hàng đợi của Agent.</summary>
 public interface IGetAgentQueue
@@ -57,6 +60,8 @@ internal sealed class GetAgentQueueUseCase(ITicketQueries queries, ICurrentUser 
             throw new ArgumentException("slaStatus must be one of All, OnTrack, AtRisk, Breached");
         }
 
+        var search = GetMyTicketsUseCase.NormalizeQuery(query.Query);
+
         var readScope = TicketPermissions.ReadScopeFor(currentUser, actorId);
         var now = clock.UtcNow.UtcDateTime;
 
@@ -72,6 +77,9 @@ internal sealed class GetAgentQueueUseCase(ITicketQueries queries, ICurrentUser 
             query.PageSize,
             query.SlaStatus,
             now,
+            search,
+            query.TeamId,
+            query.AssigneeId,
             cancellationToken);
     }
 }

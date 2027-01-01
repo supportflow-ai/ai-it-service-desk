@@ -27,25 +27,29 @@ public interface ICancelTicket
 internal sealed class CancelTicketUseCase(
     ITicketWriter writer,
     ICurrentUser currentUser,
-    IClock clock) : ICancelTicket
+    IClock clock,
+    ITicketTransactionScope? transactionScope = null) : ICancelTicket
 {
     public async Task<TicketDto> ExecuteAsync(CancelTicketCommand command, CancellationToken cancellationToken = default)
     {
         var actorId = TicketActor.RequireId(currentUser);
         ArgumentNullException.ThrowIfNull(command);
 
-        var scope = TicketPermissions.OwnerScopeFor(currentUser, actorId);
-        var ticket = await writer.GetForUpdateAsync(command.Id, scope, cancellationToken);
-        if (ticket == null || !TicketPermissions.CanActAsOwner(ticket, actorId, currentUser))
+        return await TicketTransactionScope.RunAsync(transactionScope, async _ =>
         {
-            throw new KeyNotFoundException("Ticket not found or outside access scope.");
-        }
+            var scope = TicketPermissions.OwnerScopeFor(currentUser, actorId);
+            var ticket = await writer.GetForUpdateAsync(command.Id, scope, cancellationToken);
+            if (ticket == null || !TicketPermissions.CanActAsOwner(ticket, actorId, currentUser))
+            {
+                throw new KeyNotFoundException("Ticket not found or outside access scope.");
+            }
 
-        TicketCommandGuard.RequireCurrentRevision(writer, ticket, command.ExpectedRevision);
+            TicketCommandGuard.RequireCurrentRevision(writer, ticket, command.ExpectedRevision);
 
-        var now = clock.UtcNow.UtcDateTime;
-        TicketCommandGuard.ApplyRule(ticket, t => t.Cancel(now));
+            var now = clock.UtcNow.UtcDateTime;
+            TicketCommandGuard.ApplyRule(ticket, t => t.Cancel(now));
 
-        return await TicketCommandGuard.SaveWithSystemAuditAsync(writer, ticket, actorId, "Yêu cầu đã được hủy bỏ.", now, cancellationToken);
-    }
+            return await TicketCommandGuard.SaveWithSystemAuditAsync(writer, ticket, actorId, "Yêu cầu đã được hủy bỏ.", now, cancellationToken);
+            }, cancellationToken);
+}
 }

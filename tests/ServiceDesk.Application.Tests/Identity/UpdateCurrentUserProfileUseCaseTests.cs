@@ -31,7 +31,7 @@ public sealed class UpdateCurrentUserProfileUseCaseTests
             Roles = ["Requester"]
         };
 
-        _accounts.Setup(a => a.UpdateProfileAsync(_userId.ToString(), "Nguyễn Văn A", "0912345678", It.IsAny<CancellationToken>()))
+        _accounts.Setup(a => a.UpdateProfileAsync(_userId.ToString(), "Nguyễn Văn A", "0912345678", null, false, It.IsAny<CancellationToken>()))
             .ReturnsAsync(expectedUser);
 
         var useCase = new UpdateCurrentUserProfileUseCase(_accounts.Object, _currentUser.Object);
@@ -58,5 +58,82 @@ public sealed class UpdateCurrentUserProfileUseCaseTests
         var command = new UpdateCurrentUserProfileCommand(new string('A', 101), "0912345678");
 
         await Assert.ThrowsAsync<ArgumentException>(() => useCase.ExecuteAsync(command));
+    }
+
+    [Theory]
+    [InlineData("javascript:alert(1)")]
+    [InlineData("data:image/png;base64,AAAA")]
+    [InlineData("file:///tmp/avatar.png")]
+    [InlineData("not a url")]
+    [InlineData("https://example.test/avatar.png\r\nInjected: value")]
+    [InlineData("https://example.test/avatar with space.png")]
+    [InlineData("https://user:pass@example.test/avatar.png")]
+    public async Task ExecuteAsync_RejectsUnsafeAvatarUrl(string avatarUrl)
+    {
+        var useCase = new UpdateCurrentUserProfileUseCase(_accounts.Object, _currentUser.Object);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => useCase.ExecuteAsync(new(null, null, avatarUrl)));
+        _accounts.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_RejectsAvatarUrlLongerThanFiveHundredCharacters()
+    {
+        var useCase = new UpdateCurrentUserProfileUseCase(_accounts.Object, _currentUser.Object);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => useCase.ExecuteAsync(new(null, null, "https://example.test/" + new string('a', 500))));
+        _accounts.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_ValidAvatarUrlIsForwarded()
+    {
+        const string avatarUrl = "https://images.example.test/avatar.png";
+        _accounts.Setup(accounts => accounts.UpdateProfileAsync(_userId.ToString("D"), null, null, avatarUrl, false, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new UserInfo { UserId = _userId.ToString("D"), Email = "person@example.test", AvatarUrl = avatarUrl });
+        var useCase = new UpdateCurrentUserProfileUseCase(_accounts.Object, _currentUser.Object);
+
+        var result = await useCase.ExecuteAsync(new(null, null, avatarUrl));
+
+        Assert.Equal(avatarUrl, result!.AvatarUrl);
+        _accounts.VerifyAll();
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_ClearAvatarIsForwarded()
+    {
+        _accounts.Setup(accounts => accounts.UpdateProfileAsync(_userId.ToString("D"), null, null, null, true, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new UserInfo { UserId = _userId.ToString("D"), Email = "person@example.test" });
+        var useCase = new UpdateCurrentUserProfileUseCase(_accounts.Object, _currentUser.Object);
+
+        var result = await useCase.ExecuteAsync(new(null, null, ClearAvatar: true));
+
+        Assert.Null(result!.AvatarUrl);
+        _accounts.VerifyAll();
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_CannotSetAndClearAvatarTogether()
+    {
+        var useCase = new UpdateCurrentUserProfileUseCase(_accounts.Object, _currentUser.Object);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => useCase.ExecuteAsync(new(null, null,
+            "https://images.example.test/avatar.png", ClearAvatar: true)));
+
+        _accounts.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_StoresCanonicalAbsoluteAvatarUrl()
+    {
+        const string input = "https://IMAGES.EXAMPLE.TEST/avatar.png";
+        const string normalized = "https://images.example.test/avatar.png";
+        _accounts.Setup(accounts => accounts.UpdateProfileAsync(_userId.ToString("D"), null, null, normalized, false, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new UserInfo { UserId = _userId.ToString("D"), Email = "person@example.test", AvatarUrl = normalized });
+        var useCase = new UpdateCurrentUserProfileUseCase(_accounts.Object, _currentUser.Object);
+
+        await useCase.ExecuteAsync(new(null, null, input));
+
+        _accounts.VerifyAll();
     }
 }

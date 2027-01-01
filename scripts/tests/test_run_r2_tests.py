@@ -88,6 +88,7 @@ class R2TestRunnerTests(unittest.TestCase):
         command = call.call_args.args[0]
         self.assertIn("Category=R2Live", command)
         self.assertIn("--no-build", command)
+        self.assertEqual(command[-2:], ["--", "RunConfiguration.TreatNoTestsAsError=true"])
 
         missing_status, missing_call, _ = self.invoke(["--env-file", str(self.root / "absent")], self.valid)
         self.assertEqual(missing_status, 1)
@@ -104,7 +105,17 @@ class R2TestRunnerTests(unittest.TestCase):
             self.assertEqual(dict(os.environ), snapshot)
         self.assertEqual(status, 7)
         self.assertEqual(call.call_args.kwargs["env"]["R2_TEST__Bucket"], "from-process")
-        self.assertEqual(call.call_args.args[0][-2:], ["--logger", "trx;LogFileName=r2-live.trx"])
+        self.assertEqual(call.call_args.args[0][-4:], [
+            "--logger", "trx;LogFileName=r2-live.trx", "--", "RunConfiguration.TreatNoTestsAsError=true"
+        ])
+
+    def test_reuse_existing_runsettings_separator(self):
+        _, call, _ = self.invoke(["--", "--", "RunConfiguration.MaxCpuCount=1"], self.valid)
+        command = call.call_args.args[0]
+        self.assertEqual(command.count("--"), 1)
+        self.assertEqual(command[-2:], [
+            "RunConfiguration.MaxCpuCount=1", "RunConfiguration.TreatNoTestsAsError=true"
+        ])
 
 
 if __name__ == "__main__":

@@ -107,15 +107,9 @@ internal sealed class PostgresTicketWriter(DbContext context) : ITicketWriter
 
     public async Task<Ticket?> GetForUpdateAsync(Guid id, TicketReadScope scope, CancellationToken cancellationToken)
     {
-        if (_context.Database.CurrentTransaction is not null)
-            return await GetLockedForUpdateAsync(id, scope, cancellationToken);
-
-        // Kiểm phạm vi bằng truy vấn không theo dõi, rồi tải thực thể bằng truy vấn thường để EF nạp đúng
-        // concurrency token xmin. (CI: truy vấn có subquery thành viên nhóm trả xmin = 0 cho thực thể được theo dõi.)
-        var inScope = await TicketScopeQuery.Apply(_context.Set<Ticket>().AsNoTracking(), _context, scope)
-            .AnyAsync(t => t.Id == id, cancellationToken);
-        if (!inScope) return null;
-        return await _context.Set<Ticket>().SingleOrDefaultAsync(t => t.Id == id, cancellationToken);
+        if (_context.Database.CurrentTransaction is null)
+            throw new InvalidOperationException("GetForUpdateAsync requires an explicit ticket transaction scope.");
+        return await GetLockedForUpdateAsync(id, scope, cancellationToken);
     }
 
     private async Task<Ticket?> GetLockedForUpdateAsync(Guid id, TicketReadScope scope, CancellationToken cancellationToken)
@@ -162,7 +156,8 @@ internal sealed class PostgresTicketWriter(DbContext context) : ITicketWriter
         try
         {
             await _context.SaveChangesAsync(cancellationToken);
-            return TicketProjection.ToDto(ticket, GetRevision(ticket));
+            var response = TicketProjection.ToDto(ticket, GetRevision(ticket));
+            return response;
         }
         catch (DbUpdateConcurrencyException)
         {

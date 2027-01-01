@@ -1,7 +1,9 @@
 using Moq;
 using ServiceDesk.Modules.Ticketing.Application.Sla;
 using ServiceDesk.Modules.Ticketing.Application.Ports;
+using ServiceDesk.Modules.Ticketing.Application.Common;
 using ServiceDesk.Modules.Ticketing.Domain;
+using ServiceDesk.SharedKernel.Application;
 using ServiceDesk.SharedKernel.Application.Abstractions;
 using Xunit;
 
@@ -239,5 +241,115 @@ public sealed class EvaluateSlaUseCaseTests
             .Callback(() => cancellation.Cancel()).ReturnsAsync(true);
         var useCase = new EvaluateSlaUseCase(_gateway.Object, _clock.Object, batchSize);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => useCase.ExecuteAsync(cancellation.Token));
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_EnqueuesSlaAtRiskWhenRunningClockHasTwentyPercentOrLessRemaining()
+    {
+        var now = _baseTime.UtcDateTime;
+        var ticket = CreateTicketWithSla(now.AddMinutes(-200));
+        ticket.Claim(Guid.NewGuid(), now.AddMinutes(-190));
+        var publisher = new Mock<INotificationPublisher>();
+        _gateway.Setup(g => g.GetActiveSlaTicketsBatchAsync(null, EvaluateSlaUseCase.DefaultBatchSize, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new[] { ticket });
+        _gateway.Setup(g => g.GetActiveSlaTicketsBatchAsync(ticket.Id, EvaluateSlaUseCase.DefaultBatchSize, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<Ticket>());
+
+        await new EvaluateSlaUseCase(_gateway.Object, _clock.Object, notificationPublisher: publisher.Object).ExecuteAsync();
+
+        publisher.Verify(p => p.EnqueueAsync(It.Is<IReadOnlyCollection<NotificationDispatch>>(items =>
+            items.Count == 1 && items.Single().EventType == "SlaAtRisk" &&
+            items.Single().DeduplicationKey == TicketNotificationHelper.SlaAtRiskKey(ticket.Id, "first_response", ticket.AssignedToId!.Value)),
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_EnqueuesResolutionAtRiskForRunningResolutionClock()
+    {
+        var now = _baseTime.UtcDateTime;
+        var ticket = CreateTicketWithSla(now.AddMinutes(-1300));
+        ticket.Claim(Guid.NewGuid(), now.AddMinutes(-1290));
+        ticket.RecordFirstResponse(now.AddMinutes(-1290));
+        var publisher = new Mock<INotificationPublisher>();
+        _gateway.Setup(g => g.GetActiveSlaTicketsBatchAsync(null, EvaluateSlaUseCase.DefaultBatchSize, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new[] { ticket });
+        _gateway.Setup(g => g.GetActiveSlaTicketsBatchAsync(ticket.Id, EvaluateSlaUseCase.DefaultBatchSize, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<Ticket>());
+
+        await new EvaluateSlaUseCase(_gateway.Object, _clock.Object, notificationPublisher: publisher.Object).ExecuteAsync();
+
+        publisher.Verify(p => p.EnqueueAsync(It.Is<IReadOnlyCollection<NotificationDispatch>>(items =>
+            items.Count == 1 && items.Single().EventType == "SlaAtRisk" &&
+            items.Single().DeduplicationKey == TicketNotificationHelper.SlaAtRiskKey(ticket.Id, "resolution", ticket.AssignedToId!.Value)),
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_BatchesTeamLeadLookupsAndNotificationDispatchesPerTicketBatch()
+    {
+        var now = _baseTime.UtcDateTime;
+        var firstTeam = Guid.NewGuid();
+        var secondTeam = Guid.NewGuid();
+        var firstLead = Guid.NewGuid();
+        var secondLead = Guid.NewGuid();
+        var first = Ticket.Create(Guid.NewGuid(), "First", "Description long enough", TicketCategories.VPN,
+            now.AddMinutes(-200), initialSupportTeamId: firstTeam);
+        var second = Ticket.Create(Guid.NewGuid(), "Second", "Description long enough", TicketCategories.VPN,
+            now.AddMinutes(-200), initialSupportTeamId: firstTeam);
+        var third = Ticket.Create(Guid.NewGuid(), "Third", "Description long enough", TicketCategories.VPN,
+            now.AddMinutes(-200), initialSupportTeamId: secondTeam);
+        first.InitializeSla(PrioritySlaTargets.GetFor(Priority.P3), now.AddMinutes(-200));
+        second.InitializeSla(PrioritySlaTargets.GetFor(Priority.P3), now.AddMinutes(-200));
+        third.InitializeSla(PrioritySlaTargets.GetFor(Priority.P3), now.AddMinutes(-200));
+        first.Claim(Guid.NewGuid(), now.AddMinutes(-190));
+        second.Claim(Guid.NewGuid(), now.AddMinutes(-190));
+        third.Claim(Guid.NewGuid(), now.AddMinutes(-190));
+        var tickets = new[] { first, second, third };
+        var membership = new Mock<ISupportTeamMembershipReader>();
+        membership.Setup(reader => reader.GetActiveLeadUserIdsAsync(firstTeam, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new[] { firstLead });
+        membership.Setup(reader => reader.GetActiveLeadUserIdsAsync(secondTeam, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new[] { secondLead });
+        var publisher = new Mock<INotificationPublisher>();
+        IReadOnlyCollection<NotificationDispatch>? captured = null;
+        publisher.Setup(p => p.EnqueueAsync(It.IsAny<IReadOnlyCollection<NotificationDispatch>>(), It.IsAny<CancellationToken>()))
+            .Callback<IReadOnlyCollection<NotificationDispatch>, CancellationToken>((items, _) => captured = items)
+            .Returns(Task.CompletedTask);
+        _gateway.Setup(g => g.GetActiveSlaTicketsBatchAsync(null, 3, It.IsAny<CancellationToken>())).ReturnsAsync(tickets);
+        _gateway.Setup(g => g.GetActiveSlaTicketsBatchAsync(third.Id, 3, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<Ticket>());
+
+        await new EvaluateSlaUseCase(_gateway.Object, _clock.Object, 3, membership.Object, publisher.Object).ExecuteAsync();
+
+        membership.Verify(reader => reader.GetActiveLeadUserIdsAsync(firstTeam, It.IsAny<CancellationToken>()), Times.Once);
+        membership.Verify(reader => reader.GetActiveLeadUserIdsAsync(secondTeam, It.IsAny<CancellationToken>()), Times.Once);
+        publisher.Verify(p => p.EnqueueAsync(It.IsAny<IReadOnlyCollection<NotificationDispatch>>(), It.IsAny<CancellationToken>()), Times.Once);
+        Assert.Equal(6, captured?.Count);
+        Assert.Equal(2, captured?.Count(item => item.RecipientUserId == firstLead));
+        Assert.Equal(1, captured?.Count(item => item.RecipientUserId == secondLead));
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_DoesNotEnqueueSlaAtRiskForBreachedOrPausedClocks()
+    {
+        var now = _baseTime.UtcDateTime;
+        var breached = CreateTicketWithSla(now.AddMinutes(-300));
+        breached.Claim(Guid.NewGuid(), now.AddMinutes(-290));
+        var paused = CreateTicketWithSla(now.AddMinutes(-1400));
+        paused.Claim(Guid.NewGuid(), now.AddMinutes(-1390));
+        paused.RecordFirstResponse(now.AddMinutes(-1380));
+        paused.MarkPending(TicketStatus.PendingExternal, now.AddMinutes(-200));
+        var tickets = new[] { breached, paused };
+        var publisher = new Mock<INotificationPublisher>();
+        _gateway.Setup(g => g.GetActiveSlaTicketsBatchAsync(null, EvaluateSlaUseCase.DefaultBatchSize, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(tickets);
+        _gateway.Setup(g => g.GetActiveSlaTicketsBatchAsync(paused.Id, EvaluateSlaUseCase.DefaultBatchSize, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<Ticket>());
+        _gateway.Setup(g => g.UpdateBreachedMarkersAsync(breached, It.IsAny<CancellationToken>())).ReturnsAsync(true);
+
+        await new EvaluateSlaUseCase(_gateway.Object, _clock.Object, notificationPublisher: publisher.Object).ExecuteAsync();
+
+        publisher.Verify(p => p.EnqueueAsync(It.Is<IReadOnlyCollection<NotificationDispatch>>(
+            items => items.Any(item => item.EventType == "SlaAtRisk")), It.IsAny<CancellationToken>()), Times.Never);
     }
 }

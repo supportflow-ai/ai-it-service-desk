@@ -1,6 +1,7 @@
 using ServiceDesk.Modules.Knowledge.Application.Authorization;
 using ServiceDesk.Modules.Knowledge.Application.Contracts;
 using ServiceDesk.Modules.Knowledge.Application.Ports;
+using ServiceDesk.Modules.Knowledge.Domain;
 using ServiceDesk.SharedKernel.Application.Abstractions;
 using ServiceDesk.SharedKernel.Application;
 using ServiceDesk.SharedKernel.Authorization;
@@ -12,7 +13,8 @@ public record RepublishArticleCommand(
     string Title,
     string Content,
     IReadOnlyList<string>? Tags = null,
-    uint? ExpectedRevision = null
+    uint? ExpectedRevision = null,
+    ArticleVisibility? Visibility = null
 );
 
 public interface IRepublishArticle
@@ -23,7 +25,8 @@ public interface IRepublishArticle
 internal sealed class RepublishArticleUseCase(
     IKnowledgeWriter writer,
     ICurrentUser currentUser,
-    IClock clock) : IRepublishArticle
+    IClock clock,
+    IKnowledgeIndexTrigger? indexTrigger = null) : IRepublishArticle
 {
     public async Task<ArticleDto> ExecuteAsync(RepublishArticleCommand command, CancellationToken cancellationToken = default)
     {
@@ -57,9 +60,25 @@ internal sealed class RepublishArticleUseCase(
         }
 
         var publisherId = AuthenticatedActor.RequireId(currentUser);
-        article.Republish(command.Title, command.Content, command.Tags, publisherId, clock.UtcNow.UtcDateTime);
+        article.Republish(command.Title, command.Content, command.Tags, publisherId, clock.UtcNow.UtcDateTime, command.Visibility);
 
         var updated = await writer.UpdateArticleAsync(article, command.ExpectedRevision, cancellationToken);
+        if (indexTrigger is not null)
+        {
+            var latest = updated.Versions.OrderByDescending(v => v.VersionNumber).FirstOrDefault();
+            if (latest is not null)
+            {
+                try
+                {
+                    await indexTrigger.EnqueuePublishedVersionAsync(
+                        new KnowledgeArticleIndexSnapshotDto(
+                            updated.Id, latest.Id, latest.VersionNumber, latest.Title, latest.Content, latest.PublishedAt),
+                        cancellationToken);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+                catch (Exception) { /* Best-effort trigger; Worker reconciliation enqueues missed published versions. */ }
+            }
+        }
         var revision = writer.GetRevision(updated);
         return ArticleDtoMapper.ToDto(updated, revision);
     }

@@ -37,9 +37,8 @@ internal sealed class AddInternalNoteUseCase(
             return await timelineStore.ExecuteOnceAsync(command.TicketId, actorId, scope, true, key, command.Content,
                 locked => WriteAsync(command, actorId, locked, cancellationToken), cancellationToken);
 
-        var ticket = await writer.GetForUpdateAsync(command.TicketId, scope, cancellationToken);
-        if (ticket == null) throw new KeyNotFoundException("Ticket not found.");
-        return await WriteAsync(command, actorId, ticket, cancellationToken);
+        return await timelineStore.ExecuteScopedAsync(writer, command.TicketId, scope,
+            ticket => WriteAsync(command, actorId, ticket, cancellationToken), cancellationToken);
     }
 
     private async Task<TimelineItemDto> WriteAsync(AddInternalNoteCommand command, Guid actorId, Ticket ticket,

@@ -18,7 +18,8 @@ public interface ITriageTicket
 internal sealed class TriageTicketUseCase(
     ITicketWriter writer,
     ICurrentUser currentUser,
-    IClock clock) : ITriageTicket
+    IClock clock,
+    ITicketTransactionScope? transactionScope = null) : ITriageTicket
 {
     public async Task<TicketDto> ExecuteAsync(TriageTicketCommand command, CancellationToken cancellationToken = default)
     {
@@ -30,24 +31,27 @@ internal sealed class TriageTicketUseCase(
 
         ArgumentNullException.ThrowIfNull(command);
 
-        var scope = TicketPermissions.ReadScopeFor(currentUser, actorId);
-        var ticket = await writer.GetForUpdateAsync(command.Id, scope, cancellationToken);
-        if (ticket == null)
+        return await TicketTransactionScope.RunAsync(transactionScope, async _ =>
         {
-            throw new KeyNotFoundException("Ticket not found.");
-        }
+            var scope = TicketPermissions.ReadScopeFor(currentUser, actorId);
+            var ticket = await writer.GetForUpdateAsync(command.Id, scope, cancellationToken);
+            if (ticket == null)
+            {
+                throw new KeyNotFoundException("Ticket not found.");
+            }
 
-        TicketCommandGuard.RequireCurrentRevision(writer, ticket, command.ExpectedRevision);
+            TicketCommandGuard.RequireCurrentRevision(writer, ticket, command.ExpectedRevision);
 
-        var now = clock.UtcNow.UtcDateTime;
-        TicketCommandGuard.ApplyRule(ticket, t => t.SetTriage(command.Impact, command.Urgency, now), includeArgumentErrors: true);
+            var now = clock.UtcNow.UtcDateTime;
+            TicketCommandGuard.ApplyRule(ticket, t => t.SetTriage(command.Impact, command.Urgency, now), includeArgumentErrors: true);
 
-        return await TicketCommandGuard.SaveWithSystemAuditAsync(
-            writer,
-            ticket,
-            actorId,
-            $"Đã phân loại thủ công: Ảnh hưởng {command.Impact}, Khẩn cấp {command.Urgency}, Mức ưu tiên {ticket.Priority}.",
-            now,
-            cancellationToken);
-    }
+            return await TicketCommandGuard.SaveWithSystemAuditAsync(
+                writer,
+                ticket,
+                actorId,
+                $"Đã phân loại thủ công: Ảnh hưởng {command.Impact}, Khẩn cấp {command.Urgency}, Mức ưu tiên {ticket.Priority}.",
+                now,
+                cancellationToken);
+            }, cancellationToken);
+}
 }

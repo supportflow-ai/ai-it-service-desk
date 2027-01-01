@@ -47,7 +47,7 @@ public sealed class SupportTeamTriageAndMembershipTests(TicketIdempotencyPostgre
     [Fact]
     public async Task BackfillMovesOnlyUnroutedActiveLegacyTicketsToManualTriageWithoutTouchingOtherColumns()
     {
-        await using var postgres = new PostgreSqlBuilder("postgres:17-alpine")
+        await using var postgres = new PostgreSqlBuilder(TestPostgresImages.PgVector17)
             .WithDatabase("support_team_backfill_tests").WithUsername("test").WithPassword("test").Build();
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
         await postgres.StartAsync(timeout.Token);

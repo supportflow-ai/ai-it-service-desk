@@ -28,12 +28,12 @@ Tạo ticket hiện tại vẫn là Submitted; JSON status là số. Không đ�
 
 | Tài liệu | Mốc/phạm vi | Quyết định liên quan |
 | --- | --- | --- |
-| [Actor và use case](01-actor-use-cases.md) | Review ngày 2026-10-09, nguồn `6b124e73…`; mô tả thực tế chỉ đúng tại mốc nguồn | DEC-02 |
-| [RBAC](02-rbac-permission-matrix.md) | Review cùng mốc; các security findings lịch sử không tự mô tả HEAD | DEC-02, DEC-08 |
-| [Domain ticket](03-ticket-domain-contract.md) | Đề xuất domain/tương thích, nguồn ghi trong tài liệu | DEC-01 |
-| [Vòng đời phiếu](04-ticket-lifecycle-policy.md) | Đề xuất ngày 2026-10-10; sáu thao tác đã có sau PR #28 được mô tả riêng trong hợp đồng hiện hành | DEC-01, DEC-03–05 |
-| [Assignment/comment](05-assignment-and-comment-policy.md) | Đề xuất; chưa có tính năng tương ứng | DEC-02–05 |
-| [Attachment](06-attachment-security.md) | Đề xuất; chưa duyệt phương thức tải và giới hạn | DEC-06–07 |
+| [Actor và use case](../archive/proposals/01-actor-use-cases.md) | Review ngày 2026-10-09, nguồn `6b124e73…`; mô tả thực tế chỉ đúng tại mốc nguồn | DEC-02 |
+| [RBAC](../archive/proposals/02-rbac-permission-matrix.md) | Review cùng mốc; các security findings lịch sử không tự mô tả HEAD | DEC-02, DEC-08 |
+| [Domain ticket](../archive/proposals/03-ticket-domain-contract.md) | Đề xuất domain/tương thích, nguồn ghi trong tài liệu | DEC-01 |
+| [Vòng đời phiếu](../archive/proposals/04-ticket-lifecycle-policy.md) | Đề xuất ngày 2026-10-10; sáu thao tác đã có sau PR #28 được mô tả riêng trong hợp đồng hiện hành | DEC-01, DEC-03–05 |
+| [Assignment/comment](../archive/proposals/05-assignment-and-comment-policy.md) | Đề xuất; chưa có tính năng tương ứng | DEC-02–05 |
+| [Attachment](../archive/proposals/06-attachment-security.md) | Đề xuất; chưa duyệt phương thức tải và giới hạn | DEC-06–07 |
 
 Các đề xuất này là đầu vào thảo luận. Không suy ra quyền triển khai từ nhãn READY FOR REVIEW, mã công việc hoặc sự tồn tại của tệp.
 

@@ -23,20 +23,21 @@ internal static class BrowserSession
         Path = "/", MaxAge = lifetime, IsEssential = true
     };
 
-    internal static AuthSessionResponse Issue(HttpContext context, AuthSessionResponse response, string? session = null)
+    internal static AuthSessionResponse Issue(HttpContext context, AuthSessionResponse response, string? session = null, bool force = false)
     {
-        if (!Requested(context)) return response;
+        if (!force && !Requested(context)) return response;
         var id = session ?? Guid.NewGuid().ToString("N");
         var lifetime = context.RequestServices.GetRequiredService<BrowserAccessLifetime>().Value;
         context.Response.Headers.CacheControl = "no-store";
         if (session is null)
             RetirePreviousCookies(context, response.RefreshToken is not null);
-        context.Response.Cookies.Append("__Host-sd-a-" + id, response.Token, Options(lifetime));
+        if (response.Token is { } accessToken)
+            context.Response.Cookies.Append("__Host-sd-a-" + id, accessToken, Options(lifetime));
         if (response.RefreshToken is { } refresh)
             context.Response.Cookies.Append("__Host-sd-r-" + id, refresh, Options(Domain.RefreshToken.Lifetime));
         return response with
         {
-            Token = Marker(id, response.Token),
+            Token = response.Token is null ? null : Marker(id, response.Token),
             RefreshToken = response.RefreshToken is null ? null : Marker(id, response.RefreshToken)
         };
     }
@@ -44,14 +45,25 @@ internal static class BrowserSession
     internal static string? Read(HttpContext context, string? marker, bool refresh, out string? id)
     {
         id = null;
-        if (marker is not { Length: 101 } || !marker.StartsWith("web-", StringComparison.Ordinal)
-            || !Guid.TryParseExact(marker.AsSpan(4, 32), "N", out var parsed)) return null;
-        var key = parsed.ToString("N");
+        if (marker is null || !TryGetSessionId(marker, out var key)) return null;
         var value = context.Request.Cookies[(refresh ? "__Host-sd-r-" : "__Host-sd-a-") + key];
         if (string.IsNullOrEmpty(value) || !CryptographicOperations.FixedTimeEquals(
             Encoding.UTF8.GetBytes(marker), Encoding.UTF8.GetBytes(Marker(key, value)))) return null;
         id = key;
         return value;
+    }
+
+    internal static string? ReadAccessTokenForSession(HttpContext context, string sessionId) =>
+        Guid.TryParseExact(sessionId, "N", out _) ? context.Request.Cookies["__Host-sd-a-" + sessionId] : null;
+
+    private static bool TryGetSessionId(string? marker, out string key)
+    {
+        key = string.Empty;
+        if (marker is not { Length: 101 } || !marker.StartsWith("web-", StringComparison.Ordinal) ||
+            !Guid.TryParseExact(marker.AsSpan(4, 32), "N", out var parsed) || !marker.AsSpan(37).ToString().All(Uri.IsHexDigit))
+            return false;
+        key = parsed.ToString("N");
+        return true;
     }
 
     // Chỉ dọn tên cookie đã đi cùng request. Phản hồi muộn không biết id mới.

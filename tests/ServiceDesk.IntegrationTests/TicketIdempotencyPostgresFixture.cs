@@ -28,7 +28,7 @@ namespace ServiceDesk.IntegrationTests;
 /// </summary>
 public sealed class TicketIdempotencyPostgresFixture : IAsyncLifetime
 {
-    private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder("postgres:17-alpine")
+    private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder(TestPostgresImages.PgVector17)
         .WithDatabase("ticket_idempotency_tests").WithUsername("test").WithPassword("test").Build();
 
     public string ConnectionString => _postgres.GetConnectionString();
@@ -86,6 +86,8 @@ public async Task<string> CreateTokenAsync(Guid userId, string role = "Requester
                     ["Jwt:SecretKey"] = Secret,
                     ["Jwt:Issuer"] = "ServiceDesk",
                     ["Jwt:Audience"] = "ServiceDeskClient",
+                    ["Auth:RequireEmailVerification"] = "false",
+                    ["AllowedOrigins:0"] = "https://app.test.invalid",
                     ["Email:Smtp:Host"] = "smtp.test.invalid",
                     ["Email:Smtp:FromAddress"] = "no-reply@test.invalid"
                 }));

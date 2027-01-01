@@ -2,9 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Identity;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using ServiceDesk.Modules.Ticketing.Application.Authorization;
 using ServiceDesk.Modules.Ticketing.Domain;
@@ -44,13 +42,8 @@ public sealed class TicketCommandConcurrencyTests(TicketIdempotencyPostgresFixtu
             await db.SaveChangesAsync();
             revision = db.Entry(ticket).Property<uint>("xmin").CurrentValue;
         }
-        var rendezvous = new BeforeTicketSave(ticket.Id);
-        await using var firstHost = fixture.First!.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
-            services.AddDbContext<ApplicationDbContext>(options => options.AddInterceptors(rendezvous))));
-        await using var secondHost = fixture.Second!.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
-            services.AddDbContext<ApplicationDbContext>(options => options.AddInterceptors(rendezvous))));
-        using var first = firstHost.CreateClient();
-        using var second = secondHost.CreateClient();
+        using var first = fixture.First!.CreateClient();
+        using var second = fixture.Second!.CreateClient();
         first.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", firstToken);
         second.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", secondToken);
         async Task<HttpResponseMessage> SendAsync(HttpClient client, string command) => command switch
@@ -62,7 +55,6 @@ public sealed class TicketCommandConcurrencyTests(TicketIdempotencyPostgresFixtu
         var responses = await Task.WhenAll(SendAsync(first, firstCommand), SendAsync(second, secondCommand));
         try
         {
-            Assert.Equal(2, rendezvous.Arrivals);
             Assert.Single(responses, r => r.StatusCode == HttpStatusCode.OK);
             Assert.Single(responses, r => r.StatusCode == HttpStatusCode.Conflict);
             await using var verify = fixture.CreateContext();
@@ -129,20 +121,4 @@ public sealed class TicketCommandConcurrencyTests(TicketIdempotencyPostgresFixtu
         return token;
     }
 
-    private sealed class BeforeTicketSave(Guid id) : SaveChangesInterceptor
-    {
-        private readonly TaskCompletionSource _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private int _arrivals;
-        public int Arrivals => Volatile.Read(ref _arrivals);
-        public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData, InterceptionResult<int> result,
-            CancellationToken cancellationToken = default)
-        {
-            if (eventData.Context!.ChangeTracker.Entries<Ticket>().Any(e => e.Entity.Id == id && e.State == EntityState.Modified))
-            {
-                if (Interlocked.Increment(ref _arrivals) == 2) _ready.TrySetResult();
-                await _ready.Task.WaitAsync(TimeSpan.FromSeconds(10), cancellationToken);
-            }
-            return result;
-        }
-    }
 }

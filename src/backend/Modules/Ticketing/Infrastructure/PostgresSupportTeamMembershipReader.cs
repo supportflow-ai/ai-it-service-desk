@@ -31,6 +31,28 @@ internal sealed class PostgresSupportTeamMembershipReader(DbContext context) : I
             : ActiveMembers(context).AnyAsync(
                 member => member.TeamId == teamId && member.UserId == userId && member.IsLead, cancellationToken);
 
+    public async Task<IReadOnlyList<Guid>> GetActiveMemberUserIdsAsync(Guid teamId, CancellationToken cancellationToken = default)
+    {
+        if (teamId == Guid.Empty) return [];
+        return await ActiveMembers(context)
+            .Where(member => member.TeamId == teamId)
+            .Select(member => member.UserId)
+            .Distinct()
+            .OrderBy(userId => userId)
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<Guid>> GetActiveLeadUserIdsAsync(Guid teamId, CancellationToken cancellationToken = default)
+    {
+        if (teamId == Guid.Empty) return [];
+        return await ActiveMembers(context)
+            .Where(member => member.TeamId == teamId && member.IsLead)
+            .Select(member => member.UserId)
+            .Distinct()
+            .OrderBy(userId => userId)
+            .ToListAsync(cancellationToken);
+    }
+
     /// <summary>Dòng thành viên của nhóm đang hoạt động.</summary>
     internal static IQueryable<SupportTeamMember> ActiveMembers(DbContext context) =>
         context.Set<SupportTeamMember>().AsNoTracking()

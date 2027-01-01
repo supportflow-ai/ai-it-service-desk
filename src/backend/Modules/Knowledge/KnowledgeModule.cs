@@ -1,5 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using ServiceDesk.Modules.Knowledge.Application.Authoring;
+using ServiceDesk.Modules.Knowledge.Application.Contracts;
 using ServiceDesk.Modules.Knowledge.Application.Reading;
 using ServiceDesk.Modules.Knowledge.Application.Ports;
 using ServiceDesk.Modules.Knowledge.Infrastructure;
@@ -24,6 +26,10 @@ public static class KnowledgeModule
         services.AddScoped<IPublishArticle, PublishArticleUseCase>();
         services.AddScoped<IRepublishArticle, RepublishArticleUseCase>();
         services.AddScoped<IArchiveArticle, ArchiveArticleUseCase>();
+        services.AddScoped<IUnarchiveArticle, UnarchiveArticleUseCase>();
+        services.AddScoped<IDeleteDraftArticle, DeleteDraftArticleUseCase>();
+        services.AddScoped<IVoteArticle, VoteArticleUseCase>();
+        services.AddScoped<IRemoveArticleVote, RemoveArticleVoteUseCase>();
         services.AddScoped<IGetArticleDetail, GetArticleDetailUseCase>();
         services.AddScoped<IGetArticleVersions, GetArticleVersionsUseCase>();
         services.AddScoped<IGetKnowledgeTags, GetKnowledgeTagsUseCase>();
@@ -36,6 +42,9 @@ public static class KnowledgeModule
     {
         services.AddScoped<IKnowledgeWriter, PostgresKnowledgeWriter>();
         services.AddScoped<IKnowledgeQueries, PostgresKnowledgeQueries>();
+        services.AddScoped<IArticleVoteStore, PostgresArticleVoteStore>();
+        services.AddScoped<IKnowledgeIndexBridge, PostgresKnowledgeIndexBridge>();
+        services.TryAddScoped<IKnowledgeIndexTrigger, NoOpKnowledgeIndexTrigger>();
         return services;
     }
 }

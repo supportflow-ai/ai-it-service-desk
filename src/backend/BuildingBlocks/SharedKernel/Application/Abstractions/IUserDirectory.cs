@@ -14,4 +14,13 @@ public interface IUserDirectory
 
     /// <summary>Tên hiển thị của những người có tên; ID không có tên vắng mặt trong kết quả.</summary>
     Task<IReadOnlyDictionary<Guid, string>> FindDisplayNamesAsync(IReadOnlyCollection<Guid> userIds, CancellationToken cancellationToken = default);
+
+    /// <summary>Phòng ban của người dùng; trả null khi người dùng chưa có hồ sơ hoặc phòng ban.</summary>
+    Task<Guid?> FindDepartmentIdAsync(Guid userId, CancellationToken cancellationToken = default);
+
+    /// <summary>Địa chỉ email hiện hành của người dùng; <c>null</c> khi không tồn tại hoặc chưa có email.</summary>
+    Task<string?> FindEmailAsync(Guid userId, CancellationToken cancellationToken = default);
+
+    /// <summary>Địa chỉ email hiện hành của danh sách người dùng; ID không có email vắng mặt trong kết quả.</summary>
+    Task<IReadOnlyDictionary<Guid, string>> FindEmailsAsync(IReadOnlyCollection<Guid> userIds, CancellationToken cancellationToken = default);
 }

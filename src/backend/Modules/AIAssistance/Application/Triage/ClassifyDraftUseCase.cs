@@ -42,7 +42,8 @@ internal sealed class ClassifyDraftUseCase(
             TicketId = Guid.Empty,
             TicketRevision = 0,
             Title = title,
-            Description = description
+            Description = description,
+            IsDraft = true
         };
 
         var result = await classificationService.ClassifyAsync(request, cancellationToken);

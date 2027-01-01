@@ -19,12 +19,12 @@ internal sealed class UnlockUserUseCase(
         Guid targetUserId,
         CancellationToken cancellationToken = default)
     {
-        _ = AuthenticatedActor.RequireId(currentUser);
+        var actorId = AuthenticatedActor.RequireId(currentUser);
         if (targetUserId == Guid.Empty)
             throw new ArgumentException("Target user ID is required.");
         if (!currentUser.IsInRole(RoleNames.Admin))
             throw new UnauthorizedAccessException("Chỉ quản trị viên mới có quyền mở khóa tài khoản.");
 
-        return await accounts.UnlockUserAsync(targetUserId.ToString(), cancellationToken);
+        return await accounts.UnlockUserAsync(targetUserId.ToString(), cancellationToken, actorId.ToString());
     }
 }

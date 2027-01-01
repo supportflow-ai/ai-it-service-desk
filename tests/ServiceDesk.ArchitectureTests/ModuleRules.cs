@@ -15,11 +15,11 @@ namespace ServiceDesk.ArchitectureTests;
 /// </summary>
 internal static class ModuleRules
 {
-    internal static readonly string[] Modules = ["Identity", "Ticketing", "Knowledge", "AIAssistance"];
+    internal static readonly string[] Modules = ["Identity", "Ticketing", "Knowledge", "AIAssistance", "Notifications"];
 
     private static readonly string[] Layers = ["Domain", "Application", "Infrastructure", "Presentation"];
 
-    /// <summary>Kiểu Ticketing mà AIAssistance được phép dùng (giá trị phân loại, không phải aggregate Ticket).</summary>
+    /// <summary>Kiểu Ticketing và Knowledge mà AIAssistance được phép dùng.</summary>
     internal static readonly HashSet<string> Published = new(StringComparer.Ordinal)
     {
         "ServiceDesk.Modules.Ticketing.Domain.TicketCategory", "ServiceDesk.Modules.Ticketing.Domain.Impact",
@@ -27,7 +27,10 @@ internal static class ModuleRules
         "ServiceDesk.Modules.Ticketing.Application.Contracts.TicketTriageSnapshotDto",
         "ServiceDesk.Modules.Ticketing.Application.Contracts.TicketTriageValues",
         "ServiceDesk.Modules.Ticketing.Application.Contracts.TicketTriageChange",
-        "ServiceDesk.Modules.Ticketing.Application.Contracts.ITicketTriageBridge"
+        "ServiceDesk.Modules.Ticketing.Application.Contracts.ITicketTriageBridge",
+        "ServiceDesk.Modules.Knowledge.Application.Contracts.KnowledgeArticleIndexSnapshotDto",
+        "ServiceDesk.Modules.Knowledge.Application.Contracts.IKnowledgeIndexBridge",
+        "ServiceDesk.Modules.Knowledge.Application.Contracts.IKnowledgeIndexTrigger"
     };
 
     private static readonly HashSet<string> Composition = new(StringComparer.Ordinal)
@@ -155,7 +158,7 @@ internal static class ModuleRules
         if (other.Kind == "SharedWeb") return source.Layer is "Presentation" or "Module";
         if (other.Kind != "Module") return false;
         if (other.Module != source.Module)
-            return source.Module == "AIAssistance" && other.Module == "Ticketing" && Published.Contains(name);
+            return source.Module == "AIAssistance" && other.Module is "Ticketing" or "Knowledge" && Published.Contains(name);
         return source.Layer switch
         {
             "Module" => true,

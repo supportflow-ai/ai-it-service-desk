@@ -404,6 +404,13 @@ public class ArticleTests
     }
 
     [Fact]
+    public void ArticleVersion_InvalidVisibilityIsRejected()
+    {
+        var act = () => new ArticleVersion(Guid.NewGuid(), Guid.NewGuid(), 1, "Title", "Content 10 chars", (ArticleVisibility)99, Guid.NewGuid(), Now);
+        act.Should().Throw<ArgumentException>().WithParameterName("visibility");
+    }
+
+    [Fact]
     public void Republish_FromPublished_IncrementsVersionAndAppendsNewVersionSnapshot()
     {
         var article = CreateValidDraft();
@@ -467,6 +474,103 @@ public class ArticleTests
         var act = () => article.Republish("New Title", "New content at least ten chars", null, Guid.Empty, Later);
         act.Should().Throw<ArgumentException>()
             .WithMessage("*PublishedBy ID is required.*");
+    }
+
+    [Fact]
+    public void CreateDraft_DefaultsVisibilityToPublic_AndSupportsInternal()
+    {
+        var publicArticle = CreateValidDraft();
+        publicArticle.Visibility.Should().Be(ArticleVisibility.Public);
+
+        var internalArticle = Article.CreateDraft(
+            Guid.NewGuid(),
+            "Internal SOP",
+            "Internal runbook instructions for IT staff.",
+            ["sop"],
+            Now,
+            ArticleVisibility.Internal);
+        internalArticle.Visibility.Should().Be(ArticleVisibility.Internal);
+    }
+
+    [Fact]
+    public void CreateDraft_UpdateDraft_Republish_RejectInvalidVisibility()
+    {
+        var invalid = (ArticleVisibility)99;
+        var actCreate = () => Article.CreateDraft(Guid.NewGuid(), "Title", "Valid content 10 chars", null, Now, invalid);
+        actCreate.Should().Throw<ArgumentException>().WithMessage("*Visibility is invalid.*");
+
+        var draft = CreateValidDraft();
+        var actUpdate = () => draft.UpdateDraft("Title", "Valid content 10 chars", null, Later, invalid);
+        actUpdate.Should().Throw<ArgumentException>().WithMessage("*Visibility is invalid.*");
+
+        draft.Publish(Guid.NewGuid(), Later);
+        var actRepublish = () => draft.Republish("Title", "Valid content 10 chars", null, Guid.NewGuid(), ArchiveTime, invalid);
+        actRepublish.Should().Throw<ArgumentException>().WithMessage("*Visibility is invalid.*");
+    }
+
+    [Fact]
+    public void UpdateDraft_And_Republish_UpdateVisibilityOnlyWhenProvided()
+    {
+        var article = CreateValidDraft();
+        article.UpdateDraft("Draft v1", "Updated draft content here.", ["tag"], Later, ArticleVisibility.Internal);
+        article.Visibility.Should().Be(ArticleVisibility.Internal);
+
+        article.UpdateDraft("Draft v2", "Updated draft content again.", ["tag"], Later);
+        article.Visibility.Should().Be(ArticleVisibility.Internal);
+
+        article.Publish(Guid.NewGuid(), Later);
+        article.Versions.Single().Visibility.Should().Be(ArticleVisibility.Internal);
+        article.Republish("Published v2", "Republished content here.", ["tag"], Guid.NewGuid(), ArchiveTime, ArticleVisibility.Public);
+        article.Visibility.Should().Be(ArticleVisibility.Public);
+        article.Versions.OrderBy(v => v.VersionNumber).Select(v => v.Visibility)
+            .Should().Equal(ArticleVisibility.Internal, ArticleVisibility.Public);
+    }
+
+    [Fact]
+    public void Unarchive_FromArchived_TransitionsToDraftAndClearsArchivedAt()
+    {
+        var article = CreateValidDraft();
+        article.Publish(Guid.NewGuid(), Later);
+        article.Archive(ArchiveTime);
+
+        var unarchiveTime = ArchiveTime.AddHours(1);
+        article.Unarchive(unarchiveTime);
+
+        article.Status.Should().Be(ArticleStatus.Draft);
+        article.ArchivedAt.Should().BeNull();
+        article.UpdatedAt.Should().Be(unarchiveTime);
+    }
+
+    [Fact]
+    public void Unarchive_WhenNotArchived_ThrowsInvalidOperationException()
+    {
+        var draft = CreateValidDraft();
+        var actDraft = () => draft.Unarchive(Later);
+        actDraft.Should().Throw<InvalidOperationException>()
+            .WithMessage("Chỉ có thể khôi phục bài viết đang ở trạng thái lưu trữ.");
+
+        draft.Publish(Guid.NewGuid(), Later);
+        var actPublished = () => draft.Unarchive(ArchiveTime);
+        actPublished.Should().Throw<InvalidOperationException>()
+            .WithMessage("Chỉ có thể khôi phục bài viết đang ở trạng thái lưu trữ.");
+    }
+
+    [Fact]
+    public void EnsureCanDeleteDraft_AllowsOnlyDraft()
+    {
+        var draft = CreateValidDraft();
+        var actDraft = () => draft.EnsureCanDeleteDraft();
+        actDraft.Should().NotThrow();
+
+        draft.Publish(Guid.NewGuid(), Later);
+        var actPublished = () => draft.EnsureCanDeleteDraft();
+        actPublished.Should().Throw<InvalidOperationException>()
+            .WithMessage("Chỉ có thể xóa bài viết ở trạng thái nháp.");
+
+        draft.Archive(ArchiveTime);
+        var actArchived = () => draft.EnsureCanDeleteDraft();
+        actArchived.Should().Throw<InvalidOperationException>()
+            .WithMessage("Chỉ có thể xóa bài viết ở trạng thái nháp.");
     }
 
     private static Article CreateValidDraft()

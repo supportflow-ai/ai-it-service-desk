@@ -28,7 +28,7 @@ internal sealed class PasswordResetWakeup : IDisposable
     public void Dispose() => signal.Dispose();
 }
 
-/// <summary>Worker nhúng trong API; nhiều replica phối hợp claim/lease trên PostgreSQL.</summary>
+/// <summary>Worker chạy trong <c>Hosts/Worker</c>; phối hợp claim/lease trên PostgreSQL.</summary>
 internal sealed class PasswordResetQueueProcessor(PasswordResetWakeup wakeup, IServiceScopeFactory scopes, IClock clock, ILogger<PasswordResetQueueProcessor> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)

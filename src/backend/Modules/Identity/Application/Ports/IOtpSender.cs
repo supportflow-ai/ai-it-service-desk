@@ -4,4 +4,5 @@ namespace ServiceDesk.Modules.Identity.Application.Ports;
 public interface IOtpSender
 {
     Task SendPasswordResetCodeAsync(string email, string code, DateTime expiresAt, CancellationToken cancellationToken = default);
+    Task SendEmailVerificationCodeAsync(string email, string code, DateTime expiresAt, CancellationToken cancellationToken = default) => Task.CompletedTask;
 }

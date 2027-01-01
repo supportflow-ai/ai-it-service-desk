@@ -26,8 +26,9 @@ internal sealed class GetSupportTeamDetailUseCase(
             throw new UnauthorizedAccessException("Chỉ nhân viên hỗ trợ (Agent hoặc Admin) mới có quyền xem thông tin nhóm hỗ trợ.");
         }
 
-        var team = await store.GetTeamByIdAsync(query.TeamId, cancellationToken);
-        if (team == null) return null;
+        var snapshot = await store.GetTeamByIdAsync(query.TeamId, cancellationToken);
+        if (snapshot == null) return null;
+        var team = snapshot.Team;
 
         var members = await store.GetMembersAsync(team.Id, cancellationToken);
         var memberDtos = new List<SupportTeamMemberDto>(members.Count);
@@ -44,6 +45,7 @@ internal sealed class GetSupportTeamDetailUseCase(
             team.Name,
             team.IsTriageQueue,
             team.IsActive,
-            memberDtos);
+            memberDtos,
+            snapshot.Revision);
     }
 }

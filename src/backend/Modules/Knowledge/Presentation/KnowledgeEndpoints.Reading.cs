@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using ServiceDesk.Modules.Knowledge.Application.Contracts;
+using ServiceDesk.Modules.Knowledge.Application.Authoring;
 using ServiceDesk.Modules.Knowledge.Application.Reading;
 using ServiceDesk.Modules.Knowledge.Domain;
 using ServiceDesk.SharedKernel.Authorization;
@@ -14,6 +15,37 @@ public static partial class KnowledgeEndpoints
 {
     private static void MapKnowledgeReading(RouteGroupBuilder group, IEndpointRouteBuilder app)
     {
+        group.MapPut("/{id:guid}/vote", async (
+            Guid id,
+            [FromBody] ArticleVoteRequest request,
+            IVoteArticle voteArticle,
+            CancellationToken ct) =>
+        {
+            var summary = await voteArticle.ExecuteAsync(id, request.IsHelpful, ct);
+            return summary is null ? Results.NotFound() : Results.Ok(summary);
+        })
+        .WithName("VoteKnowledgeArticle")
+        .RequireAuthorization(PolicyNames.RequireRequester)
+        .Produces<ArticleVoteSummaryDto>(StatusCodes.Status200OK)
+        .Produces(StatusCodes.Status401Unauthorized)
+        .Produces(StatusCodes.Status404NotFound)
+        .Produces(StatusCodes.Status409Conflict);
+
+        group.MapDelete("/{id:guid}/vote", async (
+            Guid id,
+            IRemoveArticleVote removeArticleVote,
+            CancellationToken ct) =>
+        {
+            var summary = await removeArticleVote.ExecuteAsync(id, ct);
+            return summary is null ? Results.NotFound() : Results.Ok(summary);
+        })
+        .WithName("RemoveKnowledgeArticleVote")
+        .RequireAuthorization(PolicyNames.RequireRequester)
+        .Produces<ArticleVoteSummaryDto>(StatusCodes.Status200OK)
+        .Produces(StatusCodes.Status401Unauthorized)
+        .Produces(StatusCodes.Status404NotFound)
+        .Produces(StatusCodes.Status409Conflict);
+
         // GET /api/knowledge/articles/{id}: Chi tiết bài viết tri thức (Requester/Agent/Admin)
         group.MapGet("/{id:guid}", async (
             Guid id,
@@ -52,17 +84,19 @@ public static partial class KnowledgeEndpoints
             [FromQuery] string? query,
             [FromQuery] string? tag,
             [FromQuery] ArticleStatus? status,
+            [FromQuery] ArticleVisibility? visibility,
             ISearchKnowledge searchKnowledge,
             CancellationToken ct,
             [FromQuery] int page = 1,
             [FromQuery] int pageSize = 10) =>
         {
-            var res = await searchKnowledge.ExecuteAsync(new SearchKnowledgeQuery(query, tag, status, page, pageSize), ct);
+            var res = await searchKnowledge.ExecuteAsync(new SearchKnowledgeQuery(query, tag, status, page, pageSize, visibility), ct);
             return Results.Ok(res);
         })
         .WithName("SearchKnowledgeArticles")
         .RequireAuthorization(PolicyNames.RequireRequester)
         .Produces<PagedArticleResult>(StatusCodes.Status200OK)
+        .Produces(StatusCodes.Status400BadRequest)
         .Produces(StatusCodes.Status401Unauthorized);
 
         // GET /api/knowledge/articles: Danh sách / tìm kiếm bài viết tri thức (alias)
@@ -70,17 +104,19 @@ public static partial class KnowledgeEndpoints
             [FromQuery] string? query,
             [FromQuery] string? tag,
             [FromQuery] ArticleStatus? status,
+            [FromQuery] ArticleVisibility? visibility,
             ISearchKnowledge searchKnowledge,
             CancellationToken ct,
             [FromQuery] int page = 1,
             [FromQuery] int pageSize = 10) =>
         {
-            var res = await searchKnowledge.ExecuteAsync(new SearchKnowledgeQuery(query, tag, status, page, pageSize), ct);
+            var res = await searchKnowledge.ExecuteAsync(new SearchKnowledgeQuery(query, tag, status, page, pageSize, visibility), ct);
             return Results.Ok(res);
         })
         .WithName("ListKnowledgeArticles")
         .RequireAuthorization(PolicyNames.RequireRequester)
         .Produces<PagedArticleResult>(StatusCodes.Status200OK)
+        .Produces(StatusCodes.Status400BadRequest)
         .Produces(StatusCodes.Status401Unauthorized);
 
         // GET /api/knowledge/tags: Lấy danh sách tags phổ biến kèm số lượng bài viết (Requester/Agent/Admin)

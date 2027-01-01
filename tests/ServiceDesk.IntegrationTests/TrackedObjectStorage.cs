@@ -62,6 +62,14 @@ internal sealed class TrackedObjectStorage : IObjectStorageService
         CancellationToken cancellationToken = default) =>
         _inner.ReadAsync(bucket, key, expectedETag, maxBytes, cancellationToken);
 
+    public Task<byte[]> ReadPrefixAsync(
+        string bucket,
+        string key,
+        string expectedETag,
+        int maxBytes,
+        CancellationToken cancellationToken = default) =>
+        _inner.ReadPrefixAsync(bucket, key, expectedETag, maxBytes, cancellationToken);
+
     public Task CopyAsync(
         string bucket,
         string source,
@@ -83,8 +91,9 @@ internal sealed class TrackedObjectStorage : IObjectStorageService
         string bucketName,
         string objectName,
         int expiryInSeconds = 300,
-        CancellationToken cancellationToken = default) =>
-        _inner.GetPresignedDownloadUrlAsync(bucketName, objectName, expiryInSeconds, cancellationToken);
+        CancellationToken cancellationToken = default,
+        bool inline = false) =>
+        _inner.GetPresignedDownloadUrlAsync(bucketName, objectName, expiryInSeconds, cancellationToken, inline);
 
     public async Task CleanupAsync(TimeSpan? timeout = null)
     {

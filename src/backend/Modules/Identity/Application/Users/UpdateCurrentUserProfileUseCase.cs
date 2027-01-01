@@ -5,7 +5,7 @@ using ServiceDesk.SharedKernel.Application.Abstractions;
 
 namespace ServiceDesk.Modules.Identity.Application.Users;
 
-public sealed record UpdateCurrentUserProfileCommand(string? FullName, string? PhoneNumber);
+public sealed record UpdateCurrentUserProfileCommand(string? FullName, string? PhoneNumber, string? AvatarUrl = null, bool ClearAvatar = false);
 
 public interface IUpdateCurrentUserProfile
 {
@@ -40,6 +40,20 @@ internal sealed class UpdateCurrentUserProfileUseCase(
             }
         }
 
-        return await accounts.UpdateProfileAsync(userId, command.FullName, command.PhoneNumber, cancellationToken);
+        if (command.ClearAvatar && command.AvatarUrl is not null)
+            throw new ArgumentException("Không thể đặt và xóa avatar trong cùng yêu cầu.");
+
+        if (command.AvatarUrl is not null)
+        {
+            if (command.AvatarUrl.Length == 0 || command.AvatarUrl.Any(character => char.IsControl(character) || char.IsWhiteSpace(character)) ||
+                !Uri.TryCreate(command.AvatarUrl, UriKind.Absolute, out var avatarUri) ||
+                avatarUri.Scheme != Uri.UriSchemeHttps || string.IsNullOrWhiteSpace(avatarUri.Host) ||
+                avatarUri.UserInfo.Length > 0 || avatarUri.AbsoluteUri.Length > 500)
+                throw new ArgumentException("Avatar URL phải là địa chỉ HTTPS hợp lệ và không vượt quá 500 ký tự.");
+
+            command = command with { AvatarUrl = avatarUri.AbsoluteUri };
+        }
+
+        return await accounts.UpdateProfileAsync(userId, command.FullName, command.PhoneNumber, command.AvatarUrl, command.ClearAvatar, cancellationToken);
     }
 }

@@ -14,7 +14,11 @@ public record ArticleDto(
     DateTime CreatedAt,
     DateTime UpdatedAt,
     DateTime? PublishedAt,
-    DateTime? ArchivedAt
+    DateTime? ArchivedAt,
+    ArticleVisibility Visibility = ArticleVisibility.Public,
+    int HelpfulCount = 0,
+    int NotHelpfulCount = 0,
+    bool? MyVote = null
 );
 
 public record PagedArticleResult(

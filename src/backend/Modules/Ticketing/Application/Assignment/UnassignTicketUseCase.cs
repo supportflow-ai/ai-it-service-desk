@@ -22,7 +22,8 @@ internal sealed class UnassignTicketUseCase(
     ITicketWriter writer,
     ISupportTeamMembershipReader membershipReader,
     ICurrentUser currentUser,
-    IClock clock) : IUnassignTicket
+    IClock clock,
+    ITicketTransactionScope? transactionScope = null) : IUnassignTicket
 {
     public async Task<TicketDto> ExecuteAsync(UnassignTicketCommand command, CancellationToken cancellationToken = default)
     {
@@ -35,23 +36,26 @@ internal sealed class UnassignTicketUseCase(
 
         ArgumentNullException.ThrowIfNull(command);
 
-        var scope = TicketPermissions.ReadScopeFor(currentUser, actorId);
-        var ticket = await writer.GetForUpdateAsync(command.Id, scope, cancellationToken);
-        if (ticket == null)
+        return await TicketTransactionScope.RunAsync(transactionScope, async _ =>
         {
-            throw new KeyNotFoundException("Ticket not found.");
-        }
+            var scope = TicketPermissions.ReadScopeFor(currentUser, actorId);
+            var ticket = await writer.GetForUpdateAsync(command.Id, scope, cancellationToken);
+            if (ticket == null)
+            {
+                throw new KeyNotFoundException("Ticket not found.");
+            }
 
-        if (!await TicketPermissions.CanManageTeamAsync(currentUser, ticket.SupportTeamId, actorId, membershipReader, cancellationToken))
-        {
-            throw new UnauthorizedAccessException("Chỉ Trưởng nhóm phụ trách phiếu hoặc Quản trị viên mới có quyền hủy phân công.");
-        }
+            if (!await TicketPermissions.CanManageTeamAsync(currentUser, ticket.SupportTeamId, actorId, membershipReader, cancellationToken))
+            {
+                throw new UnauthorizedAccessException("Chỉ Trưởng nhóm phụ trách phiếu hoặc Quản trị viên mới có quyền hủy phân công.");
+            }
 
-        TicketCommandGuard.RequireCurrentRevision(writer, ticket, command.ExpectedRevision);
+            TicketCommandGuard.RequireCurrentRevision(writer, ticket, command.ExpectedRevision);
 
-        var now = clock.UtcNow.UtcDateTime;
-        TicketCommandGuard.ApplyRule(ticket, t => t.Unassign(now));
+            var now = clock.UtcNow.UtcDateTime;
+            TicketCommandGuard.ApplyRule(ticket, t => t.Unassign(now));
 
-        return await TicketCommandGuard.SaveWithSystemAuditAsync(writer, ticket, actorId, "Yêu cầu đã được hủy phân công xử lý.", now, cancellationToken);
-    }
+            return await TicketCommandGuard.SaveWithSystemAuditAsync(writer, ticket, actorId, "Yêu cầu đã được hủy phân công xử lý.", now, cancellationToken);
+            }, cancellationToken);
+}
 }

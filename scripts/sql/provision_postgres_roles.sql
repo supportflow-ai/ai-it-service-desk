@@ -27,6 +27,7 @@ DECLARE
     v_migrator_pw text := current_setting('servicedesk.migrator_password', true);
     v_app_pw text := current_setting('servicedesk.app_password', true);
     v_membership record;
+    v_fn record;
 BEGIN
     IF v_db_name IN ('postgres', 'template0', 'template1') THEN
         RAISE EXCEPTION 'Refusing to provision SupportFlow roles inside system database "%". Connect to the target application database.', v_db_name;
@@ -94,6 +95,10 @@ BEGIN
     GRANT USAGE ON SCHEMA public TO servicedesk_app;
     EXECUTE format('ALTER ROLE servicedesk_app IN DATABASE %I SET search_path = public', v_db_name);
 
+    -- Install required extensions as the provisioning admin; migration role has no database CREATE permission.
+    CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA public;
+    CREATE EXTENSION IF NOT EXISTS unaccent WITH SCHEMA public;
+
     -- Idempotent grants on any objects that already exist in schema public.
     REVOKE ALL ON ALL TABLES IN SCHEMA public FROM PUBLIC, servicedesk_app;
     GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO servicedesk_app;
@@ -105,7 +110,17 @@ BEGIN
     REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM PUBLIC, servicedesk_app;
     GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO servicedesk_app;
 
-    REVOKE ALL ON ALL FUNCTIONS IN SCHEMA public FROM PUBLIC, servicedesk_app;
+    FOR v_fn IN
+        SELECT format('%I.%I(%s)', n.nspname, p.proname, pg_get_function_identity_arguments(p.oid)) AS fqsig
+        FROM pg_proc p
+        JOIN pg_namespace n ON n.oid = p.pronamespace
+        WHERE n.nspname = 'public'
+          AND NOT EXISTS (
+        SELECT 1 FROM pg_depend d WHERE d.objid = p.oid AND d.classid = 'pg_proc'::regclass AND d.deptype = 'e'
+          )
+    LOOP
+        EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC, servicedesk_app', v_fn.fqsig);
+    END LOOP;
     GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO servicedesk_app;
 
     -- Default privileges for future tables/sequences/functions created by servicedesk_migrator.

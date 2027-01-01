@@ -1,8 +1,16 @@
+using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.Extensions.Options;
+using ServiceDesk.Modules.AIAssistance.Application.Triage;
+using ServiceDesk.Modules.AIAssistance.Infrastructure;
 using ServiceDesk.Modules.AIAssistance.Infrastructure.Contracts.V1;
+using ServiceDesk.Modules.AIAssistance.Infrastructure.Options;
 using ServiceDesk.Modules.AIAssistance.Application.Ports;
 using ServiceDesk.Modules.AIAssistance.Application.Contracts;
 using ServiceDesk.Modules.AIAssistance.Domain;
+using ServiceDesk.Modules.Ticketing.Domain;
+using ServiceDesk.SharedKernel.Application.Abstractions;
 using Xunit;
 namespace ServiceDesk.IntegrationTests;
 
@@ -74,6 +82,69 @@ public sealed class ClassificationContractTests
         Assert.True(ClassificationContractMapper.Map(request, response).RequiresManualTriage);
         Assert.Equal(TriageOutcome.InvalidResponse, ClassificationContractMapper.Map(request, response with
             { Suggestions = [response.Suggestions[0], response.Suggestions[0]] }).Outcome);
+    }
+
+    [Fact]
+    public async Task ClassifyDraftThroughHttpServiceAllowsEmptyTicketId()
+    {
+        var handler = new DraftEchoHandler();
+        using var http = new HttpClient(handler);
+        var options = Options.Create(new AiOptions
+        {
+            Enabled = true,
+            Endpoint = "http://ai-service.test",
+            BearerToken = new string('x', 32),
+            TimeoutSeconds = 5
+        });
+        var service = new HttpTicketClassificationService(http, options, new ClassificationCircuit(new StubClock()));
+        var useCase = new ClassifyDraftUseCase(new StubCurrentUser(), service);
+
+        var result = await useCase.ExecuteAsync(new ClassifyDraftCommand("VPN issue", "Cannot connect to VPN"));
+
+        Assert.Equal(TriageOutcome.Success, result.Outcome);
+        Assert.Equal(TicketCategory.VPN, result.SuggestedCategory);
+        Assert.True(handler.SawEmptyTicketId);
+    }
+
+    [Fact]
+    public void NonDraftWithEmptyTicketIdIsStillRejected()
+    {
+        Assert.Throws<ArgumentException>(() => ClassificationContractMapper.ToRequest(
+            new TriageRequest { TicketId = Guid.Empty, TicketRevision = 0, Title = "t", Description = "d" },
+            Guid.NewGuid()));
+    }
+
+    private sealed class StubClock : IClock
+    {
+        public DateTimeOffset UtcNow => DateTimeOffset.UtcNow;
+    }
+
+    private sealed class StubCurrentUser : ICurrentUser
+    {
+        public string? UserId => "00000000-0000-0000-0000-000000000001";
+        public bool IsAuthenticated => true;
+        public IReadOnlyList<string> Roles { get; } = ["Requester"];
+        public bool IsInRole(string role) => role == "Requester";
+    }
+
+    private sealed class DraftEchoHandler : HttpMessageHandler
+    {
+        public bool SawEmptyTicketId { get; private set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage message, CancellationToken cancellationToken)
+        {
+            var payload = await message.Content!.ReadFromJsonAsync<ClassificationRequest>(cancellationToken);
+            Assert.NotNull(payload);
+            Assert.Equal(Guid.Empty, payload.TicketId);
+            Assert.Equal(0, payload.TicketRevision);
+            SawEmptyTicketId = true;
+            var response = new ClassificationResponse(payload.RequestId, payload.TicketId, payload.TicketRevision,
+                payload.InputHash, [new("category", "VPN", 0.91)]);
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = JsonContent.Create(response)
+            };
+        }
     }
 
     private sealed class FakeAdapter : ITicketClassificationService

@@ -31,6 +31,9 @@ BEGIN
         RAISE EXCEPTION 'Expected 3 seeded Identity roles (Requester, Agent, Admin), found %.', v_role_count;
     END IF;
 
+    -- Positive pgvector check (cosine distance operator) under servicedesk_app
+    PERFORM '[1,0,0]'::vector <=> '[1,0,0]'::vector;
+
     -- 2. Negative boundary checks: every forbidden DDL/admin operation must fail with SQLSTATE 42501.
     BEGIN
         CREATE TABLE public._staging_ddl_probe (id int);

@@ -24,7 +24,7 @@ internal sealed class AssignUserRolesUseCase(
     public async Task<IdentityOperationResult> ExecuteAsync(Guid targetUserId, AssignRolesRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        _ = AuthenticatedActor.RequireId(currentUser);
+        var actorId = AuthenticatedActor.RequireId(currentUser);
         if (targetUserId == Guid.Empty)
         {
             throw new ArgumentException("Target user ID is required.");
@@ -51,6 +51,7 @@ internal sealed class AssignUserRolesUseCase(
         }
 
         // Gateway đổi vai trò và thu hồi refresh token trong cùng một giao dịch.
-        return await accounts.AssignRolesAsync(targetUserId.ToString(), request.Roles, clock.UtcNow.UtcDateTime, cancellationToken, request.ExpectedVersion);
+        return await accounts.AssignRolesAsync(targetUserId.ToString(), request.Roles, clock.UtcNow.UtcDateTime, cancellationToken,
+            request.ExpectedVersion, actorId.ToString());
     }
 }

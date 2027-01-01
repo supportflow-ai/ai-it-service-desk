@@ -149,7 +149,7 @@ public sealed class IdentityApiBoundaryTests(ServiceDeskWebApplicationFactory fa
         await using var scope = factory.Services.CreateAsyncScope();
         scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser>>().UserValidators.Add(new RejectProfileValidator());
         await Assert.ThrowsAsync<InvalidOperationException>(() => scope.ServiceProvider.GetRequiredService<IUserProfileGateway>()
-            .UpdateProfileAsync(actor.User.UserId, "Rejected", null, default));
+            .UpdateProfileAsync(actor.User.UserId, "Rejected", null, null, false, default));
         await using var fresh = factory.Services.CreateAsyncScope();
         var persisted = await fresh.ServiceProvider.GetRequiredService<IUserProfileGateway>().FindByIdAsync(actor.User.UserId, default);
         Assert.Equal("Original", persisted!.FullName);

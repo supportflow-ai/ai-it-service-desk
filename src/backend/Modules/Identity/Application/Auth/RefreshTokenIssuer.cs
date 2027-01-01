@@ -14,12 +14,26 @@ internal static class RefreshTokenIssuer
     }
 
     /// <summary>Token thay thế khi xoay vòng, cùng chuỗi phiên với <paramref name="current"/>.</summary>
-    public static (RefreshToken Entity, string RawToken) Rotate(RefreshToken current, DateTime now)
+    public static (RefreshToken Entity, string RawToken) Rotate(RefreshToken current, DateTime now, string? deviceInfo = null, string? ipAddress = null)
     {
         ArgumentNullException.ThrowIfNull(current);
         var raw = NewRawToken();
-        return (current.Rotate(TokenHasher.Hash(raw), now), raw);
+        return (current.Rotate(TokenHasher.Hash(raw), now, CleanDeviceInfo(deviceInfo), CleanIpAddress(ipAddress)), raw);
     }
 
     private static string NewRawToken() => Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(64));
+
+    public static string? CleanIpAddress(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        var clean = new string(value.Where(character => !char.IsControl(character)).Take(64).ToArray());
+        return string.IsNullOrWhiteSpace(clean) ? null : clean;
+    }
+
+    public static string? CleanDeviceInfo(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        var clean = new string(value.Where(character => !char.IsControl(character)).Take(256).ToArray());
+        return string.IsNullOrWhiteSpace(clean) ? null : clean;
+    }
 }

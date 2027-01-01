@@ -1,4 +1,6 @@
+using ServiceDesk.Modules.Ticketing.Application.Common;
 using ServiceDesk.Modules.Ticketing.Application.Ports;
+using ServiceDesk.Modules.Ticketing.Domain;
 using ServiceDesk.SharedKernel.Application.Abstractions;
 
 namespace ServiceDesk.Modules.Ticketing.Application.Sla;
@@ -38,7 +40,9 @@ internal sealed class SlaTicketWriteException(Exception inner) : Exception("Khô
 internal sealed class EvaluateSlaUseCase(
     ISlaEvaluationGateway gateway,
     IClock clock,
-    int batchSize = EvaluateSlaUseCase.DefaultBatchSize) : IEvaluateSla
+    int batchSize = EvaluateSlaUseCase.DefaultBatchSize,
+    ISupportTeamMembershipReader? membershipReader = null,
+    INotificationPublisher? notificationPublisher = null) : IEvaluateSla
 {
     public const int DefaultBatchSize = 100;
 
@@ -58,6 +62,8 @@ internal sealed class EvaluateSlaUseCase(
             cancellationToken.ThrowIfCancellationRequested();
             var batch = await gateway.GetActiveSlaTicketsBatchAsync(cursor, batchSize, cancellationToken);
             if (batch.Count == 0) break;
+            var batchDispatches = new List<NotificationDispatch>();
+            var teamLeadsByTeam = new Dictionary<Guid, IReadOnlyList<Guid>>();
 
             foreach (var ticket in batch)
             {
@@ -65,12 +71,19 @@ internal sealed class EvaluateSlaUseCase(
                 cursor = ticket.Id;
                 processed++;
 
+                var frWasBreached = ticket.FirstResponseBreached;
+                var resWasBreached = ticket.ResolutionBreached;
                 var changed = ticket.EvaluateSlaBreach(now);
+                var breachedMarkersSaved = false;
                 if (changed)
                 {
                     try
                     {
-                        if (await gateway.UpdateBreachedMarkersAsync(ticket, cancellationToken)) updated++;
+                        if (await gateway.UpdateBreachedMarkersAsync(ticket, cancellationToken))
+                        {
+                            updated++;
+                            breachedMarkersSaved = true;
+                        }
                         else conflicts++;
                     }
                     catch (SlaTicketWriteException)
@@ -78,12 +91,71 @@ internal sealed class EvaluateSlaUseCase(
                         failed++;
                     }
                 }
+
+                if (notificationPublisher is null || cancellationToken.IsCancellationRequested) continue;
+
+                var breachedClocks = new List<string>(2);
+                if (breachedMarkersSaved && !frWasBreached && ticket.FirstResponseBreached) breachedClocks.Add("first_response");
+                if (breachedMarkersSaved && !resWasBreached && ticket.ResolutionBreached) breachedClocks.Add("resolution");
+
+                var atRiskClocks = new List<string>(2);
+                if (IsClockRunning(ticket.Status) && !ticket.FirstResponseBreached && !ticket.FirstRespondedAt.HasValue &&
+                    ticket.FirstResponseTargetMinutes is { } firstResponseTarget &&
+                    IsAtRisk(firstResponseTarget, ticket.GetFirstResponseElapsed(now)))
+                    atRiskClocks.Add("first_response");
+                if (IsClockRunning(ticket.Status) && ticket.ResolutionSegmentStartedAt.HasValue && !ticket.ResolutionBreached &&
+                    ticket.ResolutionTargetMinutes is { } resolutionTarget &&
+                    IsAtRisk(resolutionTarget, ticket.GetResolutionElapsed(now)))
+                    atRiskClocks.Add("resolution");
+
+                if (breachedClocks.Count == 0 && atRiskClocks.Count == 0) continue;
+                var recipients = new HashSet<Guid>();
+                if (ticket.AssignedToId is { } assigneeId) recipients.Add(assigneeId);
+                if (ticket.SupportTeamId is { } teamId && membershipReader is not null)
+                {
+                    if (!teamLeadsByTeam.TryGetValue(teamId, out var teamLeads))
+                    {
+                        try
+                        {
+                            teamLeads = await membershipReader.GetActiveLeadUserIdsAsync(teamId, cancellationToken);
+                        }
+                        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                        {
+                            throw;
+                        }
+                        catch
+                        {
+                            // Vẫn tiếp tục gửi cho Assignee nếu không đọc được Team Lead.
+                            teamLeads = [];
+                        }
+                        teamLeadsByTeam.Add(teamId, teamLeads);
+                    }
+                    recipients.UnionWith(teamLeads);
+                }
+
+                var notifications = TicketNotificationHelper.BuildSlaBreached(ticket, breachedClocks, recipients)
+                    .Concat(atRiskClocks.SelectMany(clockName =>
+                        TicketNotificationHelper.BuildSlaAtRisk(ticket, clockName, recipients)))
+                    .ToArray();
+                batchDispatches.AddRange(notifications);
             }
+
+            await TicketNotificationHelper.SafeEnqueueAsync(notificationPublisher, batchDispatches, cancellationToken);
 
             if (batch.Count < batchSize) break;
         }
 
         cancellationToken.ThrowIfCancellationRequested();
         return new SlaEvaluationResult(processed, updated, conflicts, failed);
+    }
+
+    private static bool IsClockRunning(TicketStatus status) =>
+        status is not (TicketStatus.PendingUser or TicketStatus.PendingExternal or TicketStatus.Resolved or TicketStatus.Closed or TicketStatus.Cancelled);
+
+    private static bool IsAtRisk(int targetMinutes, TimeSpan elapsed)
+    {
+        if (targetMinutes <= 0) return false;
+        var target = TimeSpan.FromMinutes(targetMinutes);
+        return elapsed <= target && target - elapsed <= TimeSpan.FromTicks(target.Ticks / 5);
     }
 }

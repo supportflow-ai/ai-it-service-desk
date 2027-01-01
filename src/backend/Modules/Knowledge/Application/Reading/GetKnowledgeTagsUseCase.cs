@@ -1,7 +1,7 @@
+using ServiceDesk.Modules.Knowledge.Application.Authorization;
 using ServiceDesk.Modules.Knowledge.Application.Contracts;
 using ServiceDesk.Modules.Knowledge.Application.Ports;
 using ServiceDesk.SharedKernel.Application.Abstractions;
-using ServiceDesk.SharedKernel.Application;
 
 namespace ServiceDesk.Modules.Knowledge.Application.Reading;
 
@@ -17,7 +17,7 @@ internal sealed class GetKnowledgeTagsUseCase(IKnowledgeQueries queries, ICurren
     public Task<IReadOnlyList<TagSummaryDto>> ExecuteAsync(GetKnowledgeTagsQuery query, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(query);
-        _ = AuthenticatedActor.RequireId(currentUser);
-        return queries.GetTagsAsync(cancellationToken);
+        var scope = KnowledgePermissions.ReadScope(currentUser);
+        return queries.GetTagsAsync(scope, cancellationToken);
     }
 }

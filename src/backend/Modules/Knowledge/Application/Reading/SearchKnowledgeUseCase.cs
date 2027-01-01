@@ -13,7 +13,8 @@ public record SearchKnowledgeQuery(
     string? Tag = null,
     ArticleStatus? Status = null,
     int Page = 1,
-    int PageSize = 10
+    int PageSize = 10,
+    ArticleVisibility? Visibility = null
 );
 
 public interface ISearchKnowledge
@@ -28,6 +29,8 @@ internal sealed class SearchKnowledgeUseCase(
     public Task<PagedArticleResult> ExecuteAsync(SearchKnowledgeQuery query, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(query);
+        if (query.Query?.Length > 200)
+            throw new ArgumentException("Search query cannot exceed 200 characters.", nameof(query));
 
         var page = Math.Max(1, query.Page);
         var pageSize = Math.Clamp(query.PageSize, 1, 100);
@@ -38,9 +41,23 @@ internal sealed class SearchKnowledgeUseCase(
             throw new ArgumentException("page quá lớn so với pageSize.");
         }
 
+        if (query.Visibility.HasValue && !Enum.IsDefined(query.Visibility.Value))
+        {
+            throw new ArgumentException("Visibility is invalid.");
+        }
+
         var scope = KnowledgePermissions.ReadScope(currentUser);
-        return scope is KnowledgeReadScope.Public
-            ? queries.SearchPublishedAsync(query.Query, query.Tag, page, pageSize, cancellationToken)
-            : queries.SearchStaffAsync(query.Query, query.Tag, query.Status, scope, page, pageSize, cancellationToken);
+        var userId = AuthenticatedActor.RequireId(currentUser);
+        if (scope is KnowledgeReadScope.Public)
+        {
+            if (query.Visibility == ArticleVisibility.Internal)
+            {
+                return Task.FromResult(new PagedArticleResult([], page, pageSize, 0, 0));
+            }
+
+            return queries.SearchPublishedAsync(query.Query, query.Tag, page, pageSize, cancellationToken, userId);
+        }
+
+        return queries.SearchStaffAsync(query.Query, query.Tag, query.Status, query.Visibility, scope, page, pageSize, cancellationToken);
     }
 }

@@ -1,9 +1,15 @@
 using System.Reflection;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using NetArchTest.Rules;
 using ServiceDesk.Platform.Persistence;
+using ServiceDesk.Modules.AIAssistance;
 using ServiceDesk.Modules.AIAssistance.Domain;
 using ServiceDesk.Modules.Identity;
 using ServiceDesk.Modules.Identity.Application.Auth;
+using ServiceDesk.Modules.Knowledge;
+using ServiceDesk.Modules.Notifications;
 using ServiceDesk.Modules.Ticketing;
 using ServiceDesk.Modules.Ticketing.Application.Crud;
 using Xunit;
@@ -48,7 +54,7 @@ public sealed class BoundaryTests
     }
 
     [Theory]
-    [InlineData("Ticketing")] [InlineData("Knowledge")] [InlineData("AIAssistance")]
+    [InlineData("Ticketing")] [InlineData("Knowledge")] [InlineData("AIAssistance")] [InlineData("Notifications")]
     public void OnlyIdentityReadsAspNetCoreIdentityTables(string module)
     {
         // Module khác tra người dùng qua IUserDirectory do Identity công bố.
@@ -84,8 +90,8 @@ public sealed class BoundaryTests
     [Fact]
     public void OnlyApprovedBackgroundServicesExist()
     {
-        // G4-07 bổ sung worker đối soát; danh sách vẫn đóng với mọi hosted service khác.
-        string[] approved = ["AttachmentReconciliationWorker", "PasswordResetQueueProcessor", "ReceiptCleanupWorker", "SlaEvaluationWorker"];
+        // G4-07 bổ sung worker đối soát; Pha 1 bổ sung worker chỉ mục Knowledge/RAG; auth bổ sung worker email bền vững; APP-12 bổ sung WorkerHeartbeatService; danh sách vẫn đóng với mọi hosted service khác.
+        string[] approved = ["AccessTokenRevocationPurgeWorker", "AttachmentReconciliationWorker", "EmailVerificationQueueProcessor", "KnowledgeIndexingWorker", "MfaLoginChallengeCleanupWorker", "NotificationEmailWorker", "PasswordResetQueueProcessor", "ReceiptCleanupWorker", "SlaEvaluationWorker", "WorkerHeartbeatService"];
         var hosted = ModuleRules.Modules.Select(module => Assembly.Load($"ServiceDesk.Modules.{module}"))
             .Append(Assembly.Load("ServiceDesk.Worker"))
             .Append(typeof(ServiceDesk.Api.Program).Assembly)
@@ -96,5 +102,31 @@ public sealed class BoundaryTests
             .Order(StringComparer.Ordinal);
 
         Assert.Equal(approved, hosted);
+    }
+
+    [Fact]
+    public void ApiHostDoesNotRegisterModuleBackgroundServices()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Jwt:SecretKey"] = "architecture_test_signing_key_0123456789abcdef",
+                ["Otp:Key"] = Convert.ToBase64String(new byte[32])
+            })
+            .Build();
+        var services = new ServiceCollection();
+        services.AddIdentityModule(configuration);
+        services.AddTicketingModule();
+        services.AddKnowledgeModule();
+        services.AddNotificationsModule();
+        services.AddAIAssistanceModule(configuration);
+
+        var moduleHostedServices = services
+            .Where(d => d.ServiceType == typeof(IHostedService))
+            .Where(d => d.ImplementationType?.Assembly.GetName().Name?.StartsWith("ServiceDesk.Modules.", StringComparison.Ordinal) == true)
+            .Select(d => d.ImplementationType!.FullName)
+            .ToArray();
+
+        Assert.Empty(moduleHostedServices);
     }
 }

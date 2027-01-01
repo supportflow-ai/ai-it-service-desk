@@ -19,7 +19,7 @@ public sealed class RefreshTokenFamilyMigrationTests
     [Fact]
     public async Task UpgradeBackfillsFamiliesAndLegacyWritersKeepWorking()
     {
-        await using var postgres = new PostgreSqlBuilder("postgres:17-alpine")
+        await using var postgres = new PostgreSqlBuilder(TestPostgresImages.PgVector17)
             .WithDatabase("refresh_family_upgrade_tests").WithUsername("test").WithPassword("test").Build();
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
         await postgres.StartAsync(timeout.Token);

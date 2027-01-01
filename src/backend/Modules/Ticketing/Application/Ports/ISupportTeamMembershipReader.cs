@@ -16,4 +16,10 @@ public interface ISupportTeamMembershipReader
 
     /// <summary>Người dùng là thành viên hợp lệ của nhóm này và được đánh dấu Lead trong chính nhóm đó.</summary>
     Task<bool> IsLeadAsync(Guid teamId, Guid userId, CancellationToken cancellationToken = default);
+
+    /// <summary>Danh sách UserId của mọi thành viên hợp lệ (nhóm đang hoạt động) thuộc nhóm.</summary>
+    Task<IReadOnlyList<Guid>> GetActiveMemberUserIdsAsync(Guid teamId, CancellationToken cancellationToken = default);
+
+    /// <summary>Danh sách UserId của mọi Team Lead hợp lệ (nhóm đang hoạt động) thuộc nhóm.</summary>
+    Task<IReadOnlyList<Guid>> GetActiveLeadUserIdsAsync(Guid teamId, CancellationToken cancellationToken = default);
 }

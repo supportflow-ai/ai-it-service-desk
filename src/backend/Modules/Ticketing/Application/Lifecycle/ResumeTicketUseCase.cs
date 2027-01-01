@@ -26,7 +26,8 @@ internal sealed class ResumeTicketUseCase(
     ITicketWriter writer,
     ISupportTeamMembershipReader membershipReader,
     ICurrentUser currentUser,
-    IClock clock) : IResumeTicket
+    IClock clock,
+    ITicketTransactionScope? transactionScope = null) : IResumeTicket
 {
     public async Task<TicketDto> ExecuteAsync(ResumeTicketCommand command, CancellationToken cancellationToken = default)
     {
@@ -39,23 +40,26 @@ internal sealed class ResumeTicketUseCase(
             throw new UnauthorizedAccessException("Chỉ kỹ thuật viên hoặc Quản trị viên mới có quyền tiếp tục xử lý phiếu.");
         }
 
-        var scope = TicketPermissions.ReadScopeFor(currentUser, actorId);
-        var ticket = await writer.GetForUpdateAsync(command.Id, scope, cancellationToken);
-        if (ticket == null)
+        return await TicketTransactionScope.RunAsync(transactionScope, async _ =>
         {
-            throw new KeyNotFoundException("Ticket not found.");
-        }
+            var scope = TicketPermissions.ReadScopeFor(currentUser, actorId);
+            var ticket = await writer.GetForUpdateAsync(command.Id, scope, cancellationToken);
+            if (ticket == null)
+            {
+                throw new KeyNotFoundException("Ticket not found.");
+            }
 
-        if (!await TicketPermissions.CanHandleAsync(currentUser, ticket, actorId, membershipReader, cancellationToken))
-        {
-            throw new UnauthorizedAccessException("Chỉ kỹ thuật viên được phân công, Trưởng nhóm phụ trách hoặc Quản trị viên mới có quyền tiếp tục xử lý phiếu.");
-        }
+            if (!await TicketPermissions.CanHandleAsync(currentUser, ticket, actorId, membershipReader, cancellationToken))
+            {
+                throw new UnauthorizedAccessException("Chỉ kỹ thuật viên được phân công, Trưởng nhóm phụ trách hoặc Quản trị viên mới có quyền tiếp tục xử lý phiếu.");
+            }
 
-        TicketCommandGuard.RequireCurrentRevision(writer, ticket, command.ExpectedRevision);
+            TicketCommandGuard.RequireCurrentRevision(writer, ticket, command.ExpectedRevision);
 
-        var now = clock.UtcNow.UtcDateTime;
-        TicketCommandGuard.ApplyRule(ticket, t => t.ResumeFromPending(now), includeArgumentErrors: true);
+            var now = clock.UtcNow.UtcDateTime;
+            TicketCommandGuard.ApplyRule(ticket, t => t.ResumeFromPending(now), includeArgumentErrors: true);
 
-        return await TicketCommandGuard.SaveWithSystemAuditAsync(writer, ticket, actorId, "Yêu cầu đã được tiếp tục xử lý.", now, cancellationToken);
-    }
+            return await TicketCommandGuard.SaveWithSystemAuditAsync(writer, ticket, actorId, "Yêu cầu đã được tiếp tục xử lý.", now, cancellationToken);
+            }, cancellationToken);
+}
 }

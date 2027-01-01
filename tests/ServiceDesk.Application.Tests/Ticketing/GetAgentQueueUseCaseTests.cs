@@ -29,7 +29,7 @@ public sealed class GetAgentQueueUseCaseTests
 
         var pagedResult = new PagedTicketResult([], 1, 10, 0);
         var actorId = Guid.Parse(_user.Object.UserId!);
-        _queries.Setup(q => q.GetAgentQueueAsync(actorId, new TicketReadScope.AgentTickets(actorId, false), null, null, "unassigned", null, false, 1, 10, null, It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
+        _queries.Setup(q => q.GetAgentQueueAsync(actorId, new TicketReadScope.AgentTickets(actorId, false), null, null, "unassigned", null, false, 1, 10, null, It.IsAny<DateTime?>(), null, null, null, It.IsAny<CancellationToken>()))
             .ReturnsAsync(pagedResult);
 
         var useCase = new GetAgentQueueUseCase(_queries.Object, _user.Object, Mock.Of<IClock>());
@@ -47,7 +47,7 @@ public sealed class GetAgentQueueUseCaseTests
         _user.Setup(u => u.IsInRole(RoleNames.Admin)).Returns(false);
         var result = new PagedTicketResult([], 1, 10, 0);
         var actorId = Guid.Parse(_user.Object.UserId!);
-        _queries.Setup(q => q.GetAgentQueueAsync(actorId, new TicketReadScope.AgentTickets(actorId, false), null, null, null, "P1", true, 1, 10, null, It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
+        _queries.Setup(q => q.GetAgentQueueAsync(actorId, new TicketReadScope.AgentTickets(actorId, false), null, null, null, "P1", true, 1, 10, null, It.IsAny<DateTime?>(), null, null, null, It.IsAny<CancellationToken>()))
             .ReturnsAsync(result);
 
         var useCase = new GetAgentQueueUseCase(_queries.Object, _user.Object, Mock.Of<IClock>());
@@ -69,13 +69,56 @@ public sealed class GetAgentQueueUseCaseTests
         _user.Setup(u => u.IsInRole(RoleNames.Admin)).Returns(false);
         var result = new PagedTicketResult([], 1, 10, 0);
         var actorId = Guid.Parse(_user.Object.UserId!);
-        _queries.Setup(q => q.GetAgentQueueAsync(actorId, new TicketReadScope.AgentTickets(actorId, false), null, null, null, null, false, 1, 10, slaStatus, It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
+        _queries.Setup(q => q.GetAgentQueueAsync(actorId, new TicketReadScope.AgentTickets(actorId, false), null, null, null, null, false, 1, 10, slaStatus, It.IsAny<DateTime?>(), null, null, null, It.IsAny<CancellationToken>()))
             .ReturnsAsync(result);
 
         var useCase = new GetAgentQueueUseCase(_queries.Object, _user.Object, Mock.Of<IClock>());
         await useCase.ExecuteAsync(new(SlaStatus: slaStatus));
 
         _queries.VerifyAll();
+    }
+
+    [Fact]
+    public async Task Execute_WithSearchAndTeamFilters_TrimsSearchAndPreservesAgentScope()
+    {
+        _user.SetupGet(u => u.Roles).Returns([RoleNames.Agent]);
+        _user.Setup(u => u.IsInRole(RoleNames.Agent)).Returns(true);
+        _user.Setup(u => u.IsInRole(RoleNames.Admin)).Returns(false);
+        var actorId = Guid.Parse(_user.Object.UserId!);
+        var teamId = Guid.NewGuid();
+        var assigneeId = Guid.NewGuid();
+        _queries.Setup(q => q.GetAgentQueueAsync(
+                actorId,
+                new TicketReadScope.AgentTickets(actorId, false),
+                null,
+                null,
+                null,
+                null,
+                false,
+                1,
+                10,
+                null,
+                It.IsAny<DateTime?>(),
+                "vpn_%",
+                teamId,
+                assigneeId,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PagedTicketResult([], 1, 10, 0));
+
+        var useCase = new GetAgentQueueUseCase(_queries.Object, _user.Object, Mock.Of<IClock>());
+        await useCase.ExecuteAsync(new(Query: " vpn_% ", TeamId: teamId, AssigneeId: assigneeId));
+
+        _queries.VerifyAll();
+    }
+
+    [Fact]
+    public async Task Execute_WithLongSearch_ThrowsArgumentExceptionBeforeQuery()
+    {
+        _user.SetupGet(u => u.Roles).Returns([RoleNames.Agent]);
+        _user.Setup(u => u.IsInRole(RoleNames.Agent)).Returns(true);
+        var useCase = new GetAgentQueueUseCase(_queries.Object, _user.Object, Mock.Of<IClock>());
+        await Assert.ThrowsAsync<ArgumentException>(() => useCase.ExecuteAsync(new(Query: new string('x', 201))));
+        _queries.VerifyNoOtherCalls();
     }
 
     [Theory]

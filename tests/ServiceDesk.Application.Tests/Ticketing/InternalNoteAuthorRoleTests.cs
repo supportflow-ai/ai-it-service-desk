@@ -1,6 +1,7 @@
 using Moq;
 using ServiceDesk.Modules.Ticketing.Application.Conversation;
 using ServiceDesk.Modules.Ticketing.Application.Authorization;
+using ServiceDesk.Modules.Ticketing.Application.Contracts;
 using ServiceDesk.Modules.Ticketing.Application.Ports;
 using ServiceDesk.Modules.Ticketing.Domain;
 using ServiceDesk.SharedKernel.Application.Abstractions;
@@ -25,6 +26,9 @@ public sealed class InternalNoteAuthorRoleTests
         var writer = new Mock<ITicketWriter>();
         writer.Setup(w => w.GetForUpdateAsync(ticket.Id, It.IsAny<TicketReadScope>(), It.IsAny<CancellationToken>())).ReturnsAsync(ticket);
         var timeline = new Mock<ITicketTimelineStore>();
+        timeline.Setup(t => t.ExecuteScopedAsync(writer.Object, ticket.Id, It.IsAny<TicketReadScope>(),
+                It.IsAny<Func<Ticket, Task<TimelineItemDto>>>(), It.IsAny<CancellationToken>()))
+            .Returns((ITicketWriter _, Guid _, TicketReadScope _, Func<Ticket, Task<TimelineItemDto>> write, CancellationToken _) => write(ticket));
         TicketComment? saved = null;
         timeline.Setup(t => t.AddAsync(It.IsAny<TicketComment>(), It.IsAny<CancellationToken>()))
             .Callback<TicketComment, CancellationToken>((comment, _) => saved = comment);

@@ -37,6 +37,9 @@ public class CommentDedupTests
         var ticket = Ticket.Create(_actorId, "Title", "Valid description here", TicketCategories.VPN, _now.AddHours(-1).UtcDateTime);
         _writer.Setup(w => w.GetForUpdateAsync(_ticketId, It.IsAny<TicketReadScope>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(ticket);
+        _timelineStore.Setup(s => s.ExecuteScopedAsync(_writer.Object, _ticketId, It.IsAny<TicketReadScope>(),
+                It.IsAny<Func<Ticket, Task<TimelineItemDto>>>(), It.IsAny<CancellationToken>()))
+            .Returns((ITicketWriter _, Guid _, TicketReadScope _, Func<Ticket, Task<TimelineItemDto>> write, CancellationToken _) => write(ticket));
 
         var existingItem = new TimelineItemDto(
             Guid.NewGuid(),
@@ -68,6 +71,9 @@ public class CommentDedupTests
         var ticket = Ticket.Create(Guid.NewGuid(), "Title", "Valid description here", TicketCategories.VPN, _now.AddHours(-1).UtcDateTime);
         _writer.Setup(w => w.GetForUpdateAsync(_ticketId, It.IsAny<TicketReadScope>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(ticket);
+        _timelineStore.Setup(s => s.ExecuteScopedAsync(_writer.Object, _ticketId, It.IsAny<TicketReadScope>(),
+                It.IsAny<Func<Ticket, Task<TimelineItemDto>>>(), It.IsAny<CancellationToken>()))
+            .Returns((ITicketWriter _, Guid _, TicketReadScope _, Func<Ticket, Task<TimelineItemDto>> write, CancellationToken _) => write(ticket));
 
         var existingItem = new TimelineItemDto(
             Guid.NewGuid(),

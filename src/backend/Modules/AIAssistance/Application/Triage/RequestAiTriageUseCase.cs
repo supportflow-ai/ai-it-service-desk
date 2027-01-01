@@ -74,7 +74,10 @@ internal sealed class RequestAiTriageUseCase(
                 triageResult.Outcome, triageResult.ValidationErrors);
         }
 
-        await analysisStore.AddAsync(analysis, cancellationToken);
+        if (analysis.Succeeded)
+            await analysisStore.AddReplacingPendingAsync(analysis, cancellationToken);
+        else
+            await analysisStore.AddAsync(analysis, cancellationToken);
         var current = await RequireSnapshotAsync(ticketId, cancellationToken);
         return AgentTriageView.FromTriageResult(triageResult).WithAnalysis(analysis,
             analysis.InputHash != InputHashComputer.Compute(current.Title, current.Description));

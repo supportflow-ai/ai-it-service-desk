@@ -1,4 +1,5 @@
 using ServiceDesk.Modules.Ticketing.Application.Authorization;
+using ServiceDesk.Modules.Ticketing.Application.Common;
 using ServiceDesk.Modules.Ticketing.Application.Contracts;
 using ServiceDesk.Modules.Ticketing.Application.Idempotency;
 using ServiceDesk.Modules.Ticketing.Application.Ports;
@@ -37,7 +38,10 @@ internal sealed class CreateTicketUseCase(
     ITicketWriter writer,
     ICurrentUser currentUser,
     IClock clock,
-    ISupportTeamMembershipReader? membershipReader = null) : ICreateTicket
+    IUserDirectory userDirectory,
+    ICategoryRoutingStore categoryRoutingStore,
+    ISupportTeamMembershipReader? membershipReader = null,
+    INotificationPublisher? notificationPublisher = null) : ICreateTicket
 {
     public async Task<TicketDto> ExecuteAsync(CreateTicketCommand command, string? idempotencyKey = null, CancellationToken cancellationToken = default)
     {
@@ -45,13 +49,36 @@ internal sealed class CreateTicketUseCase(
         ArgumentNullException.ThrowIfNull(command);
 
         var now = clock.UtcNow.UtcDateTime;
-        var ticket = Ticket.Create(requester, command.Title, command.Description, command.CategoryId, now);
+        var departmentId = await userDirectory.FindDepartmentIdAsync(requester, cancellationToken);
+        var initialSupportTeamId = await categoryRoutingStore.FindActiveTeamIdAsync(command.CategoryId, cancellationToken);
+        var ticket = Ticket.Create(requester, command.Title, command.Description, command.CategoryId, now, departmentId, initialSupportTeamId);
         var targets = PrioritySlaTargets.GetFor(ticket.Priority ?? Priority.P3);
         ticket.InitializeSla(targets, now);
 
         var fingerprint = idempotencyKey is null ? null : CreateTicketFingerprint.Create(requester, idempotencyKey, command);
 
         var created = await writer.CreateAsync(ticket, fingerprint, cancellationToken);
+        if (created.Id == ticket.Id && notificationPublisher is not null)
+        {
+            IReadOnlyList<Guid> teamMembers = [];
+            try
+            {
+                if (membershipReader is not null && created.SupportTeamId is { } teamId)
+                    teamMembers = await membershipReader.GetActiveMemberUserIdsAsync(teamId, cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch
+            {
+                teamMembers = [];
+            }
+
+            var notifications = TicketNotificationHelper.BuildTicketCreated(created, teamMembers);
+            await TicketNotificationHelper.SafeEnqueueAsync(notificationPublisher, notifications, cancellationToken);
+        }
+
         if (created.AllowedActions is not null) return created;
 
         var allowedActions = await TicketPermissions.EvaluateAllowedActionsAsync(

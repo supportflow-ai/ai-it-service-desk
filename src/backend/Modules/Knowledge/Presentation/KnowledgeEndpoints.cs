@@ -1,24 +1,29 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using ServiceDesk.Modules.Knowledge.Domain;
 using ServiceDesk.SharedKernel.Web;
 
 namespace ServiceDesk.Modules.Knowledge.Presentation;
 
 /// <summary>Request body tạo bản nháp bài viết tri thức.</summary>
-public record CreateDraftArticleRequest(string Title, string Content, IReadOnlyList<string>? Tags = null);
+public record CreateDraftArticleRequest(string Title, string Content, IReadOnlyList<string>? Tags = null, ArticleVisibility? Visibility = null);
 
 /// <summary>Request body cập nhật bản nháp bài viết tri thức.</summary>
-public record UpdateDraftArticleRequest(string Title, string Content, IReadOnlyList<string>? Tags = null, uint? ExpectedRevision = null);
+public record UpdateDraftArticleRequest(string Title, string Content, IReadOnlyList<string>? Tags = null, uint? ExpectedRevision = null, ArticleVisibility? Visibility = null);
 
 /// <summary>Request body xuất bản bài viết tri thức.</summary>
 public record PublishArticleRequest(uint? ExpectedRevision = null);
 
 /// <summary>Request body tái xuất bản bài viết tri thức.</summary>
-public record RepublishArticleRequest(string Title, string Content, IReadOnlyList<string>? Tags = null, uint? ExpectedRevision = null);
+public record RepublishArticleRequest(string Title, string Content, IReadOnlyList<string>? Tags = null, uint? ExpectedRevision = null, ArticleVisibility? Visibility = null);
 
 /// <summary>Request body lưu trữ bài viết tri thức.</summary>
 public record ArchiveArticleRequest(uint? ExpectedRevision = null);
+
+/// <summary>Request body khôi phục bài viết tri thức từ trạng thái lưu trữ về nháp.</summary>
+public record UnarchiveArticleRequest(uint? ExpectedRevision = null);
+public record ArticleVoteRequest(bool IsHelpful);
 
 /// <summary>
 /// Định nghĩa các API endpoints cho phân hệ tri thức (Knowledge Base).

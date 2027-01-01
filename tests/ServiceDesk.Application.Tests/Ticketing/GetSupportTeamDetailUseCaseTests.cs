@@ -32,7 +32,7 @@ public sealed class GetSupportTeamDetailUseCaseTests
         var team = ServiceDesk.Modules.Ticketing.Domain.SupportTeam.Create("IT_SUPPORT", "IT Support Team");
         var memberId = Guid.NewGuid();
 
-        _store.Setup(s => s.GetTeamByIdAsync(team.Id, It.IsAny<CancellationToken>())).ReturnsAsync(team);
+        _store.Setup(s => s.GetTeamByIdAsync(team.Id, It.IsAny<CancellationToken>())).ReturnsAsync(new SupportTeamSnapshot(team, 1));
         _store.Setup(s => s.GetMembersAsync(team.Id, It.IsAny<CancellationToken>()))
             .ReturnsAsync([SupportTeamMember.Create(team.Id, memberId, isLead: true)]);
         _userDirectory.Setup(d => d.FindDisplayNameAsync(memberId, It.IsAny<CancellationToken>()))
@@ -51,7 +51,7 @@ public sealed class GetSupportTeamDetailUseCaseTests
     [Fact]
     public async Task ExecuteAsync_TeamNotFound_ReturnsNull()
     {
-        _store.Setup(s => s.GetTeamByIdAsync(_teamId, It.IsAny<CancellationToken>())).ReturnsAsync((SupportTeam?)null);
+        _store.Setup(s => s.GetTeamByIdAsync(_teamId, It.IsAny<CancellationToken>())).ReturnsAsync((SupportTeamSnapshot?)null);
 
         var useCase = new GetSupportTeamDetailUseCase(_store.Object, _userDirectory.Object, _currentUser.Object);
         var result = await useCase.ExecuteAsync(new GetSupportTeamDetailQuery(_teamId));

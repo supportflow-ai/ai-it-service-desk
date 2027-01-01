@@ -143,14 +143,24 @@ internal sealed class ClamAvAttachmentScanner(IObjectStorageService storage, IOp
             if (archive.Entries.Count is 0 or > 1000) return false;
             const long maxUncompressed = 50L * 1024 * 1024;
             long totalUncompressed = 0;
+            long actualTotal = 0;
+            var buffer = new byte[8192];
             foreach (var entry in archive.Entries)
             {
+                if (entry.IsEncrypted) return false;
                 if (entry.Length < 0 || entry.Length > maxUncompressed - totalUncompressed) return false;
                 totalUncompressed += entry.Length;
+                using var stream = entry.Open();
+                int read;
+                while ((read = stream.Read(buffer, 0, buffer.Length)) > 0)
+                {
+                    if (read > maxUncompressed - actualTotal) return false;
+                    actualTotal += read;
+                }
             }
             return !docx || archive.GetEntry("[Content_Types].xml") is not null && archive.GetEntry("word/document.xml") is not null;
         }
-        catch (InvalidDataException) { return false; }
+        catch (Exception ex) when (ex is InvalidDataException or NotSupportedException or IOException) { return false; }
     }
 
     private static ArgumentException InvalidContent() => new("Tệp không hợp lệ hoặc không vượt qua kiểm tra an toàn.");

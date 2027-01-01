@@ -1,4 +1,5 @@
 using Moq;
+using ServiceDesk.Modules.Knowledge.Application.Authorization;
 using ServiceDesk.Modules.Knowledge.Application.Contracts;
 using ServiceDesk.Modules.Knowledge.Application.Reading;
 using ServiceDesk.Modules.Knowledge.Application.Ports;
@@ -19,7 +20,7 @@ public sealed class GetKnowledgeTagsUseCaseTests
             new("email", 3)
         };
 
-        _queries.Setup(q => q.GetTagsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(tags);
+        _queries.Setup(q => q.GetTagsAsync(It.IsAny<KnowledgeReadScope.Public>(), It.IsAny<CancellationToken>())).ReturnsAsync(tags);
 
         var user = new Mock<ServiceDesk.SharedKernel.Application.Abstractions.ICurrentUser>();
         user.SetupGet(u => u.IsAuthenticated).Returns(true);
@@ -30,5 +31,6 @@ public sealed class GetKnowledgeTagsUseCaseTests
         Assert.Equal(2, result.Count);
         Assert.Equal("vpn", result[0].Name);
         Assert.Equal(5, result[0].ArticleCount);
+        _queries.Verify(q => q.GetTagsAsync(It.IsAny<KnowledgeReadScope.Public>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 }

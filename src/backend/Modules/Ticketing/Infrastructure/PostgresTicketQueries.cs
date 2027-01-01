@@ -14,16 +14,30 @@ internal sealed class PostgresTicketQueries(DbContext context, IClock clock) : I
 {
     private readonly DbContext _context = context;
 
+    public Task<PagedTicketResult> GetForRequesterAsync(
+        Guid requesterId,
+        int page,
+        int pageSize,
+        CancellationToken cancellationToken) =>
+        GetForRequesterAsync(requesterId, page, pageSize, null, null, cancellationToken);
+
     /// <summary>Truy vấn danh sách vé có phân trang của một Requester.</summary>
     public async Task<PagedTicketResult> GetForRequesterAsync(
         Guid requesterId,
         int page,
         int pageSize,
+        string? search = null,
+        int? status = null,
         CancellationToken cancellationToken = default)
     {
         var query = _context.Set<Ticket>()
             .AsNoTracking()
             .Where(ticket => ticket.RequesterId == requesterId);
+
+        if (status.HasValue)
+            query = query.Where(ticket => (int)ticket.Status == status.Value);
+        if (!string.IsNullOrWhiteSpace(search))
+            query = ApplySearch(query, search);
 
         var totalCount = await query.CountAsync(cancellationToken);
         var rawTickets = await query
@@ -65,6 +79,22 @@ internal sealed class PostgresTicketQueries(DbContext context, IClock clock) : I
         CancellationToken cancellationToken = default)
         => GetAgentQueueAsync(currentUserId, readScope, status, categoryId, scope, priority, sortByPriority, page, pageSize, null, null, cancellationToken);
 
+    public Task<PagedTicketResult> GetAgentQueueAsync(
+        Guid currentUserId,
+        TicketReadScope readScope,
+        int? status,
+        string? categoryId,
+        string? scope,
+        string? priority,
+        bool sortByPriority,
+        int page,
+        int pageSize,
+        string? slaStatus,
+        DateTime? evaluatedAt,
+        CancellationToken cancellationToken = default) =>
+        GetAgentQueueAsync(currentUserId, readScope, status, categoryId, scope, priority, sortByPriority, page, pageSize,
+            slaStatus, evaluatedAt, null, null, null, cancellationToken);
+
     /// <summary>Truy vấn hàng đợi vé cho nhân viên hỗ trợ (Agent Queue) có lọc SLA, evaluatedAt và phân trang.</summary>
     public async Task<PagedTicketResult> GetAgentQueueAsync(
         Guid currentUserId,
@@ -78,6 +108,9 @@ internal sealed class PostgresTicketQueries(DbContext context, IClock clock) : I
         int pageSize,
         string? slaStatus,
         DateTime? evaluatedAt,
+        string? search,
+        Guid? teamId,
+        Guid? assigneeId,
         CancellationToken cancellationToken = default)
     {
         var query = TicketScopeQuery.Apply(_context.Set<Ticket>().AsNoTracking(), _context, readScope);
@@ -91,6 +124,13 @@ internal sealed class PostgresTicketQueries(DbContext context, IClock clock) : I
         {
             query = query.Where(ticket => ticket.CategoryId == categoryId);
         }
+
+        if (!string.IsNullOrWhiteSpace(search))
+            query = ApplySearch(query, search);
+        if (teamId.HasValue)
+            query = query.Where(ticket => ticket.SupportTeamId == teamId.Value);
+        if (assigneeId.HasValue)
+            query = query.Where(ticket => ticket.AssignedToId == assigneeId.Value);
 
         if (!string.IsNullOrWhiteSpace(priority))
         {
@@ -128,5 +168,16 @@ internal sealed class PostgresTicketQueries(DbContext context, IClock clock) : I
             .ToList();
 
         return new PagedTicketResult(tickets, page, pageSize, totalCount);
+    }
+
+    private static IQueryable<Ticket> ApplySearch(IQueryable<Ticket> query, string search)
+    {
+        var escaped = search.Replace("\\", "\\\\", StringComparison.Ordinal)
+            .Replace("%", "\\%", StringComparison.Ordinal)
+            .Replace("_", "\\_", StringComparison.Ordinal);
+        var pattern = $"%{escaped}%";
+        return query.Where(ticket =>
+            EF.Functions.ILike(ticket.TicketNumber, pattern, "\\") ||
+            EF.Functions.ILike(ticket.Title, pattern, "\\"));
     }
 }

@@ -2,6 +2,7 @@ using System.Data;
 using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
 using ServiceDesk.SharedKernel.Application;
+using ServiceDesk.Modules.Knowledge.Application.Authoring;
 using ServiceDesk.Modules.Knowledge.Application.Ports;
 using ServiceDesk.Modules.Knowledge.Domain;
 
@@ -70,5 +71,41 @@ internal sealed class PostgresKnowledgeWriter(DbContext context) : IKnowledgeWri
         {
             throw new KnowledgeWriteBusyException(ex);
         }
+    }
+
+    public async Task DeleteDraftAsync(Article article, uint? expectedRevision = null, CancellationToken cancellationToken = default)
+    {
+        await using var transaction = _context.Database.CurrentTransaction is null
+            ? await _context.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken) : null;
+        try
+        {
+            await _context.Database.ExecuteSqlRawAsync("SET LOCAL lock_timeout = '5s'", cancellationToken);
+            var locked = await _context.Database
+                .SqlQuery<LockedArticleRow>($"SELECT xmin::text::bigint AS \"Revision\", status AS \"Status\" FROM public.articles WHERE \"Id\" = {article.Id} FOR UPDATE")
+                .SingleOrDefaultAsync(cancellationToken);
+            var loaded = GetRevision(article);
+            if (locked is null || locked.Revision != loaded || expectedRevision.HasValue && locked.Revision != expectedRevision.Value)
+                throw new ConcurrencyConflictException("Phiên bản bài viết đã thay đổi. Vui lòng tải lại.");
+            if (locked.Status != (int)ArticleStatus.Draft)
+                throw new ArticleStateConflictException("Chỉ có thể xóa bài viết ở trạng thái nháp.");
+
+            _context.Set<Article>().Remove(article);
+            await _context.SaveChangesAsync(cancellationToken);
+            if (transaction is not null) await transaction.CommitAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException ex)
+        {
+            throw new ConcurrencyConflictException("Xung đột phiên bản bài viết. Dữ liệu đã bị sửa đổi bởi người khác.", ex);
+        }
+        catch (Exception ex) when (ex.GetBaseException() is DbException { SqlState: "55P03" })
+        {
+            throw new KnowledgeWriteBusyException(ex);
+        }
+    }
+
+    private sealed class LockedArticleRow
+    {
+        public long Revision { get; set; }
+        public int Status { get; set; }
     }
 }

@@ -8,4 +8,5 @@ public interface IKnowledgeWriter
     Task<Article?> GetForUpdateAsync(Guid id, CancellationToken cancellationToken = default);
     uint GetRevision(Article article);
     Task<Article> UpdateArticleAsync(Article article, uint? expectedRevision = null, CancellationToken cancellationToken = default);
+    Task DeleteDraftAsync(Article article, uint? expectedRevision = null, CancellationToken cancellationToken = default);
 }

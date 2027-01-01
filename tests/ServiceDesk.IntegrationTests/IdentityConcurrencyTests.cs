@@ -7,6 +7,8 @@ using Microsoft.Extensions.Hosting;
 using ServiceDesk.Modules.Identity.Application.Ports;
 using ServiceDesk.Platform;
 using ServiceDesk.Platform.Persistence;
+using ServiceDesk.SharedKernel.Application.Abstractions;
+using Moq;
 using Xunit;
 
 namespace ServiceDesk.IntegrationTests;
@@ -83,6 +85,7 @@ public sealed class IdentityConcurrencyTests(TicketIdempotencyPostgresFixture fi
         builder.Services.AddDbContext<ApplicationDbContext>(options => options.UseNpgsql(fixture.ConnectionString)
             .AddInterceptors(new CancelAfterSave(cancellation)));
         builder.Services.AddIdentityStores();
+        builder.Services.AddSingleton<IObjectStorageService>(Mock.Of<IObjectStorageService>());
         using var host = builder.Build();
         await using (var scope = host.Services.CreateAsyncScope())
         {
