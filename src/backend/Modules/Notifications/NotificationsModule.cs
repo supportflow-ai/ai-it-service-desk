@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using ServiceDesk.Modules.Notifications.Application.Email;
 using ServiceDesk.Modules.Notifications.Application.Ports;
@@ -43,7 +44,11 @@ public static class NotificationsModule
     public static IServiceCollection AddNotificationsWorker(this IServiceCollection services, IConfiguration configuration)
     {
         var smtpSection = configuration.GetSection(NotificationSmtpOptions.SectionName);
-        services.AddOptions<NotificationSmtpOptions>().Bind(smtpSection).ValidateOnStart();
+        services.AddOptions<NotificationSmtpOptions>().Bind(smtpSection)
+            .Validate<IHostEnvironment>((options, environment) =>
+                    environment.IsDevelopment() || environment.IsEnvironment("Testing") || options.IsConfigured,
+                "Email:Smtp:Host là bắt buộc ngoài Development và Testing; thiếu thì email thông báo sẽ không được gửi.")
+            .ValidateOnStart();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<NotificationSmtpOptions>, NotificationSmtpOptionsValidator>());
 
         if (string.IsNullOrWhiteSpace(smtpSection[nameof(NotificationSmtpOptions.Host)]))

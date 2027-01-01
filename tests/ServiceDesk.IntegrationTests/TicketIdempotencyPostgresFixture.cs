@@ -87,6 +87,7 @@ public async Task<string> CreateTokenAsync(Guid userId, string role = "Requester
                     ["Jwt:Issuer"] = "ServiceDesk",
                     ["Jwt:Audience"] = "ServiceDeskClient",
                     ["Auth:RequireEmailVerification"] = "false",
+                    ["AllowedOrigins:0"] = "https://app.test.invalid",
                     ["Email:Smtp:Host"] = "smtp.test.invalid",
                     ["Email:Smtp:FromAddress"] = "no-reply@test.invalid"
                 }));

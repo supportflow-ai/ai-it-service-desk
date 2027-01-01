@@ -1,10 +1,16 @@
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using ServiceDesk.Modules.Identity.Application.Ports;
 using ServiceDesk.Modules.Identity.Infrastructure.Accounts;
 using ServiceDesk.Modules.Identity.Infrastructure.Notifications;
+using ServiceDesk.Modules.Identity.Infrastructure.Options;
 using ServiceDesk.Modules.Identity.Infrastructure.Persistence;
 using ServiceDesk.Modules.Identity.Infrastructure.Security;
 using ServiceDesk.SharedKernel.Application.Abstractions;
@@ -66,5 +72,56 @@ public static partial class IdentityModule
         }).AddRoles<IdentityRole>().AddEntityFrameworkStores<TContext>().AddDefaultTokenProviders();
         services.TryAddScoped<DbContext>(sp => sp.GetRequiredService<TContext>());
         return services;
+    }
+
+    /// <summary>
+    /// Cấu hình lưu trữ bền vững cho Data Protection key ring khi <c>DataProtection:KeysPath</c> được đặt.
+    /// Chỉ gọi <c>SetApplicationName</c> khi <c>DataProtection:ApplicationName</c> được cấu hình tường minh để tránh vô hiệu hóa cookie/payload cũ khi rollout.
+    /// </summary>
+    public static IServiceCollection ConfigureIdentityDataProtection(
+        this IServiceCollection services,
+        IConfiguration configuration)
+    {
+        var section = configuration.GetSection(IdentityDataProtectionOptions.SectionName);
+        services.AddOptions<IdentityDataProtectionOptions>().Bind(section);
+
+        var dataProtection = services.AddDataProtection();
+        var applicationName = section[nameof(IdentityDataProtectionOptions.ApplicationName)];
+        if (!string.IsNullOrWhiteSpace(applicationName))
+        {
+            dataProtection.SetApplicationName(applicationName.Trim());
+        }
+
+        var keysPath = section[nameof(IdentityDataProtectionOptions.KeysPath)];
+        if (!string.IsNullOrEmpty(keysPath))
+        {
+            var normalizedPath = IdentityDataProtectionOptions.ValidateAndNormalizeKeysPath(keysPath);
+            Directory.CreateDirectory(normalizedPath);
+            dataProtection.PersistKeysToFileSystem(new DirectoryInfo(normalizedPath));
+        }
+
+        return services;
+    }
+
+    /// <summary>
+    /// Ghi cảnh báo lúc khởi động host nếu chạy ngoài Development/Testing mà chưa cấu hình <c>DataProtection:KeysPath</c>.
+    /// Không chặn khởi động để tránh phá deploy/rollback hiện hành khi hạ tầng chưa gắn volume.
+    /// </summary>
+    public static void LogDataProtectionWarningIfUnconfigured(this IServiceProvider services)
+    {
+        var environment = services.GetService<IHostEnvironment>();
+        if (environment is null || environment.IsDevelopment() || environment.IsEnvironment("Testing"))
+        {
+            return;
+        }
+
+        var options = services.GetService<IOptions<IdentityDataProtectionOptions>>()?.Value;
+        if (string.IsNullOrWhiteSpace(options?.KeysPath))
+        {
+            var logger = services.GetService<ILoggerFactory>()?.CreateLogger(typeof(IdentityModule).FullName!);
+            logger?.LogWarning(
+                "DataProtection:KeysPath chưa được cấu hình ở môi trường {EnvironmentName}; khóa Data Protection không được lưu bền qua lần khởi động lại hoặc chia sẻ giữa các replica.",
+                environment.EnvironmentName);
+        }
     }
 }
