@@ -9,6 +9,8 @@ namespace ServiceDesk.Modules.AIAssistance.Application.Triage;
 public interface IRequestAiTriage
 {
     Task<AgentTriageView> ExecuteAsync(Guid ticketId, CancellationToken cancellationToken = default);
+    Task<AgentTriageView> ExecuteAsync(Guid ticketId, AiClassifierProfile? classifierProfile,
+        CancellationToken cancellationToken = default);
 }
 
 internal sealed class RequestAiTriageUseCase(
@@ -17,7 +19,11 @@ internal sealed class RequestAiTriageUseCase(
     IAiAnalysisStore analysisStore,
     IClock clock) : IRequestAiTriage
 {
-    public async Task<AgentTriageView> ExecuteAsync(Guid ticketId, CancellationToken cancellationToken = default)
+    public Task<AgentTriageView> ExecuteAsync(Guid ticketId, CancellationToken cancellationToken = default) =>
+        ExecuteAsync(ticketId, null, cancellationToken);
+
+    public async Task<AgentTriageView> ExecuteAsync(Guid ticketId, AiClassifierProfile? classifierProfile,
+        CancellationToken cancellationToken = default)
     {
         var snapshot = await RequireSnapshotAsync(ticketId, cancellationToken);
 
@@ -29,7 +35,8 @@ internal sealed class RequestAiTriageUseCase(
             TicketId = ticketId,
             TicketRevision = snapshot.Revision,
             Title = snapshot.Title,
-            Description = snapshot.Description
+            Description = snapshot.Description,
+            ClassifierProfile = classifierProfile
         };
 
         var triageResult = await classificationService.ClassifyAsync(request, cancellationToken);
