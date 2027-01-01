@@ -72,9 +72,54 @@ public sealed class StartupBoundaryTests
     [Fact]
     public void ApiStartupFailsWhenAllowedOriginsMissingInProduction()
     {
-        using var factory = new Factory("valid_production_signing_key_0123456789abcdef", allowedOrigin: "");
+        using var factory = new Factory("valid_production_signing_key_0123456789abcdef", allowedOrigin: null);
         var ex = Assert.ThrowsAny<OptionsValidationException>(() => factory.CreateClient());
         Assert.Contains("AllowedOrigins", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ApiStartupFailsWhenAllowedOriginsMissingInStaging()
+    {
+        using var factory = new Factory("valid_production_signing_key_0123456789abcdef", allowedOrigin: null, environmentName: "Staging");
+        var ex = Assert.ThrowsAny<OptionsValidationException>(() => factory.CreateClient());
+        Assert.Contains("AllowedOrigins", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ApiStartupFailsWhenAllowedOriginsMissingInCustomEnvironment()
+    {
+        using var factory = new Factory("valid_production_signing_key_0123456789abcdef", allowedOrigin: null, environmentName: "UAT");
+        var ex = Assert.ThrowsAny<OptionsValidationException>(() => factory.CreateClient());
+        Assert.Contains("AllowedOrigins", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ApiStartupFailsWhenSmtpHostMissingInStaging()
+    {
+        using var factory = new Factory("valid_production_signing_key_0123456789abcdef", smtpHost: "", environmentName: "Staging");
+        Assert.ThrowsAny<OptionsValidationException>(() => factory.CreateClient());
+    }
+
+    [Fact]
+    public void ApiStartupRejectsHttpOriginInProductionButAllowsItInStaging()
+    {
+        using var production = new Factory("valid_production_signing_key_0123456789abcdef", allowedOrigin: "http://app.test.invalid");
+        Assert.ThrowsAny<OptionsValidationException>(() => production.CreateClient());
+
+        using var staging = new Factory("valid_production_signing_key_0123456789abcdef", allowedOrigin: "http://app.test.invalid", environmentName: "Staging");
+        using var client = staging.CreateClient();
+        Assert.NotNull(client);
+    }
+
+    [Theory]
+    [InlineData("Development")]
+    [InlineData("Testing")]
+    public void ApiCorsOptionsUseLocalhostFallbackOnlyInDevelopmentAndTesting(string environmentName)
+    {
+        using var factory = new Factory("valid_production_signing_key_0123456789abcdef",
+            allowedOrigin: environmentName == "Development" ? "" : null, environmentName: environmentName);
+        var options = factory.Services.GetRequiredService<IOptions<Microsoft.AspNetCore.Cors.Infrastructure.CorsOptions>>().Value;
+        Assert.Equal(["http://localhost:5173"], options.GetPolicy(options.DefaultPolicyName)!.Origins);
     }
 
     [Theory]
@@ -106,21 +151,26 @@ public sealed class StartupBoundaryTests
     private sealed class Factory(
         string secret,
         string? otpKey = null,
-        string allowedOrigin = "https://app.test.invalid",
-        string smtpHost = "smtp.test.invalid") : WebApplicationFactory<ServiceDesk.Api.Program>
+        string? allowedOrigin = "https://app.test.invalid",
+        string smtpHost = "smtp.test.invalid",
+        string environmentName = "Production") : WebApplicationFactory<ServiceDesk.Api.Program>
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
-            builder.UseEnvironment("Production");
-            builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(new Dictionary<string, string?>
+            builder.UseEnvironment(environmentName);
+            builder.ConfigureAppConfiguration((_, configuration) =>
             {
-                ["Jwt:SecretKey"] = secret,
-                ["Otp:Key"] = otpKey ?? OtpTestSettings.Key,
-                ["AllowedOrigins:0"] = allowedOrigin,
-                ["Email:Smtp:Host"] = smtpHost,
-                ["Email:Smtp:FromAddress"] = "no-reply@test.invalid",
-                ["Database:ConnectionString"] = "Host=127.0.0.1;Port=1;Database=unavailable;Username=test;Password=test;Timeout=1"
-            }));
+                var settings = new Dictionary<string, string?>
+                {
+                    ["Jwt:SecretKey"] = secret,
+                    ["Otp:Key"] = otpKey ?? OtpTestSettings.Key,
+                    ["Email:Smtp:Host"] = smtpHost,
+                    ["Email:Smtp:FromAddress"] = "no-reply@test.invalid",
+                    ["Database:ConnectionString"] = "Host=127.0.0.1;Port=1;Database=unavailable;Username=test;Password=test;Timeout=1"
+                };
+                if (allowedOrigin is not null) settings["AllowedOrigins:0"] = allowedOrigin;
+                configuration.AddInMemoryCollection(settings);
+            });
         }
     }
 }

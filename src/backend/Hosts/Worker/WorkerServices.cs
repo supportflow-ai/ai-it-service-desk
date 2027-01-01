@@ -40,7 +40,10 @@ public static class WorkerServices
             .ValidateOnStart();
         services.AddHostedService<AttachmentReconciliationWorker>();
         services.AddHostedService<KnowledgeIndexingWorker>();
-        services.AddOptions<WorkerHeartbeatOptions>().Bind(configuration.GetSection(WorkerHeartbeatOptions.SectionName));
+        services.AddOptions<WorkerHeartbeatOptions>().Bind(configuration.GetSection(WorkerHeartbeatOptions.SectionName))
+            .Validate(WorkerHeartbeatOptions.IsValid,
+                "Worker:HeartbeatIntervalSeconds phải từ 1 đến 60; Worker:HeartbeatPath null/rỗng dùng mặc định, nếu đặt phải là đường dẫn tuyệt đối không whitespace, không NUL, không .., không trailing separator hoặc symlink.")
+            .ValidateOnStart();
         services.AddHostedService<WorkerHeartbeatService>();
         return services;
     }

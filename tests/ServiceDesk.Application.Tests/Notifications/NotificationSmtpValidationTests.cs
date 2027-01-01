@@ -17,7 +17,12 @@ public sealed class NotificationSmtpValidationTests
     [InlineData("Production", "smtp.test.invalid", true)]
     [InlineData("Development", null, true)]
     [InlineData("Testing", null, true)]
-    [InlineData("Staging", null, true)]
+    [InlineData("Staging", null, false)]
+    [InlineData("Staging", "   ", false)]
+    [InlineData("Production", "   ", false)]
+    [InlineData("Development", "   ", true)]
+    [InlineData("Testing", "   ", true)]
+    [InlineData("UAT", null, false)]
     public void ProductionRequiresNotificationSmtpHost(string environmentName, string? host, bool valid)
     {
         var environment = new Mock<IHostEnvironment>();

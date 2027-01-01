@@ -45,8 +45,9 @@ public static class NotificationsModule
     {
         var smtpSection = configuration.GetSection(NotificationSmtpOptions.SectionName);
         services.AddOptions<NotificationSmtpOptions>().Bind(smtpSection)
-            .Validate<IHostEnvironment>((options, environment) => !environment.IsProduction() || options.IsConfigured,
-                "Email:Smtp:Host là bắt buộc ở Production; thiếu thì email thông báo sẽ không được gửi.")
+            .Validate<IHostEnvironment>((options, environment) =>
+                    environment.IsDevelopment() || environment.IsEnvironment("Testing") || options.IsConfigured,
+                "Email:Smtp:Host là bắt buộc ngoài Development và Testing; thiếu thì email thông báo sẽ không được gửi.")
             .ValidateOnStart();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<NotificationSmtpOptions>, NotificationSmtpOptionsValidator>());
 
