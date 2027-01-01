@@ -114,6 +114,65 @@ public sealed class ClassificationContractTests
             Guid.NewGuid()));
     }
 
+    [Theory]
+    [InlineData(AiClassifierProfile.Rule, "rule")]
+    [InlineData(AiClassifierProfile.Ml, "ml")]
+    public async Task ExplicitClassifierProfile_UsesDedicatedCredentialAndHeader(
+        AiClassifierProfile profile, string expectedHeader)
+    {
+        const string defaultToken = "default-production-token-012345678901";
+        const string profileToken = "private-profile-token-0123456789012345";
+        var handler = new ProfileEchoHandler();
+        using var http = new HttpClient(handler);
+        var options = Options.Create(new AiOptions
+        {
+            Enabled = true,
+            Endpoint = "http://ai-service.test",
+            BearerToken = defaultToken,
+            ProfileBearerToken = profileToken,
+            TimeoutSeconds = 5
+        });
+        var service = new HttpTicketClassificationService(http, options, new ClassificationCircuit(new StubClock()));
+        var useCase = new ClassifyDraftUseCase(new StubCurrentUser(), service);
+
+        var result = await useCase.ExecuteAsync(
+            new ClassifyDraftCommand("VPN issue", "Cannot connect to VPN", profile));
+
+        Assert.Equal(TriageOutcome.Success, result.Outcome);
+        Assert.Equal("Bearer " + profileToken, handler.Authorization);
+        Assert.Equal(expectedHeader, handler.Profile);
+    }
+
+    [Fact]
+    public void AiOptions_RejectsReusingDefaultCredentialForProfileSelection()
+    {
+        var token = new string('x', 40);
+        Assert.False(new AiOptions
+        {
+            Enabled = true,
+            Endpoint = "https://ai-service.test",
+            BearerToken = token,
+            ProfileBearerToken = token
+        }.IsValid());
+    }
+
+    private sealed class ProfileEchoHandler : HttpMessageHandler
+    {
+        public string? Authorization { get; private set; }
+        public string? Profile { get; private set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage message, CancellationToken cancellationToken)
+        {
+            Authorization = message.Headers.Authorization?.ToString();
+            Profile = message.Headers.GetValues("X-SupportFlow-Classifier").Single();
+            var payload = await message.Content!.ReadFromJsonAsync<ClassificationRequest>(cancellationToken);
+            Assert.NotNull(payload);
+            var response = new ClassificationResponse(payload.RequestId, payload.TicketId, payload.TicketRevision,
+                payload.InputHash, [new("category", "VPN", 0.91)]);
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(response) };
+        }
+    }
+
     private sealed class StubClock : IClock
     {
         public DateTimeOffset UtcNow => DateTimeOffset.UtcNow;
