@@ -18,10 +18,18 @@ public static class AiTriageEndpoints
         // POST /api/tickets/{id}/ai-analyze: Kích hoạt phân loại AI theo yêu cầu
         group.MapPost("/{id:guid}/ai-analyze", async (
             Guid id,
+            HttpContext httpContext,
             [FromServices] IRequestAiTriage requestAiTriage,
-            [FromQuery] AiClassifierProfile? classifierProfile,
             CancellationToken ct) =>
         {
+            var profileValue = httpContext.Request.Headers["X-SupportFlow-Classifier"].ToString();
+            AiClassifierProfile? classifierProfile = null;
+            if (!string.IsNullOrWhiteSpace(profileValue))
+            {
+                if (!Enum.TryParse<AiClassifierProfile>(profileValue, true, out var parsed) || !Enum.IsDefined(parsed))
+                    return Results.BadRequest(new { code = "invalid_classifier_profile" });
+                classifierProfile = parsed;
+            }
             var result = await requestAiTriage.ExecuteAsync(id, classifierProfile, ct);
             return Results.Ok(result);
         })
@@ -81,11 +89,20 @@ public static class AiTriageEndpoints
         // POST /api/ai/classify-draft: Gợi ý phân loại danh mục nháp cho Requester khi đang tạo phiếu (stateless)
         app.MapPost("/api/ai/classify-draft", async (
             [FromBody] ClassifyDraftRequest request,
+            HttpContext httpContext,
             [FromServices] IClassifyDraft classifyDraft,
             CancellationToken ct) =>
         {
+            var profileValue = httpContext.Request.Headers["X-SupportFlow-Classifier"].ToString();
+            AiClassifierProfile? classifierProfile = null;
+            if (!string.IsNullOrWhiteSpace(profileValue))
+            {
+                if (!Enum.TryParse<AiClassifierProfile>(profileValue, true, out var parsed) || !Enum.IsDefined(parsed))
+                    return Results.BadRequest(new { code = "invalid_classifier_profile" });
+                classifierProfile = parsed;
+            }
             var result = await classifyDraft.ExecuteAsync(
-                new(request.Title, request.Description, request.ClassifierProfile), ct);
+                new(request.Title, request.Description, classifierProfile), ct);
             return Results.Ok(result);
         })
         .WithTags("AI Triage")
@@ -132,7 +149,7 @@ public static class AiTriageEndpoints
     }
 }
 
-public record ClassifyDraftRequest(string Title, string Description, AiClassifierProfile? ClassifierProfile = null);
+public record ClassifyDraftRequest(string Title, string Description);
 
 public record TriageDecisionRequest(
     TriageDecisionType Decision,
