@@ -5,7 +5,7 @@ using ServiceDesk.SharedKernel.Application.Abstractions;
 
 namespace ServiceDesk.Modules.AIAssistance.Application.Triage;
 
-public sealed record ClassifyDraftCommand(string Title, string Description);
+public sealed record ClassifyDraftCommand(string Title, string Description, AiClassifierProfile? ClassifierProfile = null);
 
 public interface IClassifyDraft
 {
@@ -43,7 +43,8 @@ internal sealed class ClassifyDraftUseCase(
             TicketRevision = 0,
             Title = title,
             Description = description,
-            IsDraft = true
+            IsDraft = true,
+            ClassifierProfile = command.ClassifierProfile
         };
 
         var result = await classificationService.ClassifyAsync(request, cancellationToken);
