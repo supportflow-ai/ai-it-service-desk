@@ -19,9 +19,10 @@ public static class AiTriageEndpoints
         group.MapPost("/{id:guid}/ai-analyze", async (
             Guid id,
             [FromServices] IRequestAiTriage requestAiTriage,
+            [FromQuery] AiClassifierProfile? classifierProfile,
             CancellationToken ct) =>
         {
-            var result = await requestAiTriage.ExecuteAsync(id, ct);
+            var result = await requestAiTriage.ExecuteAsync(id, classifierProfile, ct);
             return Results.Ok(result);
         })
         .WithName("TriggerTicketAiAnalysis")
@@ -83,7 +84,8 @@ public static class AiTriageEndpoints
             [FromServices] IClassifyDraft classifyDraft,
             CancellationToken ct) =>
         {
-            var result = await classifyDraft.ExecuteAsync(new(request.Title, request.Description), ct);
+            var result = await classifyDraft.ExecuteAsync(
+                new(request.Title, request.Description, request.ClassifierProfile), ct);
             return Results.Ok(result);
         })
         .WithTags("AI Triage")
@@ -130,7 +132,7 @@ public static class AiTriageEndpoints
     }
 }
 
-public record ClassifyDraftRequest(string Title, string Description);
+public record ClassifyDraftRequest(string Title, string Description, AiClassifierProfile? ClassifierProfile = null);
 
 public record TriageDecisionRequest(
     TriageDecisionType Decision,
