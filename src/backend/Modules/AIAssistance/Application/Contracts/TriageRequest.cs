@@ -23,4 +23,7 @@ public sealed record TriageRequest
 
     /// <summary>Đánh dấu yêu cầu phân loại nháp trước khi tạo phiếu (cho phép TicketId rỗng).</summary>
     public bool IsDraft { get; init; }
+
+    /// <summary>Profile phân loại được yêu cầu tường minh; null giữ provider mặc định của môi trường.</summary>
+    public AiClassifierProfile? ClassifierProfile { get; init; }
 }
