@@ -33,7 +33,14 @@ internal sealed class HttpTicketClassificationService(
             {
                 using var message = new HttpRequestMessage(HttpMethod.Post,
                     new Uri(new Uri(options.Endpoint), "/v1/ticket-classifications"));
-                message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", options.BearerToken);
+                var profile = snapshot.ClassifierProfile;
+                var bearerToken = profile.HasValue && !string.IsNullOrWhiteSpace(options.ProfileBearerToken)
+                    ? options.ProfileBearerToken
+                    : options.BearerToken;
+                message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearerToken);
+                if (profile.HasValue)
+                    message.Headers.TryAddWithoutValidation("X-SupportFlow-Classifier",
+                        profile.Value == AiClassifierProfile.Rule ? "rule" : "ml");
                 message.Content = JsonContent.Create(request);
                 using var response = await client.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, budget.Token);
                 if (attempt == 0 && response.StatusCode is HttpStatusCode.BadGateway or
