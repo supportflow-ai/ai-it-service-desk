@@ -7,6 +7,8 @@ public sealed class AiOptions
     public bool Enabled { get; set; }
     public string Endpoint { get; set; } = string.Empty;
     public string BearerToken { get; set; } = string.Empty;
+    /// <summary>Credential riêng chỉ dùng cho lựa chọn profile Rule/ML; không gửi tới trình duyệt.</summary>
+    public string ProfileBearerToken { get; set; } = string.Empty;
     public int TimeoutSeconds { get; set; } = 5;
 
     public bool IsValid() => !Enabled ||
@@ -14,5 +16,9 @@ public sealed class AiOptions
          uri.Scheme is "http" or "https" && uri.AbsolutePath == "/" &&
          string.IsNullOrEmpty(uri.UserInfo) && string.IsNullOrEmpty(uri.Query) &&
          string.IsNullOrEmpty(uri.Fragment) && BearerToken.Length >= 32 &&
-         !BearerToken.Any(char.IsWhiteSpace) && TimeoutSeconds is >= 1 and <= 30);
+         !BearerToken.Any(char.IsWhiteSpace) &&
+         (string.IsNullOrEmpty(ProfileBearerToken) ||
+          (ProfileBearerToken.Length >= 32 && !ProfileBearerToken.Any(char.IsWhiteSpace) &&
+           !string.Equals(ProfileBearerToken, BearerToken, StringComparison.Ordinal))) &&
+         TimeoutSeconds is >= 1 and <= 30);
 }
